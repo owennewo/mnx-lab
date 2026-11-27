@@ -124,14 +124,27 @@ when a chord ties some notes and an untied one sounds again next.
 A **tab PDF** exported by a notation program carries its fret numbers as text, so they need not
 be read by eye: `align.ts pdf --pdf <file>` joins each page's drawing (`pdftocairo -svg`: the
 six-line staves and the barlines) to its words (`pdftotext -bbox`) and writes
-`pdf.draft.tab.txt` — the title, the tuning the staff's string letters name, and every bar's
-fret columns in order, each at its place in the bar, over a voice to fill in. What is left to
-read from the page is the rhythm and which voice each note is in. Once a transcription is
+`pdf.draft.tab.txt` — the title (less the exporter's "- Full Score"), the tuning the staff's
+string letters name, the tempo the page marks, and every bar's fret columns in order, each at
+its place in the bar, over a voice to fill in. It also drafts what the page prints as text:
+a number set smaller is a grace note (`g:2/2`), one under a harmonic's box glyph a harmonic
+(`1/12h`), repeat dots in the tab staff become `|:` and `:|`, a label over a system's or bar's
+start (Intro, Verse 2 — not a chord symbol) becomes `section="…"`, and a bar the page numbers
+otherwise than the draft is flagged beside it (a pickup, or a misread barline). Words pdftotext
+ran together ("X0", "30") are pulled apart by width: a real two-digit fret is set tight. What
+is left to read from the page is the rhythm, which voice each note is in, the slides,
+hammer-ons and ties (drawn, not text), and the key signature. Once a transcription is
 built in the same run directory, `pdf` also names every bar where it strikes frets the page
 does not print, or misses ones it does (a tie's landing is not struck; tab leaves it
-unwritten). On With Or Without You that check found twelve bars the eye had misread. A
-scanned PDF has no text to read and is refused; brackets round a number are drawn, not
-text, so a bracketed note reads as a plain one.
+unwritten; a harmonic or grace note counts by its string and fret). On With Or Without You
+that check found twelve bars the eye had misread. A scanned PDF has no text to read and is
+refused; brackets round a number are drawn, not text, so a bracketed note reads as a plain one.
+
+**A piece from a PDF alone** (no video to read; With Or Without You, You've Got a Friend in
+Me): `pdf` into a run directory; copy `pdf.draft.tab.txt` to `score.tab.txt` and fill each
+bar's voices from the page, keeping the drafted markers; `build` until it passes; `pdf` again
+and resolve every bar it names; then `create`. A recording comes later with `attach`, and
+`/sync-recording` syncs it.
 
 `build` refuses a bar whose voice does not fill it and a tie that lands nowhere or on another
 pitch, then makes what studio would store and reads it back, so `score`, `check` and

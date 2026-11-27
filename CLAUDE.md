@@ -474,6 +474,22 @@ the current instance, and its documents are the reference:
 - Whoever launches a session states its model and tool; the records carry it. Model choice
   follows *Conventions → Model choice* above.
 
+## Making a piece from a score: `tools/recording-align`
+
+A library piece can be made without an importable file: **tab text** (`score.tab.txt`, a
+small reviewable bar-by-bar format, `tools/recording-align/tabText.ts`) is read off a video's
+on-screen notation or off a tab PDF, then `align.ts build` checks it and makes the `.gp`
+studio stores, and `align.ts create` makes the piece. For a PDF exported by a notation program
+(not a scan), **`align.ts pdf --pdf <file>` drafts the tab text from the PDF's own text** —
+frets by string and bar, grace notes, harmonics, repeats, section labels, tuning, tempo — so
+only the rhythm and voices are read by eye, and it checks a built transcription against the
+page afterwards. The tools run under vite-node, not plain `node` (`npx vite-node --config
+vitest.config.ts tools/recording-align/align.ts -- <command>`). The same directory syncs a
+recording to a piece; the **`/sync-recording` skill** drives both, and
+[tools/recording-align/README.md](tools/recording-align/README.md) documents every command.
+An arranger's sold score read this way belongs in the owner's private library, never in
+`scenarios/`.
+
 ## The glow-up log: improving the owner's pieces
 
 [GLOWUP_LOG.md](GLOWUP_LOG.md) records which pieces in the owner's studio library have

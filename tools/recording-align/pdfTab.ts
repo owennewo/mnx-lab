@@ -10,7 +10,10 @@
 //     # 0.04 5/0 · 0.13 5/0 · 0.21 2/5+5/0 · …
 //     v1: ?                      (0 = the barline, 1 = the next) — durations to fill in
 //
-// An X (a dead note) is kept as `x`. Brackets round a number are drawn, not text, so a
+// An X (a dead note) is kept as `x`; a number set smaller is a grace note (`g:`); one under a
+// harmonic's box glyph (ø) is a harmonic (`h`); repeat dots in the tab staff and a boxed
+// section label over a bar become that bar's markers; the tempo and the printed bar numbers
+// are read where the page prints them. Brackets round a number are drawn, not text, so a
 // bracketed note reads as a plain one; and the first bar's places count from the staff's
 // left edge, clef and time signature included.
 
@@ -74,44 +77,117 @@ export function tabStaves(lines: PdfLine[], strings = 6): TabStaff[] {
 }
 
 const FRET = /^(\d{1,2}|[xX])$/;
+const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s.length ? s[s.length >> 1] : 0; };
 
-export interface DraftColumn { at: number; notes: string[] }
-export interface DraftBar { page: number; columns: DraftColumn[] }
+/**
+ * The page's fret-like words, two read as one pulled apart: pdftotext joins glyphs set close
+ * together, so a dead note beside a fret comes out "X0" and two frets "30". A real two-digit
+ * fret is set tight (no more than two digits' width and a hair); a pair is set wider, and
+ * nothing above 24 is a fret. Each part gets its share of the word's box.
+ */
+export function fretWords(words: PdfWord[]): PdfWord[] {
+  const single = words.filter(w => /^\d$/.test(w.text));
+  const digit = median(single.map(w => w.xMax - w.xMin)) || 4;
+  return words.flatMap(w => {
+    const merged = w.text.length > 1 && /^[\dxX]+$/.test(w.text) && (/[xX]/.test(w.text) || w.text.length > 2 || Number(w.text) > 24 || w.xMax - w.xMin > 2 * digit + 1);
+    if (!merged) return [w];
+    const step = (w.xMax - w.xMin) / w.text.length;
+    return [...w.text].map((text, i) => ({ ...w, text, xMin: w.xMin + i * step, xMax: w.xMin + (i + 1) * step }));
+  });
+}
 
-/** Each tab staff's bars, in reading order, with their fret columns. */
+export interface DraftColumn { at: number; notes: string[]; grace?: boolean }
+/** `markers` are tab-text bar markers the page shows (`|:`, `:|`, `section="Intro"`);
+ *  `printed` is the bar number the page prints over the bar, where it prints one. */
+export interface DraftBar { page: number; columns: DraftColumn[]; markers: string[]; printed?: number }
+
+const overlap = (a0: number, a1: number, b0: number, b1: number) => Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+const CHORD = /^[A-G](#|b)?(m|maj|min|dim|aug|sus|add|alt|\d|\/|\+|-|#|b)*$/;
+
+/** Each tab staff's bars, in reading order, with their fret columns and the marks over them. */
 export function draftBars(pages: PdfPage[], strings = 6): DraftBar[] {
   const bars: DraftBar[] = [];
   pages.forEach((page, p) => {
+    const words = fretWords(page.words);
+    const size = median(words.filter(w => /^\d$/.test(w.text)).map(w => w.yMax - w.yMin));
+    const notation = tabStaves(page.lines, 5);
     for (const staff of tabStaves(page.lines, strings)) {
-      const frets = page.words.flatMap(w => {
+      const bottom = staff.top + (staff.strings - 1) * staff.spacing;
+      // The five-line staff over this one carries the bar number and the section's label.
+      const above = notation.filter(n => n.top < staff.top).at(-1);
+      // A boxed harmonic's box is a glyph (ø) over the number, so it is a word too.
+      const boxes = words.filter(w => w.text.includes('ø'));
+      const frets = words.flatMap(w => {
         const m = FRET.exec(w.text);
         if (!m) return [];
         const cy = (w.yMin + w.yMax) / 2, cx = (w.xMin + w.xMax) / 2;
         const string = Math.round((cy - staff.top) / staff.spacing) + 1;
         if (string < 1 || string > staff.strings || Math.abs(cy - (staff.top + (string - 1) * staff.spacing)) > staff.spacing * 0.45) return [];
         const fret = /[xX]/.test(m[1]) ? 'x' : m[1];
-        return [{ cx, string, fret }];
+        // Grace notes are set smaller than the rest.
+        const grace = size > 0 && w.yMax - w.yMin < size * 0.85;
+        const harmonic = boxes.some(b => Math.abs((b.xMin + b.xMax) / 2 - cx) < 5 && overlap(b.yMin, b.yMax, w.yMin, w.yMax) > 0);
+        return [{ cx, string, fret, grace, harmonic }];
       });
+      // Repeat dots: dot glyphs in the tab staff itself (tab has no dotted notes) beside a barline.
+      const edges = [...new Set(staff.bars.flat())];
+      const dots = words.filter(w => w.text.includes('™') && overlap(w.yMin, w.yMax, staff.top, bottom) > (bottom - staff.top) / 2);
+      const startsAt = new Set(edges.filter(x => dots.some(d => d.xMin > x - 1 && d.xMin - x < 10)));
+      const endsAt = new Set(edges.filter(x => dots.some(d => d.xMax < x + 1 && x - d.xMax < 10)));
       const widths = staff.bars.map(([a, b]) => b - a).sort((a, b) => a - b);
+      let first = true;
       for (const [k, [start, end]] of staff.bars.entries()) {
         const inside = frets.filter(f => f.cx > start && f.cx < end).sort((a, b) => a.cx - b.cx);
         // A start repeat after the clef leaves the clef's width as a 'bar' before it.
-        if (k === 0 && !inside.length && end - start < widths[widths.length >> 1] / 2) continue;
-        const columns: { cx: number; notes: { string: number; fret: string }[] }[] = [];
+        if (k === 0 && !inside.length && (end - start < widths[widths.length >> 1] / 2 || startsAt.has(end))) continue;
+        const columns: { cx: number; grace: boolean; notes: typeof frets }[] = [];
         for (const f of inside) {
           const column = columns.at(-1);
-          if (column && f.cx - column.cx < staff.spacing * 0.6 && !column.notes.some(n => n.string === f.string)) column.notes.push(f);
-          else columns.push({ cx: f.cx, notes: [f] });
+          if (column && column.grace === f.grace && f.cx - column.cx < staff.spacing * 0.6 && !column.notes.some(n => n.string === f.string)) column.notes.push(f);
+          else columns.push({ cx: f.cx, grace: f.grace, notes: [f] });
         }
-        bars.push({ page: p + 1, columns: columns.map(c => ({
+        const markers: string[] = [];
+        if (startsAt.has(start)) markers.push('|:');
+        if (endsAt.has(end)) markers.push(':|');
+        let printed: number | undefined;
+        if (above) {
+          const over = page.words.filter(w => w.yMax <= above.top + 1 && w.yMin > above.top - 60);
+          if (first) {
+            const number = over.find(w => /^\d+$/.test(w.text) && Math.abs(w.xMin - staff.left) < 4);
+            if (number) printed = Number(number.text);
+          }
+          // A label over the bar's start: a word in letters (then any on its line), not a chord symbol.
+          const near = (x: number, from: number) => x > from - 4 && x < from + 30;
+          const head = over.filter(w => /^[A-Z][A-Za-z']*$/.test(w.text) && (near(w.xMin, start) || (first && near(w.xMin, staff.left))))
+            .sort((a, b) => a.xMin - b.xMin)[0];
+          const line = head ? over.filter(w => Math.abs(w.yMin - head.yMin) < 2 && w.xMin >= head.xMin && w.xMin < head.xMax + 40).sort((a, b) => a.xMin - b.xMin) : [];
+          const text = line.map(w => w.text).join(' ').trim();
+          if (text.length >= 3 && /[a-z]/.test(text) && !CHORD.test(text.split(' ')[0])) markers.push(`section="${text}"`);
+        }
+        first = false;
+        bars.push({ page: p + 1, markers, ...(printed !== undefined ? { printed } : {}), columns: columns.map(c => ({
           at: (c.cx - start) / (end - start),
-          notes: c.notes.sort((a, b) => a.string - b.string).map(n => `${n.string}/${n.fret}`),
+          ...(c.grace ? { grace: true } : {}),
+          notes: c.notes.sort((a, b) => a.string - b.string).map(n => `${n.string}/${n.fret}${n.harmonic ? 'h' : ''}`),
         })) });
       }
     }
   });
   return bars;
 }
+
+/** The tempo the first page marks (a note, "=", a number), if it marks one. */
+export function pageTempo(pages: PdfPage[]): number | undefined {
+  const words = pages[0]?.words ?? [];
+  for (const eq of words.filter(w => w.text === '=')) {
+    const n = words.find(w => /^\d{2,3}$/.test(w.text) && w.xMin > eq.xMax - 1 && w.xMin - eq.xMax < 12 && overlap(w.yMin, w.yMax, eq.yMin, eq.yMax) > 0);
+    if (n) return Number(n.text);
+  }
+  return undefined;
+}
+
+/** A PDF's title without the "- Full Score" its exporter appends. */
+export const cleanTitle = (title: string | undefined) => title?.replace(/\s*-\s*(full\s+)?score$/i, '').trim() || undefined;
 
 const STANDARD = [40, 45, 50, 55, 59, 64];
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -138,13 +214,16 @@ export function staffTuning(pages: PdfPage[]): string | undefined {
   return undefined;
 }
 
-/** The draft tab text: a header to correct, then every bar's columns over a voice to fill in. */
-export function draftTabText(bars: DraftBar[], header: { title?: string; tuning?: string } = {}): string {
-  const out = [`title: ${header.title ?? '?'}`, `tuning: ${header.tuning ?? 'standard'}        # check: low→high, as the staff's letters say`, 'key: 0', 'time: 4/4', 'tempo: ?', ''];
+/** The draft tab text: a header to correct, then every bar's columns over a voice to fill in.
+ *  A grace column reads `g:…`, a harmonic `…h`, as tab text writes them; a bar the page
+ *  numbers otherwise than the draft says so (a pickup, or a bar the draft misread). */
+export function draftTabText(bars: DraftBar[], header: { title?: string; tuning?: string; tempo?: number } = {}): string {
+  const out = [`title: ${header.title ?? '?'}`, `tuning: ${header.tuning ?? 'standard'}        # check: low→high, as the staff's letters say`, 'key: 0                # check: the key signature, in fifths', 'time: 4/4', `tempo: ${header.tempo ?? '?'}`, ''];
   bars.forEach((bar, i) => {
     if (i === 0 || bars[i - 1].page !== bar.page) out.push(`# page ${bar.page}`);
-    out.push(`bar ${i + 1}`);
-    out.push(`  # ${bar.columns.map(c => `${c.at.toFixed(2)} ${c.notes.join('+')}`).join(' · ') || '(no frets)'}`);
+    const printed = bar.printed !== undefined && bar.printed !== i + 1 ? `        # the page numbers this bar ${bar.printed}` : '';
+    out.push(`bar ${i + 1}${(bar.markers ?? []).map(m => ' ' + m).join('')}${printed}`);
+    out.push(`  # ${bar.columns.map(c => `${c.at.toFixed(2)} ${c.grace ? 'g:' : ''}${c.notes.join('+')}`).join(' · ') || '(no frets)'}`);
     out.push('  v1: ?');
   });
   return out.join('\n') + '\n';
@@ -175,7 +254,7 @@ export function compareFrets(bars: DraftBar[], document: { parts: { measures: { 
       const x = n._x?.mnxLab;
       return `${x?.string}/${x?.tab?.technique?.dead ? 'x' : x?.fret}`;
     });
-    const page = bars[i]?.columns.flatMap(c => c.notes) ?? [];
+    const page = bars[i]?.columns.flatMap(c => c.notes.map(n => n.replace(/h$/, ''))) ?? [];
     const pdfOnly = [...page];
     const transcriptionOnly = mine.filter(note => { const k = pdfOnly.indexOf(note); if (k < 0) return true; pdfOnly.splice(k, 1); return false; });
     if (transcriptionOnly.length || pdfOnly.length) found.push({ bar: i + 1, transcriptionOnly, pdfOnly });

@@ -25,7 +25,8 @@
 // A piece that does not exist yet — written as tab text (tabText.ts), say read off a video:
 //
 //   pdf    --pdf <file>                      a tab PDF's frets, string by string and bar by bar, as a draft
-//                                            pdf.draft.tab.txt (pdfTab.ts) — the rhythm is left to read; with a
+//                                            pdf.draft.tab.txt (pdfTab.ts), with its grace notes, harmonics,
+//                                            repeats, section labels and tempo — the rhythm is left to read; with a
 //                                            score.built.mnx.json here, every bar whose frets differ from it
 //   build  [--text <file>] [--width <sp>]    tab text → checked score: score.gp as studio would store it,
 //                                             score.mnx.json read back from it, preview.png to compare
@@ -49,7 +50,7 @@ import { storedSyncSegments, storedTuningCents } from '../../src/model/recording
 import { verifySync, verdictLines } from './verifySync.ts';
 import { audibleSounding, deadNoteIds, misfitBars, parseBars, syncRefusal } from './decisions.ts';
 import { barsAlone, checkpointBody, prepareCheckpoint } from './checkpoint.ts';
-import { bboxPages, compareFrets, draftBars, draftTabText, staffTuning, svgLines } from './pdfTab.ts';
+import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines } from './pdfTab.ts';
 import { createRecordingSync, performedBarBeats } from '../../src/audio/recordingSync.ts';
 import { ZERO } from '../../src/audio/time.ts';
 import { checkStorage } from '../../src/importers/storageCheckCore.ts';
@@ -372,8 +373,8 @@ function pdf() {
   const pages = words.map((w, i) => ({ words: w, lines: svgLines(run('pdftocairo', ['-svg', '-f', String(i + 1), '-l', String(i + 1), file, '-'])) }));
   const bars = draftBars(pages);
   if (!bars.some(b => b.columns.length)) fail('no fret numbers found as text: a scanned PDF has none to read');
-  const title = /^Title:\s*(.+)$/m.exec(run('pdfinfo', [file]))?.[1]?.trim();
-  writeFileSync(join(out, 'pdf.draft.tab.txt'), draftTabText(bars, { title, tuning: staffTuning(pages) }));
+  const title = cleanTitle(/^Title:\s*(.+)$/m.exec(run('pdfinfo', [file]))?.[1]);
+  writeFileSync(join(out, 'pdf.draft.tab.txt'), draftTabText(bars, { title, tuning: staffTuning(pages), tempo: pageTempo(pages) }));
   console.log(`${pages.length} pages, ${bars.length} bars, ${bars.reduce((n, b) => n + b.columns.length, 0)} fret columns → pdf.draft.tab.txt`);
   if (!existsSync(join(out, 'score.built.mnx.json'))) return;
   const built = readJson('score.built.mnx.json') as MnxStructure;
