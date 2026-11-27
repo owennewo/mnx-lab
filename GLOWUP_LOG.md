@@ -136,6 +136,7 @@ partly done · blank not yet · *draft* a piece drafted from audio, not yet a tr
 | Wicked game |  | `a8497181ef214b91` |  | Soundslice |  |  |  |
 | With Or Without You | U2 (Jacques Stotzem, trans. Tim Van Roy) | `cb825f7b750b67f4` |  | **bar search** 11-20 |  | ✅ |  |
 | Yankee Doodle |  | `7569b56c26ca752a` |  | no recording |  |  |  |
+| You've Got a Friend in Me | Randy Newman (Jacob Davis, via Tim Van Roy) | `1554df5364308667` |  | no recording |  |  |  |
 
 ## Log
 
@@ -143,6 +144,19 @@ Newest first. One entry per glow-up session: what was done, the numbers that say
 worked, the checkpoints it left, and what is still open on the piece. Entries before
 2026-10-29 were reconstructed from RUNS.md, the tab-draft results and the library's
 checkpoints.
+
+### 2026-11-27 — You've Got a Friend in Me (Randy Newman, Jacob Davis's arrangement, from Tim Van Roy's Patreon) · `1554df5364308667` new — a piece read from a PDF, no recording yet
+- **Made**: from the Patreon PDF (2 pages, Open D `D2 A2 D3 F#3 A3 D4`, D major, ♩=116), drafted with the
+  improved `align.ts pdf` (frets, graces, harmonics, repeats, sections, tempo all drafted), the rhythm and the
+  two voices (melody, thumb) read by eye into `.scratchpad/glowup/ygf/score.tab.txt`, made with `build` / `create`.
+  21 bars, 38 played: `|: Intro 1–4, Verse 5–12, Chorus 13–17 :|`, Ending 18–21 (18–20 are copies of 1–3).
+- **Against the page**: 19 of 21 bars strike exactly the frets the PDF prints. Bars 3/4 differ by placement only:
+  the tab prints bar 3's last F# (1/4) just past the bar line, the notation puts it on beat 4-and tied over; kept
+  as the notation has it. Bar 8's bass D re-struck as the tab prints it, though the notation slurs it.
+- **Not carried**: bar 17's last D is tied into the repeat on the page; the tie is dropped so the repeat lands.
+  Bar 2's bass B♭ spells as A♯ (the engine's choice in D major). The ending's 8va is written at pitch.
+- **Open**: the recording — Tim Van Roy's playthrough `NaAjCUhWYks` (89 s) — is not attached; `attach` then
+  `/sync-recording` would sync it.
 
 ### 2026-11-20 — With Or Without You · `cb825f7b750b67f4` — synced to Tim Van Roy's playthrough — [run 14](tools/recording-align/RUNS.md#run-14--2026-11-20--with-or-without-you-tim-van-roy-a-piece-read-from-a-pdf-one-bar-more-in-the-playthrough)
 - **Form**: the playthrough follows the PDF bar for bar, the `|: 101–104 :|` repeat included, and adds one bar before

@@ -144,7 +144,7 @@ function voiceEvents(text: string, line: number, nextTriplet: () => number): Tex
 }
 
 export function parseTabText(text: string): { piece: TabTextPiece; bars: TextBar[] } {
-  const lines = text.split('\n').map((raw, i): [number, string] => [i + 1, raw.replace(/#.*$/, '').trim()]).filter(([, t]) => t);
+  const lines = text.split('\n').map((raw, i): [number, string] => [i + 1, raw.replace(/(^|\s)#.*$/, '').trim()]).filter(([, t]) => t);
   const first = lines.findIndex(([, t]) => t.startsWith('bar '));
   const piece = header(first < 0 ? lines : lines.slice(0, first));
   const bars: TextBar[] = [];

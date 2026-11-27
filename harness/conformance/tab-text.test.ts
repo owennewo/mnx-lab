@@ -31,6 +31,16 @@ bar 2
     expect(checkStorage(document).check.verdict).not.toBe('differs');
   });
 
+  it('reads a sharp in the tuning and a section name, and still drops a comment', () => {
+    // pdf drafts Open D as "D2 A2 D3 F#3 A3 D4", and a comment follows it on the same line.
+    const { document } = buildTabText('title: Test\ntuning: D2 A2 D3 F#3 A3 D4   # check\n' + `# a whole-line comment
+bar 1 section="F# minor" # the bridge
+  v1: w:3/0
+`);
+    expect(document.parts[0]._x?.mnxLab?.strings?.find(s => s.string === 3)?.pitch).toEqual({ step: 'F', octave: 3, alter: 1 });
+    expect(JSON.stringify(document.global)).toContain('F# minor');
+  });
+
   it('pitches a natural harmonic at its node, so 7 sounds the twelfth and stores unchanged', () => {
     const { document } = buildTabText('title: Test\ntuning: D2 A2 D3 G3 B3 E4\n' + `bar 1
   v1: q:3/7h q:4/7h q:3/5h q:4/5h
