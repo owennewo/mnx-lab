@@ -246,14 +246,25 @@ describe('selection ladder', () => {
     expect(session.handleIntent({ type: 'goToLevel', level: 'note' })).toBe(false);
   });
 
-  it('skips the note rung under a rest — presence rule', () => {
+  it('reaches the note rung over a rest, and a fret writes into it', () => {
+    // The note rung over a rest is a line to write on (the owner,
+    // 2026-12-05): Shift+↓ from the rest's event lands there, on the line the
+    // cursor carries, and a fret fills the rest in.
     const session = new EditorSession(makeDoc());
     session.handleIntent({ type: 'goToMeasure', measureIndex: 1 });
     expect(session.selectedNoteKeys).toEqual([]); // no note to paint
     expect(session.handleIntent(relax)).toBe(true);
     expect(session.selectionLevel).toBe('event'); // the rest IS an event
-    expect(session.handleIntent(tighten)).toBe(false); // no note below it
-    expect(session.selectionLevel).toBe('event');
+    const line = session.cursor.line;
+    expect(session.handleIntent(tighten)).toBe(true);
+    expect(session.selectionLevel).toBe('note');
+    expect(session.cursor.line, 'the line the cursor carried').toBe(line);
+    expect(session.handleIntent(tighten), 'the bottom of the ladder').toBe(false);
+    session.handleIntent(relax);
+    expect(session.handleIntent({ type: 'goToLevel', level: 'note' }), 'Shift+1 reaches it too').toBe(true);
+    expect(session.handleIntent({ type: 'enterFret', fret: 2 })).toBe(true);
+    expect(session.selectionLevel).toBe('note');
+    expect(session.selectedNoteKeys).toHaveLength(1);
   });
 
   it('skips note, event AND voiceMeasure in an empty measure', () => {

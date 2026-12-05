@@ -10,8 +10,9 @@ import type { ContainerIndex } from '../model/noteKeys.ts';
 // footprint each level paints (the existing overlay currency).
 //
 // The PRESENCE RULE: selection addresses what IS. A rung the document doesn't
-// have at the cursor (no note under a rest, no section labels anywhere) is
-// skipped by relax/tighten — never offered empty. The input cursor may still
+// have at the cursor (no voice in an empty bar, no section labels anywhere)
+// is skipped by relax/tighten — never offered empty. One exception, by the
+// owner's choice: the note rung over a rest, a line a fret can be written on. The input cursor may still
 // address what COULD be (entry ghosts); that is cursor state, not selection.
 //
 // The BREADCRUMB is implicit: relaxing never moves the cursor, so its
@@ -31,6 +32,7 @@ import {
   buildGrid,
   eventSlotAt,
   onsetsEqual,
+  positionAt,
   slotAt,
   type EditorCursor,
   type Onset,
@@ -223,8 +225,15 @@ export function presentLevels(
     cursor.staffIndex ?? 1
   );
   if (sequences.length > 0) present.add('voiceMeasure');
-  if (eventSlotAt(grid, cursor, projection)) present.add('event');
+  const event = eventSlotAt(grid, cursor, projection);
+  if (event) present.add('event');
+  // The note rung over a REST is a line to write on, not a notehead: the
+  // owner (2026-12-05) wants Shift+↓ to reach it, so a fret can go on any
+  // string of an empty event. Only where the position holds no ink at all —
+  // where it does, a line with nothing on it stays absent, so Shift+↓ still
+  // snaps to the nearest note (the session's corresponding-child fallback).
   if (slotAt(grid, cursor, projection)) present.add('note');
+  else if (event && (positionAt(grid, cursor)?.slots.length ?? 0) === 0) present.add('note');
   return present;
 }
 

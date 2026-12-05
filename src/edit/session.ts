@@ -1892,7 +1892,7 @@ export class EditorSession {
     const before = this.cursorState;
     switch (intent.type) {
       // The ladder walk. Presence is computed fresh at the cursor, so absent
-      // rungs (no note under a rest, no sections declared) are skipped.
+      // rungs (no voice in an empty bar, no sections declared) are skipped.
       case 'extendSelection':
         return this.extendSelection(intent.direction);
       case 'closeSelection': {
