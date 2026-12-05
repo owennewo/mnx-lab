@@ -221,9 +221,9 @@ try {
   await cdp.send('Page.navigate', { url });
   await waitFor(cdp, SCORE_READY, 'the score and fonts');
 
-  const press = async (key, code, keyCode, wait = true) => {
+  const press = async (key, code, keyCode, wait = true, modifiers = 0) => {
     for (const type of ['keyDown', 'keyUp']) {
-      await cdp.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode });
+      await cdp.send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode, modifiers });
     }
     if (wait) await settle(cdp);
   };
@@ -231,6 +231,15 @@ try {
   console.log('insert a note, then delete it — the cursor lands on a rest mid-bar');
   await press('i', 'KeyI', 73);
   await press('Delete', 'Delete', 46);
+  // Deleting the last note keeps the NOTE rung (the owner, 2026-12-05), so
+  // the rest is not yet the selection; Shift+↑ climbs to it as its event.
+  const kept = JSON.parse(await cdp.evaluate(DUMP));
+  if (kept.selected.some(el => /\brest\b/.test(el.cls ?? ''))) {
+    fail('deleting the last note climbed to the event rung — the note rung should stay');
+  } else {
+    pass('deleting the last note kept the note rung');
+  }
+  await press('ArrowUp', 'ArrowUp', 38, true, 8);
 
   const state = JSON.parse(await cdp.evaluate(DUMP));
   if (state.error) throw new Error(state.error);
