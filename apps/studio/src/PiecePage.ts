@@ -286,6 +286,25 @@ export class PiecePage extends LitElement {
   }
   private readonly onHidden = () => { if (document.visibilityState === 'hidden') void this.session?.flush(); };
   private readonly onPageHide = () => void this.session?.flush();
+  /** Ctrl/⌘+S is Save now, never the browser's "Save page as" — on a piece page that only ever saves the
+   *  app's HTML (the owner, 2026-12-05). The page claims the chord even where nothing is editable. */
+  private readonly onSaveKey = (event: KeyboardEvent) => {
+    if (event.code !== 'KeyS' || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.isComposing) return;
+    event.preventDefault();
+    if (event.repeat) return;
+    const session = this.session;
+    if (!session || this.readOnly) return;
+    // A half-typed fret is an edit the reader has made: commit it, so it is saved too.
+    this.editor?.refresh();
+    const status = this.save?.status;
+    if (status === 'conflict' || status === 'failed') { this.openPanel('save'); return; }
+    if (status === 'clean') { this.showNotice('Already saved — nothing has changed'); return; }
+    void session.checkpoint().then(() => {
+      if (this.session !== session) return;
+      // A save that meets another device's, or fails, needs a choice the Save panel offers.
+      if (this.save?.status === 'conflict' || this.save?.status === 'failed') this.openPanel('save');
+    });
+  };
 
   static styles = css`
     :host {
@@ -529,6 +548,7 @@ export class PiecePage extends LitElement {
     super.connectedCallback();
     document.addEventListener('visibilitychange', this.onHidden);
     window.addEventListener('pagehide', this.onPageHide);
+    window.addEventListener('keydown', this.onSaveKey);
     this.ticker = setInterval(() => { if (this.save) this.now = Date.now(); }, 30_000);
     // The player holds the screen while it sounds; this holds it between takes
     // too, for as long as the reader keeps touching or playing.
@@ -539,6 +559,7 @@ export class PiecePage extends LitElement {
   disconnectedCallback() {
     document.removeEventListener('visibilitychange', this.onHidden);
     window.removeEventListener('pagehide', this.onPageHide);
+    window.removeEventListener('keydown', this.onSaveKey);
     clearInterval(this.ticker);
     this.removeEventListener('playback-state-changed', this.onPlaybackActivity);
     this.awake?.dispose(); this.awake = null;

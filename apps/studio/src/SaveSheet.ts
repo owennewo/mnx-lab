@@ -85,7 +85,7 @@ export class SaveSheet extends LitElement {
                 ${save.status === 'dirty' || save.status === 'failed' ? 'Until then they are kept on this device.' : ''}</p>
                 ${save.recovered !== null ? html`<p><strong>These edits were recovered from this device</strong> — they had not been saved when the piece was last closed.</p>` : nothing}
                 <div class="row">
-                  <button type="button" ?disabled=${busy || save.status === 'clean'} @click=${() => this.emit('save-now')}>Save now</button>
+                  <button type="button" ?disabled=${busy || save.status === 'clean'} title="Ctrl+S" @click=${() => this.emit('save-now')}>Save now</button>
                   ${save.recovered !== null ? html`<button type="button" ?disabled=${busy} @click=${() => this.emit('discard-mine')}>Discard them</button>` : nothing}
                 </div>`}
       </section>

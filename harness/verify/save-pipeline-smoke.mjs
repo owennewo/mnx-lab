@@ -36,6 +36,11 @@ try {
   const saving = `${piece}?.querySelector('mnx-studio-save[slot=side]')?.shadowRoot`;
   const action = text => `[...${piece}.querySelectorAll('button[slot=actions]')].find(b => (b.getAttribute('aria-label') ?? b.textContent).includes(${JSON.stringify(text)}))`;
   const chip = `${piece}?.querySelector('button.save')`;
+  const toast = `${piece}?.querySelector('.toast')?.textContent`;
+  // Ctrl+S is Save now, not the browser's "Save page as".
+  const ctrlS = async () => {
+    for (const type of ['keyDown', 'keyUp']) await c.send('Input.dispatchKeyEvent', { type, key: 's', code: 'KeyS', windowsVirtualKeyCode: 83, modifiers: 2 });
+  };
   const heading = `${frame}?.querySelector('.strip.top .head h1')?.textContent`;
   const field = (label, value) => c.evaluate(`{ const i = [...${details}.querySelectorAll('label')].find(l => l.textContent.trim().startsWith(${JSON.stringify(label)})).querySelector('input, textarea'); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('change')); }`);
   const record = id => c.evaluate(`new Promise(resolve => { const open = indexedDB.open('mnx-studio.recovery', 1); open.onupgradeneeded = () => open.result.createObjectStore('recovery', { keyPath: 'pieceId' }); open.onsuccess = () => { const get = open.result.transaction('recovery').objectStore('recovery').get(${JSON.stringify(id)}); get.onsuccess = () => resolve(get.result ? JSON.stringify({ title: get.result.document._x.mnxLab.work.title, base: get.result.baseRenditionId, edits: get.result.edits, build: get.result.build }) : null); }; })`);
@@ -121,12 +126,15 @@ try {
     rendition: { filename: 'elsewhere.gp', sha256, content: Buffer.from(older).toString('base64'), producer_version: 'another-device', producer_options: null },
     derived_tags: [{ dimension: 'title', value: `${title} (the tablet's)` }] }) });
   assert.equal(elsewhere.status, 201);
+  // Ctrl+S with nothing unsaved says so rather than saving nothing in silence.
+  assert.equal(await c.evaluate(`!window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyS', key: 's', ctrlKey: true, cancelable: true }))`), true,
+    'Ctrl+S left the browser its "Save page as"');
+  await wait(`${toast}?.includes('Already saved')`);
   await c.evaluate(`${editPiece}.click()`);
   await wait(`!!${details}?.querySelector('input')`);
   await field('Subtitle', 'written on the desktop');
-  await c.evaluate(`${chip}.click()`);
-  await wait(`!!${saving}`);
-  await c.evaluate(`[...${saving}.querySelectorAll('button')].find(b => b.textContent === 'Save now').click()`);
+  // Ctrl+S saves — here into the other device's save, and the Save panel opens on the choice that needs.
+  await ctrlS();
   await wait(`${chip}.textContent.trim() === 'Saved on another device · 1 edit here'`);
   await wait(`${saving}.textContent.includes('Keep mine as a copy')`);
   const conflictShot = await c.send('Page.captureScreenshot'); await fs.writeFile('/tmp/mnx-studio-save-conflict.png',Buffer.from(conflictShot.result.data,'base64'));
@@ -191,6 +199,6 @@ try {
     await wait2(`${chip}?.textContent.trim() === 'Saved' && ${chip}.dataset.save === 'clean'`);
     await wait2(`navigator.locks.query().then(q => q.held.some(l => l.name === 'mnx-studio.piece.${pieceId}'))`);
   } finally { ws2.close(); }
-  console.log(`Save-pipeline smoke passed: ${pieceId} edited in the Edit piece panel; the unsaved edit recovered from IndexedDB after a reload; Save now → an edit rendition with a 'clean' check and the tags following; undo back to clean; a named version; and another device's save met as a conflict, kept as copy ${copyId}; a second tab read-only with the lyric panel showing, editing once the first let go.`);
+  console.log(`Save-pipeline smoke passed: ${pieceId} edited in the Edit piece panel; the unsaved edit recovered from IndexedDB after a reload; Save now → an edit rendition with a 'clean' check and the tags following; undo back to clean; a named version; Ctrl+S claimed from the browser, saying when there is nothing to save; and another device's save met as a conflict by Ctrl+S, kept as copy ${copyId}; a second tab read-only with the lyric panel showing, editing once the first let go.`);
   if (c.logs.length) throw new Error('Browser console errors: '+c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); await fs.rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:200}); await library.close(); }
