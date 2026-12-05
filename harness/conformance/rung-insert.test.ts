@@ -471,9 +471,9 @@ describe('the cursor follows an insert, and Delete finishes the job', () => {
     expect(s.handleIntent({ type: 'delete' })).toBe(true);
     expect(contentOf(s).length, 'the event should still be there').toBe(4);
     expect(contentOf(s)[0].rest, 'the event should be a rest now').toBeTruthy();
-    expect(s.selectionLevel, 'the ladder should be at the event rung').toBe('event');
+    expect(s.selectionLevel, 'the ladder should stay on the note rung').toBe('note');
 
-    // Two: the event itself goes, and the bar underfills — which the badge says.
+    // Two: the rest at the note rung is its event, so the event itself goes, and the bar underfills — which the badge says.
     expect(s.handleIntent({ type: 'delete' })).toBe(true);
     expect(contentOf(s).length, 'the second Delete did nothing').toBe(3);
     expect(

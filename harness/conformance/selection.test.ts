@@ -309,7 +309,7 @@ describe('selection ladder', () => {
     expect(wider.whole).toHaveLength(1);
   });
 
-  it('keeps the note rung when one note of a chord goes, and gives it up when the chord does', () => {
+  it('keeps the note rung when one note of a chord goes, and when the last one does', () => {
     // Bar 0 opens on a two-note chord with the cursor on the top string.
     // Delete took the note (right) and then relaxed to the event rung
     // (wrong): the chord's SURVIVOR lit up, so removing one note answered
@@ -328,15 +328,22 @@ describe('selection ladder', () => {
     expect(session.selectionLevel).toBe('note');
     expect(session.selectedNoteKeys).toHaveLength(1);
 
-    // Empty the event and the rung really has gone: what is left is a rest,
-    // and a rest is an EVENT.
+    // Empty the event and the rung stays too (the owner, 2026-12-05: delete
+    // the note on one string, add one on another). The event is a rest now,
+    // and a fret keystroke on a different string writes straight into it.
     expect(session.handleIntent({ type: 'delete' })).toBe(true);
     session.handleIntent({ type: 'lineDown' });
     expect(session.selectedNoteKeys).toEqual(['n2']);
     expect(session.handleIntent({ type: 'delete' })).toBe(true);
-    expect(session.selectionLevel).toBe('event');
+    expect(session.selectionLevel).toBe('note');
     expect(session.doc.parts[0].measures![0].sequences[0].content[0])
       .toMatchObject({ rest: {} });
+    session.handleIntent({ type: 'lineUp' });
+    expect(session.handleIntent({ type: 'enterFret', fret: 3 })).toBe(true);
+    expect(session.selectionLevel).toBe('note');
+    const refilled = session.doc.parts[0].measures![0].sequences[0].content[0] as { rest?: object; notes?: unknown[] };
+    expect(refilled.rest).toBeUndefined();
+    expect(refilled.notes).toHaveLength(1);
   });
 
   it('clears an event to an equal-duration rest and unlinks its ink', () => {

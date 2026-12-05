@@ -3021,12 +3021,15 @@ export class EditorSession {
     // gesture answered "I removed that note" with "here is the whole event",
     // and the next Delete meant the whole event.
     //
-    // The line is drawn where the meaning changes rather than where the
-    // members run out: while the event still holds notes you are standing in
-    // a chord with a gap in it, and a fret keystroke fills the gap back in.
-    // Empty the event and there is no chord left to stand in — the rest that
-    // replaces it is an EVENT, so the rung below it really has gone and the
-    // relax below is right.
+    // That holds for the LAST note too. It used to relax: an emptied event is
+    // a rest, and a rest is an event, so the rung below it "really had gone".
+    // The owner (2026-12-05) works the other way round — "sometimes I delete
+    // the note on one string and add a note to another string so moving to
+    // event selection is not helpful". The note rung over a rest is a state
+    // ordinary navigation reaches anyway, a fret keystroke fills it, and a
+    // second Delete there takes the rest (the rest-at-the-note-rung rule
+    // above), so nothing is lost by staying. Only when the event itself is
+    // gone does the rung relax.
     if (level === 'note' && noteRungSurvives(
       this.doc, this.grid, this.cursorState, this.activeProjection
     )) return true;
@@ -3286,18 +3289,16 @@ function pasteLandingSelection(
 }
 
 /** Does the note rung still make sense where the cursor is standing, after a
- *  removal took the note that was under it? It does while the event still
- *  holds notes: the cursor is in a chord with a gap in it, which is the same
- *  state navigating onto an empty line leaves you in. An emptied event is a
- *  rest, and a rest is an EVENT — there the rung has genuinely gone. */
+ *  removal took the note that was under it? It does while an event survives
+ *  there — a chord with a gap in it, or the rest an emptied event became —
+ *  which is the same state navigating onto an empty line leaves you in. */
 function noteRungSurvives(
   doc: MnxStructure,
   grid: PositionGrid,
   cursor: EditorCursor,
   projection: Projection
 ): boolean {
-  const event = eventAtCursor(doc, grid, cursor, projection);
-  return !!event && eventHoldsInk(event);
+  return !!eventAtCursor(doc, grid, cursor, projection);
 }
 
 /** Re-resolve Cut's former selection against the removed document, matching
