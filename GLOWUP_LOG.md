@@ -170,6 +170,10 @@ checkpoints.
   stood hard as iron, frosty winds did blow, In the bleak midwinter, long, long time ago"). Fixed: "out as iron" →
   "hard as iron" (twice), "was fallen" → "had fallen".
 - **Title** (revision 80): "In the Bleak Midwinter", artist Chris Brain.
+- **Lyrics retimed** (revision 81, 2026-12-06, "Lyrics: syllables where sung, phrase starts on the voice"): the owner
+  heard each phrase's first word a note late and "-ter" of "midwinter" half a bar early. Both were the tool: phrase
+  starts now sit where the voice starts, and each syllable where Parakeet heard it (run 16). 14 of 61 played bars
+  changed; the words are the same.
 - **Open**: notes check of bars 20–27 by ear; the five words both takes hear differently from the book ("long time
   ago" without "a", "give a lamb", "duly pay my part", "give with my heart", "frosty winds did blow"); syllables that
   landed on bass notes.

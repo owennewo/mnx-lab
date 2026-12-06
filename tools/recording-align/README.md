@@ -110,8 +110,12 @@ For a song: what the singer sings, each word on the note it is sung with, throug
    make several words, `""` drops it). It writes `lyrics.txt` in the lyric panel's format, checks it with studio's
    own parser, and prints the `checkpoint` that saves it (a dry run first, as always).
 
-Each word goes on the lyric slot nearest its start, never before the word ahead of it, and its later syllables
-on the slots that follow; words more than 0.25 s from their note are listed, so a misplaced one is easy to find.
+Each syllable goes on the lyric slot nearest when it is sung, never before the syllable ahead of it nor onto the
+next word's slot; the notes a syllable is held over are skipped (`mid- _ | -win- _ _ -ter`). A syllable's time is
+the time of the recogniser's piece of the word that holds it. A phrase's first word is moved back to where the
+voice gets loud, looked for up to 0.5 s before it: Parakeet hears it 0.08–0.33 s late, later words within 0.06 s
+(RUNS.md run 16). A fix with as many syllables as were heard keeps their times; any other fix's syllables follow
+on. Words more than 0.25 s from their note are listed, so a misplaced one is easy to find.
 A verse the singer repeats becomes the next lyric row, as the panel does it.
 
 ```bash

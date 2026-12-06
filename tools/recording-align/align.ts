@@ -460,12 +460,21 @@ function lyrics() {
   const doc = readJson('score.mnx.json') as MnxStructure;
   const { recording } = readJson('piece.json');
   if (!recording?.syncpoints) fail('the recording has no sync: lyrics are placed by it, so sync it first');
-  const heard = readJson('heard.json') as { words: { i: number; word: string; start: number; syllables: string[] }[] };
+  const heard = readJson('heard.json') as { words: { i: number; word: string; start: number; heardStart?: number; syllables: string[]; syllableStarts?: number[] }[] };
+  if (heard.words.length && !heard.words[0].syllableStarts) fail('heard.json is from before syllable times: run lyrics.py hear again');
   const fixes: Record<string, string> = option('fix') ? JSON.parse(readFileSync(resolve(option('fix')!), 'utf8')) : {};
   const words = heard.words.flatMap(w => {
-    if (!(String(w.i) in fixes)) return [{ start: w.start, syllables: w.syllables, label: w.syllables.join('-'), fixed: '' }];
-    return fixes[String(w.i)].split(/\s+/).filter(Boolean).map((text, k) => ({ start: w.start + 0.12 * k, syllables: text.split('-'), label: text, fixed: w.word }));
+    if (!(String(w.i) in fixes)) return [{ start: w.start, syllables: w.syllables, starts: w.syllableStarts, label: w.syllables.join('-'), fixed: '' }];
+    const replaced = fixes[String(w.i)].split(/\s+/).filter(Boolean);
+    // A fix with as many syllables as were heard keeps their times ("out" → "hard"); otherwise they follow on.
+    return replaced.map((text, k) => {
+      const syllables = text.split('-');
+      const starts = replaced.length === 1 && syllables.length === w.syllables.length ? w.syllableStarts : undefined;
+      return { start: w.start + 0.12 * k, syllables, starts, label: text, fixed: w.word };
+    });
   });
+  for (const w of heard.words.filter(w => w.heardStart !== undefined && w.heardStart !== w.start))
+    console.log(`  phrase start: "${w.word}" heard at ${w.heardStart!.toFixed(2)} s, the voice starts at ${w.start.toFixed(2)} s`);
   const passes = linearizePasses(doc), compiled = compilePerformance(doc, passes);
   if (!compiled.ok) fail(`the score does not compile: ${JSON.stringify(compiled.diagnostics)}`);
   const beatsOf = (segments: SyncSegments) => performedBarBeats(compiled.performance, compiled.writtenBarDurations, segments);

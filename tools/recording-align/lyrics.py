@@ -7,10 +7,62 @@ half, `align.ts lyrics`, puts the words on the piece's notes through the recordi
 Writes <dir>/heard.json and prints the words numbered, for a fixes file (README, "Lyrics from a
 recording"). Its own environment, not MuScriptor's: see the README for setting it up. First run:
 In the Bleak Midwinter (RUNS.md run 15), where it heard about nine words in ten of separated singing.
+
+Two corrections to Parakeet's times, both measured on that run's two takes (RUNS.md run 16):
+- a word's later syllables start where the piece of the word that holds them was heard ("win-ter":
+  "ter" a second after "win"), not straight after the first;
+- a phrase's first word starts where the voice gets loud: Parakeet puts it 0.08-0.33 s late (19 of
+  19 phrases), while later words are within 0.06 s (median of 150).
 """
-import argparse, json, os, re, subprocess
+import argparse, json, os, re, subprocess, wave
+
+import numpy as np
 
 MODEL = 'nemo-parakeet-tdt-0.6b-v2'
+
+
+# A phrase's first word: the start of the loud run of voice at or just before Parakeet's time, looked
+# for this far back. Loud: a 10 ms frame's RMS at least this share of the take's loudest.
+ONSET_WINDOW_S, LOUD_SHARE, FRAME_S = 0.5, 0.1, 0.01
+
+
+def loudness(wav_path):
+    with wave.open(wav_path) as w:
+        rate, y = w.getframerate(), np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32)
+    hop = int(rate * FRAME_S)
+    frames = y[: len(y) // hop * hop].reshape(-1, hop)
+    rms = np.sqrt((frames ** 2).mean(axis=1))
+    return rms >= LOUD_SHARE * rms.max()
+
+
+def voice_onset(loud, heard_at):
+    """Where the voice starts before a phrase's first word, or None when there is no clear start:
+    silent through the whole window, or loud all the way back to its edge (still the last phrase)."""
+    at, edge = int(heard_at / FRAME_S), max(0, int((heard_at - ONSET_WINDOW_S) / FRAME_S))
+    at = min(at, len(loud) - 1)
+    while at > edge and not loud[at]: at -= 1
+    if not loud[at]: return None
+    while at > edge and loud[at - 1]: at -= 1
+    return None if at == edge else round(at * FRAME_S, 2)
+
+
+def syllable_starts(syllables, pieces):
+    """Each syllable's start: the time of the recogniser's piece of the word that holds its first
+    letter, moved on through that piece in proportion when the syllable starts inside it."""
+    spans, at = [], 0
+    for text, start in pieces:
+        letters = re.sub(r"[^\w']", '', text)
+        spans.append((at, at + len(letters), start)); at += len(letters)
+    starts, offset = [], 0
+    for syllable in syllables:
+        for k, (a, b, start) in enumerate(spans):
+            if a <= offset < b:
+                after = spans[k + 1][2] if k + 1 < len(spans) else start
+                starts.append(round(start + (after - start) * (offset - a) / (b - a), 2)); break
+        else:
+            starts.append(starts[-1] if starts else spans[0][2])
+        offset += len(syllable)
+    return starts
 
 
 def syllabifier():
@@ -46,6 +98,7 @@ def hear(audio, out, model_name, min_silence_ms):
     model = onnx_asr.load_model(model_name)
     vad = onnx_asr.load_vad('silero')
     syllabify = syllabifier()
+    loud = loudness(wav)
     segments, words = [], []
     for seg in model.with_vad(vad, min_silence_duration_ms=min_silence_ms).with_timestamps().recognize(wav):
         first = len(words)
@@ -54,19 +107,30 @@ def hear(audio, out, model_name, min_silence_ms):
         for token, t in zip(seg.tokens, seg.timestamps):
             if token.startswith(' ') or current is None:
                 if current: words.append(current)
-                current = {'word': token.strip(), 'start': round(seg.start + t, 2)}
+                current = {'word': token.strip(), 'start': round(seg.start + t, 2), 'pieces': []}
             else:
                 current['word'] += token
+            current['pieces'].append((token.strip(), round(seg.start + t, 2)))
         if current: words.append(current)
+        if len(words) > first:
+            opening = words[first]
+            onset = voice_onset(loud, opening['start'])
+            opening['heardStart'] = opening['start']
+            if onset is not None: opening['start'] = onset
+            opening['phraseStart'] = True
         segments.append({'start': round(seg.start, 2), 'end': round(seg.end, 2), 'text': seg.text, 'words': [first, len(words)]})
     for i, w in enumerate(words):
         bare = re.sub(r"[^\w']", '', w['word'])
         w['i'] = i
         w['syllables'] = syllabify(bare) if bare else []
+        w['syllableStarts'] = syllable_starts(w['syllables'], w.pop('pieces')) if w['syllables'] else []
+        if w['syllableStarts']: w['syllableStarts'][0] = w['start']
     json.dump({'model': model_name, 'audio': os.path.abspath(audio), 'segments': segments, 'words': words}, open(os.path.join(out, 'heard.json'), 'w'), indent=1)
     for seg in segments:
         a, b = seg['words']
-        print(f"{seg['start']:7.2f}  " + ' '.join(f"{w['i']}:{'-'.join(w['syllables']) or w['word']}" for w in words[a:b]))
+        moved = words[a].get('heardStart', words[a]['start']) - words[a]['start'] if b > a else 0
+        print(f"{seg['start']:7.2f}  " + ' '.join(f"{w['i']}:{'-'.join(w['syllables']) or w['word']}" for w in words[a:b])
+              + (f"   (first word moved {moved:.2f} s earlier, to where the voice starts)" if moved else ''))
     print(f'→ {os.path.join(out, "heard.json")}: {len(words)} words in {len(segments)} phrases')
 
 

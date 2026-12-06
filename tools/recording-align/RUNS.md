@@ -612,3 +612,24 @@ to do — each is a gap to close.
 - **Improvised, not in the skill**: the work directory was in the session scratchpad and was wiped twice; runs now
   live in `~/.cache/mnx-lab-runs/<piece>/`. The title is the document's `_x.mnxLab.work.title` (the library refuses
   derived tags), so it goes through `checkpoint`.
+
+## Run 16 — 2026-12-06 — In the Bleak Midwinter: lyrics timed by syllable and phrase start
+
+- **Asked by the owner**: in run 15's lyrics, each phrase's first word was a note late, and "-ter" of "midwinter"
+  half a bar early.
+- **First words** are Parakeet's: against where the separated voice first passes 10% of the take's loudest
+  (10 ms frames), the first word of every phrase is heard late, 19 of 19 across both takes: +0.08 to +0.33 s,
+  median +0.26 (take 1) and +0.20 (take 2). Later words sit within +0.06 s (median; IQR −0.05 to +0.14, n=150) of
+  the latest voice onset before them. The lag varies too much to subtract. The VAD's segment start matched the
+  voice in 18 of 19, but in the 19th (take 2's first phrase) began 0.65 s early, on something before the word, so
+  the voice is read instead: the start of the loud run at or before the heard time, at most 0.5 s back, and no
+  move when the run reaches that edge.
+- **Later syllables** were the tool's: Parakeet times each piece of a word (" m" 13.52, "id" 13.76, "w" 14.00,
+  "in" 14.48, "ter" 15.12 s; a fresh voice onset at 15.19), but run 15 kept only the word's start and put its
+  later syllables on the next notes. Each syllable now takes the time of the piece holding its first letter and
+  goes on its own nearest slot, never onto the next word's.
+- **Result** (revision 81): 91 of 91 words placed, the same words; 14 of 61 played bars changed: every phrase start
+  one slot earlier, "mid- _ | -win- _ _ _ _ -ter", "i- _ _ -ron", "shep- | _ _ _ -herd", "a- | _ -go". Sync
+  unchanged (`verify` 87% against 13%).
+- **Open**: take 2 hears "Korazayam" at 49.3 s (only take 1's words are on the piece). Phrase starts are corrected
+  but other words keep Parakeet's +0.06 s; at slower tempos that is well under a note.

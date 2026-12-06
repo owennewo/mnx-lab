@@ -32,6 +32,24 @@ it('never places a word before the one sung ahead of it, and leaves what the mus
   expect(placed.unplaced).toEqual([3]);
 });
 
+it('puts a later syllable where it is sung, holding the one before over the notes between', () => {
+  // "win" at 13.0 s, "ter" a second later: the slot between held, at the end of bar 2.
+  const placed = placeWords([{ start: 12.5, syllables: ['mid', 'win', 'ter'], starts: [12.5, 13.0, 14.0] }], grid(4));
+  expect(placed.text).toBe('×1 | _ mid-win- _ | -ter |\n');
+  // Without the syllables' own times they follow on.
+  expect(placeWords([{ start: 12.5, syllables: ['mid', 'win', 'ter'] }], grid(4)).text).toBe('×1 | _ mid-win-ter |\n');
+});
+
+it('never runs a word\'s syllables past the end of the music, nor onto the next word', () => {
+  const placed = placeWords([
+    { start: 10, syllables: ['a', 'go'], starts: [10, 99] },   // a time far too late: "go" stays before "snow"
+    { start: 11, syllables: ['snow'] },
+  ], grid(1));
+  expect(placed.unplaced).toEqual([]);
+  expect(placed.text).toBe('a-go snow |\n');
+  expect(placeWords([{ start: 10, syllables: ['a', 'go'], starts: [10, 99] }], grid(1)).text).toBe('a- _ _ -go |\n');
+});
+
 it('keeps the text format\'s marks out of a syllable', () => {
   expect(placeWords([{ start: 10, syllables: ['you|r', 'way_'] }], grid(1)).text).toBe('your-way |\n');
 });
@@ -50,4 +68,15 @@ it('writes text that studio\'s parser places without a problem, on a real score\
   const parsed = parseLyricText(doc, 0, placed.text);
   expect(parsed.diagnostics).toEqual([]);
   expect(parsed.lines[0]!.syllables.size).toBe(15);
+});
+
+it('writes held syllables the parser puts on the slots they were placed on, across a bar line', () => {
+  const doc: MnxStructure = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../converters/fixtures/Sun-did-glide.mnx.json'), 'utf8'));
+  const bars = lyricSlotsByBarPlayed(doc, 0).slice(0, 4).map((onsets, ordinal) => onsets.map(onset => ({ ordinal, time: ordinal * 2 + 2 * Number(onset.num) / Number(onset.den) })));
+  const slots = bars.flat();
+  // A word whose last syllable is sung three slots after its second, over a bar line.
+  const placed = placeWords([{ start: slots[1]!.time!, syllables: ['mid', 'win', 'ter'], starts: [slots[1]!.time!, slots[2]!.time!, slots[5]!.time!] }], bars);
+  const parsed = parseLyricText(doc, 0, placed.text);
+  expect(parsed.diagnostics).toEqual([]);
+  expect([...parsed.lines[0]!.syllables.keys()].map(Number)).toEqual([1, 2, 5]);
 });
