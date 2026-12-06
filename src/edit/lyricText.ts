@@ -707,6 +707,14 @@ function lyricPerformance(doc: MnxStructure, partIndex: number, voiceIndex = 0) 
   return { written, visits, walk, sources, starts, onsets };
 }
 
+/** Each bar played's lyric slots — the events its words land on, in the order the text fills them —
+ *  as onsets from that bar's start, in whole notes. For placing words by when they are sung
+ *  (tools/recording-align `lyrics`): the same walk the parser fills, so a placement it makes parses. */
+export function lyricSlotsByBarPlayed(doc: MnxStructure, partIndex: number, voiceIndex = 0): Rational[][] {
+  const { walk, starts, onsets } = lyricPerformance(doc, partIndex, voiceIndex);
+  return starts.slice(0, -1).map((from, ordinal) => walk.slice(from, starts[ordinal + 1]).map(entry => onsets.get(entry.event) ?? ZERO));
+}
+
 /**
  * A pass into one of the score's sections, where the performance enters it: from another
  * section, or by a jump (a D.S. back to its first bar); a repeat inside it is the same pass.

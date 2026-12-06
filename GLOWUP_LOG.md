@@ -83,6 +83,7 @@ partly done · blank not yet · *draft* a piece drafted from audio, not yet a tr
 | Hurt | Johnny Cash | `82388dda5c5fb2c0` |  | Soundslice |  |  |  |
 | I'm on Fire | Bruce Springsteen (Carson Mckee) | `72bca5cbd9c73569` |  | Soundslice |  |  |  |
 | Imagine (tab reading) | John Lennon (arr. Tommy Emmanuel, Tim Van Roy) | `389e012102576c3f` |  | **bar search** 11-15 | ✅ | ✅ |  |
+| In the Bleak Midwinter | Chris Brain (after Bert Jansch) | `f8907cb725a76929` |  | **bar search** 12-05, two takes | 🟡 12-06 | ✅ | ✅ 12-06 |
 | Is There Anybody Out There? | Pink Floyd | `53d84e3e1bada9f3` |  | Soundslice |  |  |  |
 | Jesse | Joshua Kadison | `b982792a06ed1a7e` |  | Soundslice |  |  |  |
 | Just Like Heaven | The Cure | `3023ca1345b2164b` |  | Soundslice |  |  |  |
@@ -144,6 +145,34 @@ Newest first. One entry per glow-up session: what was done, the numbers that say
 worked, the checkpoints it left, and what is still open on the piece. Entries before
 2026-10-29 were reconstructed from RUNS.md, the tab-draft results and the library's
 checkpoints.
+
+### 2026-12-05 → 06 — In the Bleak Midwinter (Chris Brain, after Bert Jansch) · `f8907cb725a76929` new — a piece drafted from two recordings, synced to both, lyrics heard — [run 15](tools/recording-align/RUNS.md#run-15--2026-12-05--in-the-bleak-midwinter-chris-brain-a-piece-drafted-from-two-takes-and-its-lyrics-heard)
+- **Source**: Chris Brain's own arrangement, sung, in two takes: `GLM3ww_Uo6o` (capo 1, the lead) and `phz7mnc46F0`
+  (capo 2). Neither Bert Jansch's songbook arrangement (owner's photos, pp. 85–87) nor the Guitar Pro transcription
+  of Bert's recording in `~/Downloads` is what he plays (bars 1–2 match, then nothing above chance), so the notes
+  were drafted from the recordings: MuScriptor on Gabox INSTV7N instrumentals, put on an 8th/16th grid that follows
+  his tempo, fingered in drop D. Two drafts were made independently (this session, and a fresh agent that saw none of
+  it); they agree on 83% of notes, and each finds 86–88% of the other take's notes against 16% by chance.
+- **Form** (revision 58, "Capo 1, verses as repeats"): 27 bars written, 61 played. Intro 1–3, `|: Verse 4–18`,
+  endings 1–2 = bar 19 + Interlude 20–22 `:|x3`, ending 3 = bar 23 straight to the Outro 24–27. Capo 1, staff in E♭
+  (MNX pitches sound); the capo 2 take carries `tuningCents: 100`. The two takes agree bar for bar (0.84 of heard notes
+  against 0.89 for verse against verse within one take), so one score serves both.
+- **Sync**: both recordings, bar search, one segment a bar, except **bar 26 split into its four beats** on both (he
+  plays its first half in tempo, slows into beat 4 and holds it): capo 1 87% of written notes heard against 13%,
+  capo 2 89% against 8%. The beat segments are named "Beat k of bar 26", so studio's stale-sync check stands down
+  for these two recordings: a bar whose length changes needs the syncs written again by hand.
+- **Notes**: the owner's pass by ear, bars 1–19 and the intro/interlude (slides, hammer-ons, bends), and bar 26,
+  four claw chords a beat, the last 6/7 4/7 3/6 2/5 (the owner's reading: thumb on 6, fingers on 4, 3, 2).
+  Verses 2–3 now sing verse 1's notes; their drafted variants are in the version history.
+- **Lyrics** (revision 79, "Lyrics as heard (Parakeet, both takes)"): Parakeet on the separated voice of both takes
+  (the new `lyrics.py hear` / `align.ts lyrics`), 107 syllables in three rows, each word on the guitar note nearest
+  when it is sung (within 0.21 s). Bert's verse 1, the "What can I give Him" verse, and a short last verse ("Earth
+  stood hard as iron, frosty winds did blow, In the bleak midwinter, long, long time ago"). Fixed: "out as iron" →
+  "hard as iron" (twice), "was fallen" → "had fallen".
+- **Title** (revision 80): "In the Bleak Midwinter", artist Chris Brain.
+- **Open**: notes check of bars 20–27 by ear; the five words both takes hear differently from the book ("long time
+  ago" without "a", "give a lamb", "duly pay my part", "give with my heart", "frosty winds did blow"); syllables that
+  landed on bass notes.
 
 ### 2026-11-27 — You've Got a Friend in Me (Randy Newman, Jacob Davis's arrangement, from Tim Van Roy's Patreon) · `1554df5364308667` new — a piece read from a PDF, no recording yet
 - **Made**: from the Patreon PDF (2 pages, Open D `D2 A2 D3 F#3 A3 D4`, D major, ♩=116), drafted with the

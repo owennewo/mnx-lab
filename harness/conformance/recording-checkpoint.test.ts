@@ -19,6 +19,7 @@ import { importGuitarProCleanRoom } from '../../converters/guitarpro-mnx/src/cle
 import { upgradeTabExtension } from '../../src/model/upgradeTabExtension.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
 import { barsAlone, checkpointBody, prepareCheckpoint } from '../../tools/recording-align/checkpoint.ts';
+import { lyricEventWalk } from '../../src/edit/lyricText.ts';
 
 const fixture = (): MnxStructure => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../converters/fixtures/Sun-did-glide.mnx.json'), 'utf8'));
 type Loose = Record<string, any>;
@@ -134,4 +135,39 @@ it('saves what it checked: the library takes the body, and the version reads bac
   expect(Buffer.from(canonical.bytes).equals(Buffer.from(prepared.bytes))).toBe(true);
   const row = await env.LIBRARY_DB.prepare('SELECT provenance FROM renditions WHERE id = ?').bind(saved.snapshot.piece.canonical_rendition_id).first<{ provenance: string }>();
   expect(JSON.parse(row!.provenance)).toMatchObject({ kind: 'checkpoint', name: 'Bar raised' });
+});
+
+it('does not take an arpeggio whose notes were renumbered for a change (a note added to an earlier bar)', () => {
+  // Bleak Midwinter, 2026-12-06: a note added to bar 26 renumbered bar 27's ids on reading back, and
+  // bar 27's arpeggio, which names its notes by id, read as an unnamed change.
+  const doc = fixture();
+  const rolled = doc.parts[0]!.measures!.findIndex(m => (m as Loose).arpeggios?.length) + 1;
+  expect(rolled).toBeGreaterThan(1);
+  const added = structuredClone(doc) as Loose;
+  const first = added.parts[0].measures[0].sequences[0].content[0];
+  expect(first.notes.some((n: Loose) => n._x.mnxLab.string === 1)).toBe(false);
+  first.notes.push({ id: 'added', pitch: { step: 'G', alter: 1, octave: 4 }, _x: { mnxLab: { string: 1, fret: 0 } } });   // open E, capo 4
+  const prepared = prepare(added as MnxStructure, [1], doc);
+  expect(prepared.problems).toEqual([]);
+  expect(prepared.changed).toEqual([1]);
+});
+
+it('lets the export gain what the edit did not write (a syllable read back with its place in the word)', () => {
+  const doc = fixture();
+  const bare = lyricEventWalk(doc, 0).find(entry => !Object.keys(entry.event.lyrics?.lines ?? {}).length)!;
+  const sung = applyOp(doc, { type: 'setSyllable', noteKey: bare.noteKey, line: '1', text: 'snow' });
+  const prepared = prepare(sung, [bare.measureIndex + 1], doc);
+  expect(prepared.check.verdict).not.toBe('differs');
+  expect(prepared.problems).toEqual([]);
+});
+
+it('saves an edit outside the bars (the title) with --settings and no bars, and only so', () => {
+  const doc = fixture();
+  const retitled = structuredClone(doc) as Loose;
+  retitled._x.mnxLab.work = { title: 'Sun Did Glide', artist: 'Chris Brain' };
+  expect(prepare(retitled as MnxStructure, [], doc, { allow: { settings: true } }).problems).toEqual([]);
+  const unflagged = prepare(retitled as MnxStructure, [], doc).problems.join();
+  expect(unflagged).toContain('name the bars');
+  expect(unflagged).toMatch(/settings changed/);
+  expect(prepare(doc, [], doc, { allow: { settings: true } }).problems.join()).toContain('name the bars');
 });

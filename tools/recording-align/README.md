@@ -32,6 +32,8 @@ Each command reads and writes files in `--out`:
 | `pdf.draft.tab.txt` | `pdf` | a tab PDF's frets, bar by bar, as a draft of `score.tab.txt` |
 | `score.gp`, `score.built.mnx.json`, `score.storage.json`, `score.mnx.json`, `preview.png` | `build` | from `score.tab.txt`: the `.gp` studio would store, the built document, its storage check, the document read back from the `.gp` (what `score` reads), a picture of it |
 | `piece.json` | `create`, `attach` | the piece made from `score.gp`, then the recording put on it |
+| `heard.json`, `voice.16k.wav` | `lyrics.py hear` | the words Parakeet heard in a voice track: each word's start and syllables, numbered for fixes |
+| `lyrics.txt`, `lyrics.mnx.json` | `lyrics` | the words on the notes as the lyric panel's text, and the document to save with `checkpoint` |
 
 ## The MuScriptor environment
 
@@ -94,6 +96,32 @@ RoFormer weights); like MuScriptor's, they serve the owner's own library and res
 
 The environments here: `~/.venvs/separation` (Python 3.11, audio-separator 0.47.1, torch
 2.14.1+cu126) and `~/.venvs/sepnext` (Python 3.12, bs-roformer-infer 0.1.5, torch 2.14.1+cu126).
+
+## Lyrics from a recording
+
+For a song: what the singer sings, each word on the note it is sung with, through the recording's sync
+(RUNS.md run 15). Three steps, after the recording is synced:
+
+1. **Separate the voice** (above): the separator's `(Vocals)` file.
+2. **Hear it**: `lyrics.py hear --audio <vocals.wav> --out <run>` runs Parakeet (NVIDIA's English recogniser,
+   CC-BY-4.0, via onnx-asr) and prints the words numbered. Read them against what you know of the song.
+3. **Place it**: `align.ts lyrics --out <run> [--fix fixes.json]`, where the fixes are
+   `{"9": "hard", "78": "i-ron", "79": ""}` — a word's number, its replacement (hyphens split syllables, spaces
+   make several words, `""` drops it). It writes `lyrics.txt` in the lyric panel's format, checks it with studio's
+   own parser, and prints the `checkpoint` that saves it (a dry run first, as always).
+
+Each word goes on the lyric slot nearest its start, never before the word ahead of it, and its later syllables
+on the slots that follow; words more than 0.25 s from their note are listed, so a misplaced one is easy to find.
+A verse the singer repeats becomes the next lyric row, as the panel does it.
+
+```bash
+uv venv --python 3.12 ~/.venvs/lyrics
+VIRTUAL_ENV=~/.venvs/lyrics uv pip install "onnx-asr[cpu,hub]" pyphen cmudict
+~/.venvs/lyrics/bin/python -I tools/recording-align/lyrics.py hear --audio <vocals.wav> --out <run>
+```
+
+The model (~2.5 GB) downloads to the Hugging Face cache on first use; CPU is fast enough (a 4-minute song in
+under a minute). Syllables: the CMU pronouncing dictionary says how many, pyphen where to split.
 
 ## A piece that does not exist yet
 

@@ -579,3 +579,36 @@ to do — each is a gap to close.
 - **Owner**: "lines up well". Asked about repeats: two passages are exact repeats (2–5, 66–69) and verses 2 and 3
   differ only by one note's fretting; the owner kept the score written out. Promoted to the deployed library
   (`sync:library --piece`, backups under `library-sync/2026-11-20T22-15-06-128Z`).
+
+## Run 15 — 2026-12-05 — In the Bleak Midwinter (Chris Brain): a piece drafted from two takes, and its lyrics heard
+
+- **Recordings** YouTube `GLM3ww_Uo6o` (capo 1, the lead) and `phz7mnc46F0` (capo 2, `tuningCents: 100`), Chris
+  Brain singing his own arrangement after Bert Jansch, drop D. **Piece** `f8907cb725a76929`. Neither the songbook
+  (owner's photos) nor a Guitar Pro transcription of Bert's recording is what he plays, so the notes were drafted
+  from the audio.
+- **Separation is not optional with a singer.** The first draft ran MuScriptor on the mix and its accuracy fell as
+  soon as he sang (the owner noticed first). Redrafted from the Gabox INSTV7N instrumental: the skill's separation
+  step applies to every sung recording, not just loud ones.
+- **Two independent drafts**: this session's, and a fresh agent's that saw none of it. They agree on 83% of notes;
+  each finds 86–88% of the other take's notes against 16% by chance; the agent's was slightly the better. The two
+  takes agree bar for bar (0.84 of heard notes against 0.89 verse to verse within one take), so one score, capo 1,
+  carries both recordings.
+- **Form**: 27 bars written, 61 played: verses as a repeat whose endings 1–2 take the interlude and ending 3 goes to
+  the outro. **Sync**: capo 1 87% of 742 written notes against 13%; capo 2 89% against 8%. **Bar 26 split into its
+  four beats** on both (he slows into beat 4): one-beat segments named "Beat k of bar 26", because `staleSegmentBars`
+  and `verifySync` pair segments with bars only when every name reads "Bar N" — so stale-sync detection stands down
+  for these recordings.
+- **Lyrics** (new: `lyrics.py hear`, `align.ts lyrics`): Parakeet TDT 0.6B v2 (onnx-asr, Silero VAD, 400 ms
+  silences) on the separated voice heard 92 words of take 1, all but five right; three fixes ("out as iron" → "hard as
+  iron" ×2, "was fallen" → "had fallen") and a dropped duplicate. Placed through the sync on studio's lyric slots:
+  91 of 91 words within 0.21 s of their note (median 0.05 s), 107 syllables in three rows, parsed by studio's lyric
+  parser without a diagnostic. The prototype first placed on note onsets and spilled; placing on `lyricEventWalk`'s
+  slots (now `lyricSlotsByBarPlayed`) fixed it. Syllables: pyphen alone leaves "ago" and "iron" whole, so the count
+  comes from the CMU dictionary.
+- **Fixed on the way** (`checkpoint`): a note added to bar 26 renumbered bar 27's ids on reading back, and bar 27's
+  arpeggio (which names its notes) read as a change — bars now compare with their own ids by order; a lyric save
+  was refused for the syllable types the `.gp` *gains* — gains now pass, as studio's storage check lets them; and a
+  title alone could not be saved — `--bars none --settings` now saves an edit outside the bars.
+- **Improvised, not in the skill**: the work directory was in the session scratchpad and was wiped twice; runs now
+  live in `~/.cache/mnx-lab-runs/<piece>/`. The title is the document's `_x.mnxLab.work.title` (the library refuses
+  derived tags), so it goes through `checkpoint`.

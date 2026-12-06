@@ -16,11 +16,14 @@
 //                                             than the sync it replaces, each unless its flag says so
 //   verify                                    the recording's stored sync against the piece as it is now, with
 //                                             this run's notes.json: exit 2 if the player would play it wrong
-//   checkpoint --edited <file.mnx.json> --bars 1,5-8 --name <text> [--write] [--resize] [--settings]
+//   checkpoint --edited <file.mnx.json> --bars 1,5-8|none --name <text> [--write] [--resize] [--settings]
 //                                             an edit of this run's score.mnx.json as a named version: checked
 //                                             that only those bars change, drawn; saved only with --write
 //   tuning --cents <c> | --clear [--write]    how far the recording sounds from the score's pitch (the synth
 //                                             following it plays that far off)
+//   lyrics [--fix <fixes.json>]              lyrics.py's heard words on the notes, through this recording's
+//                                             sync: lyrics.txt (the lyric panel's text) and lyrics.mnx.json,
+//                                             checked by studio's parser, saved with the `checkpoint` it prints
 //
 // A piece that does not exist yet — written as tab text (tabText.ts), say read off a video:
 //
@@ -44,7 +47,10 @@ import { importGuitarProCleanRoom } from '../../converters/guitarpro-mnx/src/cle
 import { upgradeTabExtension } from '../../src/model/upgradeTabExtension.ts';
 import { linearizePasses } from '../../src/model/passes.ts';
 import { compilePerformance } from '../../src/audio/performance.ts';
-import { segmentsFromBarStarts, syncpointsFromSegments, staleSegmentBars, decodeSyncSegments, SYNC_SEGMENTS_FORMAT } from '../../src/model/syncSegments.ts';
+import { segmentsFromBarStarts, syncpointsFromSegments, staleSegmentBars, decodeSyncSegments, playingSyncpoints, SYNC_SEGMENTS_FORMAT, type SyncSegments } from '../../src/model/syncSegments.ts';
+import { lyricSlotsByBarPlayed, parseLyricText, planLyricEdits, lyricPlanOps } from '../../src/edit/lyricText.ts';
+import { applyOp } from '../../src/edit/ops.ts';
+import { placeWords } from './lyricsPlace.ts';
 import { decodeRecordingSync } from '../../src/model/recordingSync.ts';
 import { storedSyncSegments, storedTuningCents } from '../../src/model/recordingAttachment.ts';
 import { verifySync, verdictLines } from './verifySync.ts';
@@ -336,7 +342,8 @@ html,body { margin:0; background:#fff; } :root { --font-family-sans: Georgia, se
 async function checkpoint() {
   const editedPath = option('edited') ?? fail('--edited <file.mnx.json> is required');
   const name = option('name') ?? fail('--name <text> is required');
-  const bars = parseBars(option('bars')) ?? fail('--bars takes bars like 1,5-8');
+  // `none`: an edit outside the bars (a title), with --settings.
+  const bars = option('bars') === 'none' ? [] : parseBars(option('bars')) ?? fail('--bars takes bars like 1,5-8, or none');
   const { pieceId, canonical } = readJson('piece.json');
   const { snapshot } = await (await api(`/pieces/${encodeURIComponent(pieceId)}`)).json();
   if (snapshot.piece.canonical_rendition_id !== canonical) fail('the score was saved since this run fetched it: fetch, and make the edit again on what is there now');
@@ -348,7 +355,7 @@ async function checkpoint() {
   for (const { recording, bars: off } of prepared.stale) console.log(`STALE SYNC: "${recording}": performed bars ${off.join(' ')} no longer match it; write it again when the edits are done`);
   const shown = prepared.changed.length ? prepared.changed : bars;
   initSmufl();
-  const system = computeBothSystem(barsAlone(prepared.document, shown.slice(0, 6)), 60 * Math.min(shown.length, 6));
+  const system = shown.length ? computeBothSystem(barsAlone(prepared.document, shown.slice(0, 6)), 60 * Math.min(shown.length, 6)) : null;
   if (system) console.log(`→ checkpoint.png (bars ${shown.slice(0, 6).join(' ')}; ${draw(system, 9, 'checkpoint')})`);
   if (prepared.problems.length) fail('nothing saved: the checks above failed');
   if (!flag('write')) { console.log('dry run: nothing written (pass --write)'); return; }
@@ -445,6 +452,50 @@ async function tuning() {
   console.log(`written: piece revision ${body.snapshot.piece.revision}; tuning ${storedTuningCents(saved.provenance) ?? 'unset'}`);
 }
 
-const commands: Record<string, () => unknown> = { fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf };
+/** The words lyrics.py heard, on the notes: each where the recording's sync says it is sung (lyricsPlace.ts).
+ *  `--fix` takes {"<word number>": "replacement"} — hyphens split syllables, spaces make several words,
+ *  "" drops one — for what the recogniser misheard. Writes nothing to the library: it prints the
+ *  `checkpoint` that saves lyrics.mnx.json, which is the document read back from the .gp it would store. */
+function lyrics() {
+  const doc = readJson('score.mnx.json') as MnxStructure;
+  const { recording } = readJson('piece.json');
+  if (!recording?.syncpoints) fail('the recording has no sync: lyrics are placed by it, so sync it first');
+  const heard = readJson('heard.json') as { words: { i: number; word: string; start: number; syllables: string[] }[] };
+  const fixes: Record<string, string> = option('fix') ? JSON.parse(readFileSync(resolve(option('fix')!), 'utf8')) : {};
+  const words = heard.words.flatMap(w => {
+    if (!(String(w.i) in fixes)) return [{ start: w.start, syllables: w.syllables, label: w.syllables.join('-'), fixed: '' }];
+    return fixes[String(w.i)].split(/\s+/).filter(Boolean).map((text, k) => ({ start: w.start + 0.12 * k, syllables: text.split('-'), label: text, fixed: w.word }));
+  });
+  const passes = linearizePasses(doc), compiled = compilePerformance(doc, passes);
+  if (!compiled.ok) fail(`the score does not compile: ${JSON.stringify(compiled.diagnostics)}`);
+  const beatsOf = (segments: SyncSegments) => performedBarBeats(compiled.performance, compiled.writtenBarDurations, segments);
+  const playing = playingSyncpoints({ syncpoints: JSON.parse(recording.syncpoints), syncSegments: storedSyncSegments(recording.provenance) }, beatsOf);
+  const map = createRecordingSync(playing.syncpoints, compiled, passes);
+  if (!map.ok) fail(`the sync does not read against this score: ${map.diagnostic.message}`);
+  const bars = lyricSlotsByBarPlayed(doc, 0).map((onsets, ordinal) => onsets.map(onset => {
+    const at = map.value.secondsAt({ ordinal, metricOffset: onset });
+    return { ordinal, time: at.ok ? at.value : null };
+  }));
+  const placement = placeWords(words, bars);
+  writeFileSync(join(out, 'lyrics.txt'), placement.text);
+  const offsets = placement.placed.map(p => Math.abs(p.offset));
+  console.log(`${placement.placed.length} of ${words.length} words placed; on their slot within ${(Math.max(0, ...offsets)).toFixed(2)} s (median ${(offsets.sort((a, b) => a - b)[offsets.length >> 1] ?? 0).toFixed(2)} s)`);
+  for (const w of words.filter(w => w.fixed)) console.log(`  fixed: "${w.fixed}" → ${w.label}`);
+  for (const p of placement.placed.filter(p => Math.abs(p.offset) > 0.25)) console.log(`  far from its note: ${words[p.word].label} at ${words[p.word].start.toFixed(2)} s, placed ${p.offset >= 0 ? '+' : ''}${p.offset.toFixed(2)} s`);
+  for (const i of placement.unplaced) console.log(`  UNPLACED: ${words[i].label} at ${words[i].start.toFixed(2)} s (outside the synced music)`);
+  const parsed = parseLyricText(doc, 0, placement.text);
+  for (const d of parsed.diagnostics) console.log(`  ✗ bar played ${d.played ?? '?'}: ${d.message}`);
+  if (parsed.diagnostics.length) fail('the lyric parser refuses lyrics.txt: nothing more written');
+  let sung = doc;
+  for (const op of lyricPlanOps(planLyricEdits(doc, 0, parsed))) sung = applyOp(sung, op);
+  // Saved as the .gp reads back, so the check sees no gain it did not write (a syllable's place in its word).
+  const stored = upgradeTabExtension(importGuitarProCleanRoom(checkStorage(sung).bytes) as unknown as MnxStructure);
+  writeJson('lyrics.mnx.json', stored);
+  const changed = stored.parts[0]!.measures!.flatMap((m, i) => JSON.stringify(m) !== JSON.stringify(doc.parts[0]!.measures![i]) ? [i + 1] : []);
+  console.log(`rows: ${parsed.lines.map(l => `${l.lineId} (${l.syllables.size} syllables)`).join(', ')}; → lyrics.txt, lyrics.mnx.json`);
+  console.log(`save with: checkpoint --edited ${join(out, 'lyrics.mnx.json')} --bars ${changed.join(',') || 'none'} --settings --name "Lyrics" [--write]`);
+}
+
+const commands: Record<string, () => unknown> = { fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf, lyrics };
 if (!commands[command]) fail(`unknown command ${command ?? '(none)'}; one of ${Object.keys(commands).join(', ')}`);
 await commands[command]();

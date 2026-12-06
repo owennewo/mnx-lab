@@ -488,7 +488,11 @@ vitest.config.ts tools/recording-align/align.ts -- <command>`). The same directo
 recording to a piece; the **`/sync-recording` skill** drives both, and
 [tools/recording-align/README.md](tools/recording-align/README.md) documents every command.
 An arranger's sold score read this way belongs in the owner's private library, never in
-`scenarios/`.
+`scenarios/`. For a song, **`lyrics.py hear` + `align.ts lyrics`** put what the singer sings on the
+notes: Parakeet hears the separated voice with word times, and the recording's sync places each word
+on its note, as lyric-panel text studio's parser checks (README, "Lyrics from a recording"). Saves
+go through **`align.ts checkpoint`**, which refuses any change to a bar the edit does not name
+(`--bars none --settings` for an edit outside the bars, such as the title).
 
 ## The glow-up log: improving the owner's pieces
 

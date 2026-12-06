@@ -16,6 +16,15 @@ import type { MnxStructure } from '../../src/model/mnx.ts';
 const MAX_NAME = 120;   // the library's own limit on a version's name
 /** A document without what the importer renumbers. */
 const comparable = (v: unknown) => JSON.stringify(v, (k, x) => (k === 'id' || k === 'target') && typeof x === 'string' ? undefined : x);
+/** A bar without what the importer renumbers: its own ids, wherever the bar refers to them (an
+ *  arpeggio's span names its notes), stand as their order in the bar, so a note added to an earlier
+ *  bar, which renumbers every later id on reading back, changes no later bar (Bleak Midwinter, 2026-12-06). */
+function comparableBar(v: unknown): string {
+  const order = new Map<string, number>();
+  JSON.stringify(v, (k, x) => { if (k === 'id' && typeof x === 'string' && !order.has(x)) order.set(x, order.size); return x; });
+  return JSON.stringify(v, (k, x) => k === 'id' && typeof x === 'string' ? undefined
+    : typeof x === 'string' && order.has(x) ? `#${order.get(x)}` : k === 'target' && typeof x === 'string' ? undefined : x);
+}
 const without = <T extends object>(value: T, key: keyof T) => { const { [key]: _, ...rest } = value; return rest; };
 
 export interface CheckpointRequest {
@@ -47,22 +56,26 @@ export function prepareCheckpoint(request: CheckpointRequest): PreparedCheckpoin
   const was = read(base.bytes), now = read(stored.bytes);
   const problems: string[] = [];
   if (!name.trim() || name.length > MAX_NAME) problems.push(`a version's name is 1 to ${MAX_NAME} characters; this one is ${name.length}`);
-  if (!bars.length) problems.push('name the bars this edit changes');
+  // A document-level edit alone (the work's title, say) names no bars; it is a settings change.
+  const outside = ({ parts, global, ...root }: MnxStructure) => comparable([root, without(global, 'measures'), parts.map(part => without(part, 'measures'))]);
+  const settingsMoved = outside(now) !== outside(was);
+  if (!bars.length && !(settingsMoved && allow.settings)) problems.push('name the bars this edit changes (none, with --settings, for an edit outside the bars)');
 
   const named = new Set(bars), changed: number[] = [], unexpected: number[] = [];
   const count = now.parts[0]!.measures!.length, had = was.parts[0]!.measures!.length;
   for (let i = 0; i < count; i++) {
     const moved = i >= had || comparable(now.global.measures[i]) !== comparable(was.global.measures[i])
-      || now.parts.some((part, p) => comparable(part.measures![i]) !== comparable(was.parts[p]?.measures?.[i]));
+      || now.parts.some((part, p) => comparableBar(part.measures![i]) !== comparableBar(was.parts[p]?.measures?.[i]));
     if (moved) (named.has(i + 1) ? changed : unexpected).push(i + 1);
   }
   if (unexpected.length) problems.push(`bars changed that the edit does not name: ${unexpected.join(' ')}`);
   const unchanged = bars.filter(bar => bar <= count && !changed.includes(bar));
   if (unchanged.length) problems.push(`bars named that did not change: ${unchanged.join(' ')}`);
   if (count !== had && !allow.resize) problems.push(`the score goes from ${had} bars to ${count}: --resize when that is meant`);
-  const settings = (d: MnxStructure) => comparable([without(d.global, 'measures'), d.parts.map(part => without(part, 'measures'))]);
-  if (settings(now) !== settings(was) && !allow.settings) problems.push('the parts or the score\'s settings changed (a tuning, say): --settings when that is meant');
-  const lost = stored.check.differences.filter(d => !base.check.differences.some(b => b.path === d.path && b.kind === d.kind && b.count === d.count));
+  if (settingsMoved && !allow.settings) problems.push('the parts or the score\'s settings changed (a tuning, a title, lyric rows): --settings when that is meant');
+  // A difference the export GAINS is the stored file saying more than the edit wrote (a syllable's
+  // place in its word, read back from the .gp's hyphens): what studio's own storage check lets through.
+  const lost = stored.check.differences.filter(d => d.kind !== 'gained' && !base.check.differences.some(b => b.path === d.path && b.kind === d.kind && b.count === d.count));
   if (lost.length) problems.push(`the export changes more than it did: ${lost.map(d => `${d.kind} ${d.path} ×${d.count}`).join(', ')}`);
 
   const compiled = compilePerformance(now, linearizePasses(now));

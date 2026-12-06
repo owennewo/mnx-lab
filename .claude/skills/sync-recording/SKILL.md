@@ -29,8 +29,8 @@ lessons of earlier runs, and the open questions this run might answer.
   the owner has seen the report and said to.
 - **An existing sync is the owner's.** `sync --write` refuses one; `--replace` only when the
   owner has said to replace it.
-- **Audio stays in the session scratchpad**, in its run directory (`<scratchpad>/runs/<slug>/`).
-  Nothing downloaded or derived from it is committed.
+- **Audio stays out of the repo**, in its run directory (`~/.cache/mnx-lab-runs/<slug>/`: the session
+  scratchpad was wiped twice mid-run in run 15). Nothing downloaded or derived from it is committed.
 - **Run the tools from the checkout whose dev server holds the library** — normally the
   primary checkout on port 5173 — or pass `--origin` and `--secrets` to point at it. Running
   them changes no tracked file, so no worktree is needed to *use* the skill.
@@ -40,7 +40,7 @@ lessons of earlier runs, and the open questions this run might answer.
 ## The commands
 
 ```bash
-OUT=<scratchpad>/runs/<slug>                      # one directory per run
+OUT=~/.cache/mnx-lab-runs/<slug>                  # one directory per run
 T="npx vite-node --config vitest.config.ts tools/recording-align/align.ts --"
 PY="$HOME/.venvs/muscriptor/bin/python -I tools/recording-align/align.py"
 SCREEN="$HOME/.venvs/muscriptor/bin/python -I tools/recording-align/screen.py"
@@ -265,6 +265,15 @@ length change does not move).
 Then tell the owner to **reload the piece page before touching it** — an open page holds the
 old revision, and a sync edit from it would replace this one. Point them at the weak bars to
 check by ear.
+
+## Step 7b — a song: its lyrics, when the owner asks
+
+With the sync written: separate the voice (Step 3's separator; its `(Vocals)` file), then
+`~/.venvs/lyrics/bin/python -I tools/recording-align/lyrics.py hear --audio <vocals.wav> --out $OUT`
+prints the words numbered. Show the owner what was heard and the fixes you would make (a misheard
+word, a syllable split), as a `fixes.json`; then `$T lyrics --out $OUT --fix fixes.json` places them
+through the sync and prints the `checkpoint` that saves them — dry run, the owner says yes, `--write`.
+Setup and the fixes format: README, "Lyrics from a recording".
 
 ## Step 8 — reflect, and improve the skill
 
