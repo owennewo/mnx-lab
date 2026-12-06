@@ -163,8 +163,27 @@ def stored_tuning(out):
     return cents if isinstance(cents, (int, float)) else None
 
 
+
+def score_pitch_shift(out):
+    """How many semitones the heard notes sit above the score's pitch: the recording's stored tuning in
+    whole semitones (the capo 2 take of a capo 1 score carries +100 cents), less what `transcribe --retune`
+    already took off. The same rule as verify's (verifySync.ts, heardInScorePitch); under half a semitone
+    moves nothing, since those notes round to the score's names anyway."""
+    meta = load(out, 'transcription.json') if os.path.exists(os.path.join(out, 'transcription.json')) else {}
+    already = (meta.get('retune') or {}).get('semitones', 0)
+    return int(math.floor((stored_tuning(out) or 0) / 100 + 0.5)) - already
+
+
+def load_heard(out):
+    """notes.json in the score's pitch, and how far it was moved (score_pitch_shift)."""
+    heard, shift = load(out, 'notes.json'), score_pitch_shift(out)
+    if shift:
+        print(f"heard notes taken {abs(shift)} semitone{'s' if abs(shift) > 1 else ''} {'down' if shift > 0 else 'up'}: the recording's stored tuning is {stored_tuning(out):+g} cents")
+        heard = [{**n, 'pitch': n['pitch'] - shift} for n in heard]
+    return heard, shift
+
 def check(out):
-    heard, score = load(out, 'notes.json'), load(out, 'score.json')
+    (heard, moved), score = load_heard(out), load(out, 'score.json')
     if not heard:
         sys.exit('check: nothing was heard')
     fits, ha, hs = key_fits(heard, score['sounding'])
@@ -193,9 +212,10 @@ def check(out):
         flags.append(f'the instrument is {cents:+.0f} cents off concert pitch: semitone matches may slip; transcribe again with --retune')
     # How far the recording sounds from the score, against what the synth following it is told.
     retuned = meta.get('retune')
-    sounds = retuned['recordingCents'] if retuned else cents
+    # Notes taken down by the stored tuning sound that much further from the score than they were named.
+    sounds = (retuned['recordingCents'] if retuned else cents) + 100 * moved
     stored = stored_tuning(out)
-    result['recordingCents'], result['storedTuningCents'] = sounds, stored
+    result['recordingCents'], result['storedTuningCents'], result['scorePitchShift'] = sounds, stored, moved
     if abs(sounds - (stored or 0)) > STORED_TUNING_MARGIN and best == 0:
         flags.append(f"the recording sounds {sounds:+.0f} cents from the score, its stored tuning is {'unset' if stored is None else f'{stored:+.0f}'}: the synth following it will be off; $T tuning --cents {sounds:.0f} --write")
     result['flags'] = flags
@@ -577,7 +597,7 @@ def close_ending(rows, score, heard, missing_at_most=2, window=0.15):
 
 
 def structure(out, fixed=False, near_sync=None):
-    score, heard = load(out, 'score.json'), load(out, 'notes.json')
+    score, (heard, _) = load(out, 'score.json'), load_heard(out)
     end_seconds = max(n['end'] for n in heard) + 0.5
     prior = score.get('existingSync')
     if near_sync is not None and not prior:
@@ -707,6 +727,23 @@ def selftest_tuning():
     return ['tuning'] if bad else []
 
 
+def selftest_score_pitch():
+    """Heard notes into the score's pitch by the stored tuning, never twice (RUNS.md run 16's capo 2 take)."""
+    import tempfile
+    bad = []
+    for cents, retuned, want in [(100, None, 1), (100, 1, 0), (-48, None, 0), (52, None, 1), (-100, None, -1), (None, None, 0)]:
+        with tempfile.TemporaryDirectory() as out:
+            save(out, 'piece.json', {'recording': {'provenance': json.dumps({} if cents is None else {'tuningCents': cents})}})
+            if retuned is not None:
+                save(out, 'transcription.json', {'retune': {'semitones': retuned}})
+            save(out, 'notes.json', [{'start': 0.0, 'end': 0.1, 'pitch': 64, 'amp': 1.0, 'bends': []}])
+            heard, shift = load_heard(out)
+            if shift != want or heard[0]['pitch'] != 64 - want:
+                bad.append((cents, retuned, shift))
+    print(f"{'FAIL' if bad else 'ok  '} score pitch: {bad or '+100 cents comes down a semitone, once'}")
+    return ['score pitch'] if bad else []
+
+
 def selftest(_out):
     """Both searches against synthetic performances with known answers. The free search: drift, a
     cut, a jump. The fixed-order search: the same, lookalike and unwritten bars, the tighten of an
@@ -720,7 +757,7 @@ def selftest(_out):
     order = list(range(1, 9)) + list(range(1, 9)) + list(range(9, 13))   # a repeat of 1–8
     score = {'written': written, 'order': order, 'structuralStarts': [1, 9],
              'edges': [[order[i], order[i + 1]] for i in range(len(order) - 1)]}
-    failures = selftest_tuning()
+    failures = selftest_tuning() + selftest_score_pitch()
 
     def judge(name, rows, played, truth, flagged=None):
         got = [r[0] for r in rows]

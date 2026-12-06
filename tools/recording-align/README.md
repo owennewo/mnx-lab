@@ -23,7 +23,7 @@ Each command reads and writes files in `--out`:
 | `score.json` | `score` | performed order, bars (with the length their time signature gives), notes, the score's own jumps, the recording's existing sync as bar-line seconds |
 | `audio/mono.wav` | `audio` | 22.05 kHz mono; downloaded data, kept apart |
 | `notes.json`, `transcription.mid`, `transcription.json`, `transcription.events.json` | `transcribe` | what MuScriptor heard (its raw events too), which instruments were asked for and kept, the tuning measured from the audio, and at which speed (`--half-speed`: a pitch-preserving stretch, times scaled back) |
-| `check.json` | `check` | key fit by shift, tuning, density, flags |
+| `check.json` | `check` | key fit by shift, tuning, density, flags. `check`, `structure`, `sync` and `verify` all read the heard notes in the score's pitch: a recording whose stored tuning is a semitone or more off its score (a capo 2 take of a capo 1 score, +100 cents) comes down by it, in whole semitones, less what `--retune` already moved |
 | `structure.json`, `report.md` | `structure` | bar by bar: when, how fast, notes found; which search, bars placed by onsets only, weak runs, unexplained notes, how far the bar lines moved from the existing sync |
 | `sync-payload.json` | `sync` | the segments and sync points that would be written |
 | `checkpoint.gp`, `checkpoint.png` | `checkpoint` | the file a scripted edit would store, and its changed bars drawn |
