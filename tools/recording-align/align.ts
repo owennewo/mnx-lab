@@ -53,7 +53,7 @@ import { applyOp } from '../../src/edit/ops.ts';
 import { placeWords } from './lyricsPlace.ts';
 import { decodeRecordingSync } from '../../src/model/recordingSync.ts';
 import { storedSyncSegments, storedTuningCents } from '../../src/model/recordingAttachment.ts';
-import { verifySync, verdictLines } from './verifySync.ts';
+import { heardInScorePitch, verifySync, verdictLines } from './verifySync.ts';
 import { audibleSounding, deadNoteIds, misfitBars, parseBars, syncRefusal } from './decisions.ts';
 import { barsAlone, checkpointBody, prepareCheckpoint } from './checkpoint.ts';
 import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines } from './pdfTab.ts';
@@ -222,7 +222,7 @@ async function audio() {
 
 /** structure.json's bar starts → the sync the sync bar edits, checked; written only when asked. */
 async function sync() {
-  const s = readJson('score.json'), structure = readJson('structure.json'), heard = readJson('notes.json') as { start: number; pitch: number }[];
+  const s = readJson('score.json'), structure = readJson('structure.json'), heard = heardNotes(readJson('piece.json').recording?.provenance);
   const rows = structure.rows as { bar: number; start: number; end: number }[];
   // A sync follows the score's performed order from its first bar: the found bars must BE that order.
   const departs = rows.findIndex((r, i) => s.order[i] !== r.bar);
@@ -274,6 +274,15 @@ async function sync() {
 }
 
 /** The recording's stored sync against the piece as it is now, with this run's notes. */
+/** notes.json in the score's pitch, by the recording's stored tuning (verifySync's heardInScorePitch). */
+function heardNotes(provenance: unknown): { start: number; pitch: number }[] {
+  const transcription = existsSync(join(out, 'transcription.json')) ? readJson('transcription.json') : null;
+  const cents = storedTuningCents(provenance);
+  const { heard, semitones } = heardInScorePitch(readJson('notes.json') as { start: number; pitch: number }[], cents, transcription?.retune?.semitones ?? 0);
+  if (semitones) console.log(`heard notes taken ${Math.abs(semitones)} semitone${Math.abs(semitones) > 1 ? 's' : ''} ${semitones > 0 ? 'down' : 'up'}: the recording's tuning is ${cents! > 0 ? '+' : ''}${cents} cents`);
+  return heard;
+}
+
 async function verify() {
   const { pieceId, recording } = readJson('piece.json');
   if (!recording) fail('piece.json names no recording');
@@ -281,7 +290,7 @@ async function verify() {
   const row = snapshot.recordings.find((r: { id: string }) => r.id === recording.id) ?? fail('the recording is no longer on the piece');
   const bytes = new Uint8Array(await (await api(`/renditions/${encodeURIComponent(snapshot.piece.canonical_rendition_id)}`)).arrayBuffer());
   const document = upgradeTabExtension(importGuitarProCleanRoom(bytes) as unknown as MnxStructure);
-  const verdict = verifySync({ document, sync: { syncpoints: row.syncpoints ? JSON.parse(row.syncpoints) : null, syncSegments: storedSyncSegments(row.provenance) }, heard: readJson('notes.json') });
+  const verdict = verifySync({ document, sync: { syncpoints: row.syncpoints ? JSON.parse(row.syncpoints) : null, syncSegments: storedSyncSegments(row.provenance) }, heard: heardNotes(row.provenance) });
   writeJson('verify.json', verdict);
   verdictLines(verdict).forEach(line => console.log(line));
   if (!verdict.ok) process.exitCode = 2;

@@ -21,6 +21,16 @@ export interface SyncVerdict {
   chance: number;
   problems: SyncProblem[];
 }
+/**
+ * What was heard, in the score's pitch: a recording whose stored tuning is a semitone or more off the
+ * score (the capo 2 take of a capo 1 score carries +100 cents) sounds that far up, so its notes come
+ * down by the tuning in whole semitones, less what `transcribe --retune` already took off (its
+ * `retune.semitones`). Under half a semitone moves nothing: those notes round to the score's names.
+ */
+export function heardInScorePitch<T extends { pitch: number }>(heard: readonly T[], tuningCents: number | null, alreadyShifted = 0): { heard: T[]; semitones: number } {
+  const semitones = (Math.round((tuningCents ?? 0) / 100) - alreadyShifted) || 0;   // never -0
+  return { heard: semitones ? heard.map(h => ({ ...h, pitch: h.pitch - semitones })) : [...heard], semitones };
+}
 const TOLERANCE = 0.07;                // seconds: a heard note answers a written one (the search's)
 const BAR_LINE_TOLERANCE = 0.08;       // seconds: the owner does not notice under this (RUNS.md)
 const WEAK = 0.5, WEAK_RUN = 4;        // a stretch this long, this far under, has left the recording

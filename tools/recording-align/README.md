@@ -27,7 +27,7 @@ Each command reads and writes files in `--out`:
 | `structure.json`, `report.md` | `structure` | bar by bar: when, how fast, notes found; which search, bars placed by onsets only, weak runs, unexplained notes, how far the bar lines moved from the existing sync |
 | `sync-payload.json` | `sync` | the segments and sync points that would be written |
 | `checkpoint.gp`, `checkpoint.png` | `checkpoint` | the file a scripted edit would store, and its changed bars drawn |
-| `verify.json` | `sync`, `verify` | the sync as the player would play it, bar by bar: written notes heard, against chance; bars that went stale, bar lines it would miss, stretches that leave the recording |
+| `verify.json` | `sync`, `verify` | the sync as the player would play it, bar by bar: written notes heard, against chance; bars that went stale, bar lines it would miss, stretches that leave the recording; heard notes are first taken into the score's pitch by the recording's stored tuning, in whole semitones (a capo 2 take of a capo 1 score, at +100 cents, comes down one) |
 | `screen/pages.json`, `screen/page-NN*.png` | `screen.py pages` | the notation a video shows: when each page is on screen, each page and overlapping slices of it |
 | `pdf.draft.tab.txt` | `pdf` | a tab PDF's frets, bar by bar, as a draft of `score.tab.txt` |
 | `score.gp`, `score.built.mnx.json`, `score.storage.json`, `score.mnx.json`, `preview.png` | `build` | from `score.tab.txt`: the `.gp` studio would store, the built document, its storage check, the document read back from the `.gp` (what `score` reads), a picture of it |

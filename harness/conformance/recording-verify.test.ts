@@ -5,7 +5,7 @@ import { compilePerformance } from '../../src/audio/performance.ts';
 import { linearizePasses } from '../../src/model/passes.ts';
 import { segmentsFromBarStarts, staleSegmentBars } from '../../src/model/syncSegments.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
-import { verifySync } from '../../tools/recording-align/verifySync.ts';
+import { heardInScorePitch, verifySync } from '../../tools/recording-align/verifySync.ts';
 
 // A sync judged as the player would play it, on a synthetic performance of a real scenario: every
 // written note heard at the recording's time, one bar every two seconds. The failures are run 9's.
@@ -85,4 +85,19 @@ it('marks a one-segment-a-bar sync only, and only where a bar no longer matches'
   // Hand-cut segments span bars by design: a beat count is not a bar length.
   const hand = { ...made, segments: made.segments.map((s, i) => ({ ...s, name: `Segment ${i + 1}` })) };
   expect(staleSegmentBars(hand, [beats[0]! * 2, beats[1]!, beats[2]!])).toEqual([]);
+});
+
+it('hears a recording a semitone up from the score in the score\'s pitch, by its stored tuning', () => {
+  // The capo 2 take of In the Bleak Midwinter on its capo 1 score: +100 cents (RUNS.md run 15).
+  const doc = scenario(), { wholes, cuts, heard } = performed(doc);
+  const up = heard.map(h => ({ ...h, pitch: h.pitch + 1 }));
+  const sync = { syncpoints: null, syncSegments: perBar(wholes, cuts) };
+  expect(verifySync({ document: doc, sync, heard: up }).ok).toBe(false);
+  const moved = heardInScorePitch(up, 100);
+  expect(moved.semitones).toBe(1);
+  expect(verifySync({ document: doc, sync, heard: moved.heard }).ok).toBe(true);
+  // Notes `transcribe --retune` already brought down are not brought down twice; under half a semitone moves none.
+  expect(heardInScorePitch(heard, 100, 1).semitones).toBe(0);
+  expect(heardInScorePitch(heard, -48).semitones).toBe(0);
+  expect(heardInScorePitch(heard, null).heard).toEqual(heard);
 });
