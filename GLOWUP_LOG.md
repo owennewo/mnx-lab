@@ -174,6 +174,10 @@ checkpoints.
   heard each phrase's first word a note late and "-ter" of "midwinter" half a bar early. Both were the tool: phrase
   starts now sit where the voice starts, and each syllable where Parakeet heard it (run 16). 14 of 61 played bars
   changed; the words are the same.
+- **Bar 23 as bar 3** (revision 82, 2026-12-06): the owner asked whether bar 23 should have bar 3's bend. Both takes
+  play the two bars identically (eighth by eighth, the same pitches); bar 23's two open-1st-string eighths were
+  the draft's reading of the bend and its release (both F), and its 5/0 on beat 2 is the capo 2 take's bass where
+  the lead plays 6/0. Bar 3's notes copied in; syncs still verify (capo 1 87% against 13%, capo 2 89% against 8%).
 - **Open**: notes check of bars 20–27 by ear; the five words both takes hear differently from the book ("long time
   ago" without "a", "give a lamb", "duly pay my part", "give with my heart", "frosty winds did blow"); syllables that
   landed on bass notes.
