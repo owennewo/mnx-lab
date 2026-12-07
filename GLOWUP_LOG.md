@@ -178,6 +178,14 @@ checkpoints.
   play the two bars identically (eighth by eighth, the same pitches); bar 23's two open-1st-string eighths were
   the draft's reading of the bend and its release (both F), and its 5/0 on beat 2 is the capo 2 take's bass where
   the lead plays 6/0. Bar 3's notes copied in; syncs still verify (capo 1 87% against 13%, capo 2 89% against 8%).
+- **Bar 27's chord on beat 2** (revisions 91–93, 2026-12-07): the owner found bar 26's timing still wrong and asked
+  whether the last chord falls on beat 2 or 3. The sync's lines sat on the heard chords; what was wrong was the
+  notation, which made bar 26's beat 4 last 1.52 s (capo 1) / 1.20 s (capo 2) after beats of 0.51–0.63 s. Read as an
+  ordinary beat 4, the chord falls on beat 2 in both takes as the ritardando goes on (0.76 / 0.60 s a beat); beat 3
+  would need him to speed up. Bar 26's last chord is now tied into bar 27's beat 1, the final chord a dotted half on
+  beat 2 (its strum mark with it). Both syncs: bar 27's line halfway between beat 4 and the chord (nothing sounds
+  there), a line on the chord. Capo 1 89% against 13%, capo 2 91% against 8%. Open: both takes play a low E♭ on the
+  off-beats between bar 26's chords (capo 1 at 116.19, 116.70, 117.26 s); not written, for the owner to hear.
 - **Open**: notes check of bars 20–27 by ear; the five words both takes hear differently from the book ("long time
   ago" without "a", "give a lamb", "duly pay my part", "give with my heart", "frosty winds did blow"); syllables that
   landed on bass notes.
