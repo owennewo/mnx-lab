@@ -136,11 +136,13 @@ written bar would end, the owner may want lines inside a bar, or the next bar st
 ```bash
 $T fetch --out $OUT --piece <id> --recording <id> && $T score --out $OUT   # and notes.json, for the check
 $T segments --out $OUT                                             # the stored segments, numbered
+$T segments --out $OUT --onsets 115.5-121                          # the heard chords there, and the lines on them
 $T resegment --out $OUT --segments 59 --pieces 1@115.93,1@116.44,1@116.97,1@117.56          # bar 26 at its beats
 $T resegment --out $OUT --segments 62-63 --pieces 1@117.56,1@118.32,3@119.08 [--write]     # bar 27 starts mid-hold
 ```
 
-Each piece is so many beats from a heard time (read the times off `notes.json`'s onsets); together they
+Each piece is so many beats from a heard time (`segments --onsets` lists the heard chords in a window,
+in the score's pitch, with the segment each falls in and the line already on it); together they
 hold the same beats as the segments they replace, so no bar changes length, and the span's end stays
 put. The pieces are named by where they fall ("Beat 4 of bar 26", "Beats 2-4 of bar 27", "Bar 26" when a
 piece is one whole bar). It verifies before and after as the player would play it, and writes only

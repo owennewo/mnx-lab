@@ -2,7 +2,7 @@
 // bar 26 split at its heard beats, and its last chord moved to bar 27's beat 2 (RUNS.md run 17).
 import { expect, it } from 'vitest';
 import { segmentsFromBarStarts, staleSegmentBars, syncpointsFromSegments } from '../../src/model/syncSegments.ts';
-import { describeSegments, parsePieces, parseSpan, pieceName, resegment } from '../../tools/recording-align/resegment.ts';
+import { chordOnsets, describeSegments, parsePieces, parseSpan, pieceName, pitchName, resegment } from '../../tools/recording-align/resegment.ts';
 
 // Four bars of 4/4 played 1 2 1 3 (bar 1 twice), two seconds a bar from 10 s.
 const written = [1, 2, 1, 3], barBeats = [4, 4, 4, 4];
@@ -45,4 +45,13 @@ it('names a piece across a bar line by both ends, and reads the command\'s argum
   expect(parseSpan('7-')).toBeNull();
   expect(parsePieces('1@117.56,1@118.32,3@119.08')).toEqual([{ beats: 1, start: 117.56 }, { beats: 1, start: 118.32 }, { beats: 3, start: 119.08 }]);
   expect(parsePieces('1@x')).toBeNull();
+});
+
+it('lists the heard chords in a window, notes starting together as one, for reading a piece\'s start', () => {
+  // Bar 26's beat 4 and the chord after it, from the capo 1 take: a strum's notes land a few ms apart.
+  const heard = [{ start: 117.56, pitch: 46 }, { start: 117.58, pitch: 58 }, { start: 117.6, pitch: 62 }, { start: 117.26, pitch: 39 },
+    { start: 119.08, pitch: 51 }, { start: 119.1, pitch: 39 }, { start: 119.11, pitch: 51 }, { start: 125, pitch: 40 }];
+  const chords = chordOnsets(heard, 117.3, 121);
+  expect(chords).toEqual([{ start: 117.56, pitches: [46, 58, 62] }, { start: 119.08, pitches: [39, 51] }]);
+  expect(chords[0]!.pitches.map(pitchName)).toEqual(['A#2', 'A#3', 'D4']);
 });

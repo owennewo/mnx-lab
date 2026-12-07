@@ -76,3 +76,18 @@ export function parsePieces(text: string | undefined): Piece[] | null {
   const parts = (text ?? '').split(',').map(p => /^(\d+)@(\d+(?:\.\d+)?)$/.exec(p.trim()));
   return parts.length && parts.every(Boolean) ? parts.map(m => ({ beats: Number(m![1]), start: Number(m![2]) })) : null;
 }
+
+/** Heard notes starting together (within `together` seconds of the first), in a window: the onsets a
+ *  piece's start is read from. Pitches as given (heardNotes: the score's pitch), lowest first. */
+export function chordOnsets(heard: readonly { start: number; pitch: number }[], from: number, to: number, together = 0.06): { start: number; pitches: number[] }[] {
+  const chords: { start: number; pitches: number[] }[] = [];
+  for (const note of [...heard].filter(h => h.start >= from && h.start <= to).sort((a, b) => a.start - b.start)) {
+    const last = chords.at(-1);
+    if (last && note.start - last.start <= together) { if (!last.pitches.includes(note.pitch)) last.pitches.push(note.pitch); }
+    else chords.push({ start: note.start, pitches: [note.pitch] });
+  }
+  for (const chord of chords) chord.pitches.sort((a, b) => a - b);
+  return chords;
+}
+const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+export const pitchName = (midi: number) => `${NAMES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1}`;

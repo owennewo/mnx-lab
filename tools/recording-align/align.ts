@@ -21,7 +21,8 @@
 //                                             that only those bars change, drawn; saved only with --write
 //   tuning --cents <c> | --clear [--write]    how far the recording sounds from the score's pitch (the synth
 //                                             following it plays that far off)
-//   segments                                  the recording's stored sync, segment by segment: where each starts
+//   segments [--onsets <from>-<to>]           the recording's stored sync, segment by segment: where each starts;
+//                                             --onsets: the heard chords in that window of seconds, for resegment
 //   resegment --segments 58-59 --pieces 1@117.56,1@118.32,3@119.08 [--write]
 //                                             redraw part of the stored sync by hand: those segments become
 //                                             pieces of so many beats from heard times (resegment.ts)
@@ -55,7 +56,7 @@ import { segmentsFromBarStarts, syncpointsFromSegments, staleSegmentBars, decode
 import { lyricSlotsByBarPlayed, parseLyricText, planLyricEdits, lyricPlanOps } from '../../src/edit/lyricText.ts';
 import { applyOp } from '../../src/edit/ops.ts';
 import { placeWords } from './lyricsPlace.ts';
-import { describeSegments, parsePieces, parseSpan, resegment } from './resegment.ts';
+import { chordOnsets, describeSegments, parsePieces, parseSpan, pitchName, resegment } from './resegment.ts';
 import { decodeRecordingSync } from '../../src/model/recordingSync.ts';
 import { storedSyncSegments, storedTuningCents } from '../../src/model/recordingAttachment.ts';
 import { heardInScorePitch, verifySync, verdictLines } from './verifySync.ts';
@@ -528,8 +529,22 @@ function storedSegments() {
 }
 
 function segmentsCommand() {
-  const { doc, barBeats, written } = storedSegments();
-  for (const row of describeSegments(doc, barBeats, written))
+  const { doc, barBeats, written, recording } = storedSegments();
+  const rows = describeSegments(doc, barBeats, written);
+  const window = option('onsets');
+  if (window !== undefined) {
+    const m = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(window) ?? fail('--onsets takes a window of seconds: 113.5-121');
+    const from = Number(m[1]), to = Number(m[2]);
+    if (!(from < to)) fail('--onsets: the window must run forwards');
+    // Each heard chord with the stored segment it falls in, and where a line already sits on it.
+    for (const chord of chordOnsets(heardNotes(recording.provenance), from, to)) {
+      const row = rows.findLast(r => r.start <= chord.start + 1e-9);
+      const line = rows.find(r => Math.abs(r.start - chord.start) <= 0.05);
+      console.log(`${chord.start.toFixed(2).padStart(8)}  ${chord.pitches.map(pitchName).join(' ').padEnd(24)}  ${row ? `in ${row.index} "${row.name}"` : 'before the sync'}${line ? `  ← line ${line.index}` : ''}`);
+    }
+    return;
+  }
+  for (const row of rows)
     console.log(`${String(row.index).padStart(4)}  ${row.start.toFixed(2).padStart(7)}–${row.end === null ? '   open' : row.end.toFixed(2).padStart(7)}  ${String(row.beats ?? '?').padStart(2)} beats  played ${row.played}, bar ${row.bar} beat ${row.beat}  "${row.name}"`);
 }
 
