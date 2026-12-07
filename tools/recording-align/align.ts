@@ -21,6 +21,10 @@
 //                                             that only those bars change, drawn; saved only with --write
 //   tuning --cents <c> | --clear [--write]    how far the recording sounds from the score's pitch (the synth
 //                                             following it plays that far off)
+//   segments                                  the recording's stored sync, segment by segment: where each starts
+//   resegment --segments 58-59 --pieces 1@117.56,1@118.32,3@119.08 [--write]
+//                                             redraw part of the stored sync by hand: those segments become
+//                                             pieces of so many beats from heard times (resegment.ts)
 //   lyrics [--fix <fixes.json>]              lyrics.py's heard words on the notes, through this recording's
 //                                             sync: lyrics.txt (the lyric panel's text) and lyrics.mnx.json,
 //                                             checked by studio's parser, saved with the `checkpoint` it prints
@@ -51,6 +55,7 @@ import { segmentsFromBarStarts, syncpointsFromSegments, staleSegmentBars, decode
 import { lyricSlotsByBarPlayed, parseLyricText, planLyricEdits, lyricPlanOps } from '../../src/edit/lyricText.ts';
 import { applyOp } from '../../src/edit/ops.ts';
 import { placeWords } from './lyricsPlace.ts';
+import { describeSegments, parsePieces, parseSpan, resegment } from './resegment.ts';
 import { decodeRecordingSync } from '../../src/model/recordingSync.ts';
 import { storedSyncSegments, storedTuningCents } from '../../src/model/recordingAttachment.ts';
 import { heardInScorePitch, verifySync, verdictLines } from './verifySync.ts';
@@ -514,6 +519,56 @@ function lyrics() {
   console.log(`save with: checkpoint --edited ${join(out, 'lyrics.mnx.json')} --bars ${changed.join(',') || 'none'} --settings --name "Lyrics" [--write]`);
 }
 
-const commands: Record<string, () => unknown> = { fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf, lyrics };
+/** The stored segment sync as fetched, with each performed bar's beats and written number (score.json). */
+function storedSegments() {
+  const { recording } = readJson('piece.json');
+  const doc = storedSyncSegments(recording?.provenance) ?? fail('the recording has no segment sync to redraw (an imported sync, or none): write one with `sync` first');
+  const s = readJson('score.json'), unit = doc.beat[0] / doc.beat[1];
+  return { doc, barBeats: s.measures.map((m: { metricDuration: number }) => m.metricDuration / unit) as number[], written: s.order as number[], recording };
+}
+
+function segmentsCommand() {
+  const { doc, barBeats, written } = storedSegments();
+  for (const row of describeSegments(doc, barBeats, written))
+    console.log(`${String(row.index).padStart(4)}  ${row.start.toFixed(2).padStart(7)}–${row.end === null ? '   open' : row.end.toFixed(2).padStart(7)}  ${String(row.beats ?? '?').padStart(2)} beats  played ${row.played}, bar ${row.bar} beat ${row.beat}  "${row.name}"`);
+}
+
+/** Segments --segments a-b replaced by --pieces beats@start,…: checked as the player would play it, and
+ *  written with --write only if that passes, against the same score and sync the run fetched. */
+async function resegmentCommand() {
+  const span = parseSpan(option('segments')) ?? fail('--segments takes a segment number or range from `segments`: 58-59');
+  const pieces = parsePieces(option('pieces')) ?? fail('--pieces takes beats@seconds, comma-separated: 1@117.56,1@118.32,3@119.08');
+  const { doc, barBeats, written, recording } = storedSegments();
+  const result = resegment(doc, barBeats, written, span[0], span[1], pieces);
+  if (!result.ok) fail(result.message);
+  const value = result.value;
+  const syncpoints = syncpointsFromSegments(value, barBeats);
+  if (!syncpoints || !decodeRecordingSync(syncpoints).ok) fail('the redrawn segments do not make sync points');
+  const was = describeSegments(doc, barBeats, written).slice(span[0], span[1] + 1);
+  console.log(`was: ${was.map(r => `"${r.name}" ${r.beats} from ${r.start.toFixed(2)}`).join(', ')}; ends ${doc.cuts[span[1] + 1].toFixed(2)}`);
+  console.log(`now: ${result.names.map((name, i) => `"${name}" ${pieces[i].beats} from ${pieces[i].start.toFixed(2)}`).join(', ')}`);
+  const heard = heardNotes(recording.provenance), document = readJson('score.mnx.json');
+  const before = verifySync({ document, sync: { syncpoints: JSON.parse(recording.syncpoints), syncSegments: doc }, heard });
+  const after = verifySync({ document, sync: { syncpoints, syncSegments: value }, heard });
+  console.log(`before: ${verdictLines(before)[0]}`);
+  verdictLines(after).forEach((line, i) => console.log(i ? line : `after:  ${line}`));
+  writeJson('verify.json', after);
+  if (!flag('write')) { console.log('dry run: nothing written (pass --write)'); return; }
+  if (!after.ok) fail('not written: the redrawn sync does not verify');
+  const { pieceId, canonical } = readJson('piece.json');
+  const live = await (await api(`/pieces/${encodeURIComponent(pieceId)}`)).json();
+  const row = live.snapshot.recordings.find((r: { id: string }) => r.id === recording.id) ?? fail('the recording is no longer on the piece');
+  if (live.snapshot.piece.canonical_rendition_id !== canonical || row.syncpoints !== recording.syncpoints)
+    fail('the score or this sync changed since the run fetched it: fetch, score, and redraw on what is there now');
+  const response = await api(`/pieces/${encodeURIComponent(pieceId)}/recordings/${encodeURIComponent(row.id)}`, { method: 'PUT',
+    body: JSON.stringify({ expected_revision: live.snapshot.piece.revision, name: row.name || 'Recording', rawSync: { format: SYNC_SEGMENTS_FORMAT, segments: value, syncpoints } }) });
+  const body = await response.json();
+  if (!response.ok) fail(`write refused (${response.status}): ${JSON.stringify(body)}`);
+  const stored = body.snapshot.recordings.find((r: { id: string }) => r.id === row.id);
+  console.log(`written: piece revision ${body.snapshot.piece.revision}; ${storedSyncSegments(stored.provenance)!.segments.length} segments. Fetch again before the next edit or sync.`);
+  verdictLines(verifySync({ document, sync: { syncpoints: JSON.parse(stored.syncpoints), syncSegments: storedSyncSegments(stored.provenance) }, heard })).forEach(line => console.log(`stored: ${line}`));
+}
+
+const commands: Record<string, () => unknown> = { fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf, lyrics, segments: segmentsCommand, resegment: resegmentCommand };
 if (!commands[command]) fail(`unknown command ${command ?? '(none)'}; one of ${Object.keys(commands).join(', ')}`);
 await commands[command]();

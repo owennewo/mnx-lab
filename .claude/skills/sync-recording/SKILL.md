@@ -266,6 +266,11 @@ Then tell the owner to **reload the piece page before touching it** — an open 
 old revision, and a sync edit from it would replace this one. Point them at the weak bars to
 check by ear.
 
+**A bar the search cannot place well** — he slows through it, or holds a chord past where the written
+bar ends — is redrawn by hand with `$T segments` and `$T resegment` (README, "Redrawing part of a sync by
+hand"): pieces of so many beats from heard onsets, dry run, the owner says yes, `--write`. Never with a
+one-off script: `resegment` checks beats, order, staleness and the verdict.
+
 ## Step 7b — a song: its lyrics, when the owner asks
 
 With the sync written: separate the voice (Step 3's separator; its `(Vocals)` file), then

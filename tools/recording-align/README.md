@@ -27,7 +27,7 @@ Each command reads and writes files in `--out`:
 | `structure.json`, `report.md` | `structure` | bar by bar: when, how fast, notes found; which search, bars placed by onsets only, weak runs, unexplained notes, how far the bar lines moved from the existing sync |
 | `sync-payload.json` | `sync` | the segments and sync points that would be written |
 | `checkpoint.gp`, `checkpoint.png` | `checkpoint` | the file a scripted edit would store, and its changed bars drawn |
-| `verify.json` | `sync`, `verify` | the sync as the player would play it, bar by bar: written notes heard, against chance; bars that went stale, bar lines it would miss, stretches that leave the recording; heard notes are first taken into the score's pitch by the recording's stored tuning, in whole semitones (a capo 2 take of a capo 1 score, at +100 cents, comes down one) |
+| `verify.json` | `sync`, `verify`, `resegment` | the sync as the player would play it, bar by bar: written notes heard, against chance; bars that went stale, bar lines it would miss, stretches that leave the recording; heard notes are first taken into the score's pitch by the recording's stored tuning, in whole semitones (a capo 2 take of a capo 1 score, at +100 cents, comes down one) |
 | `screen/pages.json`, `screen/page-NN*.png` | `screen.py pages` | the notation a video shows: when each page is on screen, each page and overlapping slices of it |
 | `pdf.draft.tab.txt` | `pdf` | a tab PDF's frets, bar by bar, as a draft of `score.tab.txt` |
 | `score.gp`, `score.built.mnx.json`, `score.storage.json`, `score.mnx.json`, `preview.png` | `build` | from `score.tab.txt`: the `.gp` studio would store, the built document, its storage check, the document read back from the `.gp` (what `score` reads), a picture of it |
@@ -126,6 +126,29 @@ VIRTUAL_ENV=~/.venvs/lyrics uv pip install "onnx-asr[cpu,hub]" pyphen cmudict
 
 The model (~2.5 GB) downloads to the Hugging Face cache on first use; CPU is fast enough (a 4-minute song in
 under a minute). Syllables: the CMU pronouncing dictionary says how many, pyphen where to split.
+
+## Redrawing part of a sync by hand
+
+The bar search places bar lines. Where a player slows through a bar, or holds a chord past where the
+written bar would end, the owner may want lines inside a bar, or the next bar started elsewhere:
+`resegment` redraws a run of the stored segments without touching the rest (RUNS.md run 17).
+
+```bash
+$T fetch --out $OUT --piece <id> --recording <id> && $T score --out $OUT   # and notes.json, for the check
+$T segments --out $OUT                                             # the stored segments, numbered
+$T resegment --out $OUT --segments 59 --pieces 1@115.93,1@116.44,1@116.97,1@117.56          # bar 26 at its beats
+$T resegment --out $OUT --segments 62-63 --pieces 1@117.56,1@118.32,3@119.08 [--write]     # bar 27 starts mid-hold
+```
+
+Each piece is so many beats from a heard time (read the times off `notes.json`'s onsets); together they
+hold the same beats as the segments they replace, so no bar changes length, and the span's end stays
+put. The pieces are named by where they fall ("Beat 4 of bar 26", "Beats 2-4 of bar 27", "Bar 26" when a
+piece is one whole bar). It verifies before and after as the player would play it, and writes only
+with `--write`, only if that passes, and only if neither the score nor the sync moved since `fetch`.
+
+**While any segment is named other than "Bar N", studio's stale-sync check stands down** for that
+recording (it pairs segments with bars by name): a bar whose length changes later leaves the sync
+wrong without a warning. Merging the pieces back into whole bars restores it.
 
 ## A piece that does not exist yet
 

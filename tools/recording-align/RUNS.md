@@ -633,3 +633,18 @@ to do — each is a gap to close.
   unchanged (`verify` 87% against 13%).
 - **Open**: take 2 hears "Korazayam" at 49.3 s (only take 1's words are on the piece). Phrase starts are corrected
   but other words keep Parakeet's +0.06 s; at slower tempos that is well under a note.
+
+## Run 17 — 2026-12-07 — In the Bleak Midwinter: bars 26–27 redrawn, and the tool to do it
+
+- **Asked by the owner**: bar 26's timing was still wrong; would the last chord fall on beat 2 or 3 of bar 27?
+  The stored lines sat on the heard chords (within ~10 ms); the notation made beat 4 of bar 26 last 1.52 s
+  (capo 1) / 1.20 s (capo 2) after beats of 0.51–0.63 s. As an ordinary beat 4, the chord falls on **beat 2** in
+  both takes as the ritardando goes on (0.76 / 0.60 s a beat); beat 3 would need him to speed up. Saved as
+  revision 91 (bar 26's last chord tied into bar 27's beat 1, the final chord a dotted half on beat 2); syncs
+  revisions 92–93, bar 27's line halfway through the held chord (nothing sounds there to place it). Capo 1 89%
+  against 13%, capo 2 91% against 8%.
+- **Built**: this, and run 15's beat split of bar 26, were each a one-off script in the run directory. Now
+  `align.ts segments` lists the stored segments and `align.ts resegment --segments a-b --pieces beats@time,…`
+  redraws a run of them: the same beats in all, starts in order inside the span, verified before and after, and
+  written only if the score and the sync are as fetched. On the piece, redrawing 62–64 as stored gives the same
+  names and verdict; merging bar 26's four beats gives "Bar 26".
