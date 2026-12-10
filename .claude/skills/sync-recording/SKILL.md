@@ -209,6 +209,10 @@ otherwise: list the heard notes for the stretch and read them against the writte
 order, put the bar lines on the heard downbeats by editing `start` and `end` in a copy of `structure.json`
 in a sibling directory, and run `sync` there, where `verify` judges the result. Say in the report which
 bars were placed so. (Runs 5, 6, 9 and 10 each placed bars this way; run 10's error was up to 0.93 s.)
+Single bars held long (a bar lingered on, the last bars before the final chord) are within the search
+since run 18 — it may hold a bar up to 2.1× — so try `--fixed-order` before placing any by hand. A bar
+placed by hand never ends past the recording: the transcription's notes run on after the file, so take
+the end from `structure.json`'s `mediaSeconds`, not the last note; `verify` refuses a sync past it.
 
 Then read `$OUT/report.md`. Judge, in this order:
 
@@ -299,8 +303,10 @@ After the owner has had a chance to listen, ask how it lines up (a sentence is e
      never loosen it without the owner saying so.
 3. **Rerun the regression**: the Jansch run in RUNS.md must still reproduce — the same order
    (1–21, 1–20, 22–24), 86% / 86% found against 11% chance, and cuts within ~40 ms of the stored
-   sync (MuScriptor's baseline, run 7: mean 12 ms, max 39 ms; its notes are deterministic, so the
-   notes themselves must come out identical).
+   sync except bar 8's, at 87 ms since run 18's holds (MuScriptor's baseline, run 7: mean 12 ms, max 39 ms;
+   its notes are deterministic, so the notes themselves must come out identical). Bar 8's is the stored
+   sync's error: its downbeat is heard at 9.29 s, the search puts it at 9.31, the stored sync at 9.22 —
+   bar 7 is played at ~183 bpm among bars at 200, and the search now holds it.
 4. **Land it** through a worktree (CLAUDE.md's landing sequence), and say in one line what the
    next run will do better.
 

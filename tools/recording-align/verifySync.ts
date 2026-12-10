@@ -11,7 +11,7 @@ import { ZERO, subtract, compare, add } from '../../src/audio/time.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
 
 export interface VerifiedBar { ordinal: number; bar: number; seconds: number | null; notes: number; found: number }
-export interface SyncProblem { code: 'no-sync' | 'stale-segments' | 'bar-lines' | 'weak-run'; message: string; bars: number[] }
+export interface SyncProblem { code: 'no-sync' | 'stale-segments' | 'bar-lines' | 'weak-run' | 'past-the-end'; message: string; bars: number[] }
 export interface SyncVerdict {
   ok: boolean;
   bars: VerifiedBar[];
@@ -35,8 +35,19 @@ const TOLERANCE = 0.07;                // seconds: a heard note answers a writte
 const BAR_LINE_TOLERANCE = 0.08;       // seconds: the owner does not notice under this (RUNS.md)
 const WEAK = 0.5, WEAK_RUN = 4;        // a stretch this long, this far under, has left the recording
 const SHIFTS = [-0.9, -0.65, -0.4, 0.35, 0.6, 0.85];
+/** Seconds a sync keeps clear of the download's end. The player is told the length by the stream it
+ *  plays, and one video's streams disagree: wdfaJ4ZXYc4's run 160.320–160.449 s, its download 160.334 s
+ *  — the shortest 0.014 s under it. Its stored sync ends at 160.30 s and plays. */
+const MEDIA_END_MARGIN = 0.03;
 
-export function verifySync(input: { document: MnxStructure; sync: { syncpoints: unknown; syncSegments?: unknown }; heard: readonly { start: number; pitch: number }[] }): SyncVerdict {
+/**
+ * `mediaSeconds`: how long the recording is. The player refuses a sync any of whose times lies past
+ * the end of its media (`recordingBackend.ts`: score following is then off for the WHOLE recording),
+ * so a bar line there fails the verdict. Little Drummer Boy's tag was placed by hand to 161.30 s —
+ * where the transcription's last notes ended — on a 160.33 s download of a video YouTube calls 160.36 s;
+ * verify said OK and the cursor never moved. The transcription is not the clock: the audio file is.
+ */
+export function verifySync(input: { document: MnxStructure; sync: { syncpoints: unknown; syncSegments?: unknown }; heard: readonly { start: number; pitch: number }[]; mediaSeconds?: number }): SyncVerdict {
   const { document, sync } = input;
   const heard = [...input.heard].sort((a, b) => a.start - b.start), starts = heard.map(h => h.start);
   const answered = (t: number, pc: number) => {
@@ -77,6 +88,12 @@ export function verifySync(input: { document: MnxStructure; sync: { syncpoints: 
   const chance = attacks.length ? SHIFTS.reduce((sum, d) => sum + attacks.filter(a => answered(a.time + d, a.pc)).length / attacks.length, 0) / SHIFTS.length : 0;
 
   const problems: SyncProblem[] = [];
+  if (input.mediaSeconds !== undefined) {
+    const points = (Array.isArray(playing.syncpoints) ? playing.syncpoints : []) as unknown[];
+    const late = points.filter((p): p is number[] => Array.isArray(p) && typeof p[1] === 'number' && p[1] > input.mediaSeconds! - MEDIA_END_MARGIN);
+    if (late.length) problems.push({ code: 'past-the-end', bars: late.map(p => p[0] + 1),
+      message: `${late.length} sync times lie past the recording's end (${input.mediaSeconds.toFixed(2)} s, less ${MEDIA_END_MARGIN} s for the streams' disagreement; the last at ${Math.max(...late.map(p => p[1])).toFixed(2)} s): the player turns score following off for the whole recording` });
+  }
   const decoded = sync.syncSegments == null ? null : decodeSyncSegments(sync.syncSegments);
   if (decoded?.ok) {
     const stale = staleSegmentBars(decoded.value, beatsOf(decoded.value));
@@ -108,4 +125,19 @@ export function verdictLines(v: SyncVerdict): string[] {
     `verify: ${v.ok ? 'OK' : 'FAILED'} — as the player would play it, ${(v.foundFraction * 100).toFixed(0)}% of ${v.notes} written notes heard against ${(v.chance * 100).toFixed(0)}% by chance; ${placed} of ${v.bars.length} performed bars placed`,
     ...v.problems.map(p => `  ✗ ${p.message}${p.bars.length ? ` (bars ${p.bars.length > 12 ? `${p.bars.slice(0, 12).join(' ')} …` : p.bars.join(' ')})` : ''}`),
   ];
+}
+
+/** A PCM WAV's length in seconds, from its header: the `fmt ` chunk's byte rate and the `data` chunk's size. */
+export function wavSeconds(bytes: Uint8Array): number | undefined {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+  if (bytes.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return undefined;
+  let byteRate: number | undefined;
+  for (let at = 12; at + 8 <= bytes.length;) {
+    const size = view.getUint32(at + 4, true);
+    if (tag(at) === 'fmt ') byteRate = view.getUint32(at + 16, true);
+    else if (tag(at) === 'data') return byteRate ? Math.min(size, bytes.length - at - 8) / byteRate : undefined;
+    at += 8 + size + (size & 1);
+  }
+  return undefined;
 }

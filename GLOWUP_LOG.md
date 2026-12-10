@@ -92,7 +92,7 @@ partly done · blank not yet · *draft* a piece drafted from audio, not yet a tr
 | Landslide (Live Version) | Fleetwood Mac | `ba7bfdae4d7bfcc8` |  | Soundslice |  |  |  |
 | Let it snow |  | `e3f4c46609f152a1` |  | Soundslice |  |  |  |
 | Like a rolling stone | Eddie Berman with Laura Marling | `7bfe44db369ff738` |  | Soundslice |  |  |  |
-| Little Drummer Boy |  | `3693f7c39ebc21a5` |  | Soundslice |  |  |  |
+| Little Drummer Boy | Doyle Dykes (arr.), Tim Van Roy | `3693f7c39ebc21a5` |  | **bar search** + hand 12-10 (run 18) | ✅ 12-10 (rebuilt from PDF) | ✅ 12-10 |  |
 | Little Martha | The Allman Brothers | `fb3bf9c38fc433da` |  | Soundslice |  |  |  |
 | Lullabye (Goodnight, My Angel) | Billy Joel | `e0d2e41d5e55b1a0` |  | Soundslice |  |  |  |
 | Martha's Harbour | All About Eve | `88329d98f207adc6` |  | Soundslice |  |  |  |
@@ -146,7 +146,16 @@ worked, the checkpoints it left, and what is still open on the piece. Entries be
 2026-10-29 were reconstructed from RUNS.md, the tab-draft results and the library's
 checkpoints.
 
-### 2026-12-05 → 06 — In the Bleak Midwinter (Chris Brain, after Bert Jansch) · `f8907cb725a76929` new — a piece drafted from two recordings, synced to both, lyrics heard — [run 15](tools/recording-align/RUNS.md#run-15--2026-12-05--in-the-bleak-midwinter-chris-brain-a-piece-drafted-from-two-takes-and-its-lyrics-heard)
+### 2026-12-10 — Little Drummer Boy (Doyle Dykes, Tim Van Roy's transcription) · `3693f7c39ebc21a5` — rebuilt from the PDF, synced, a tag added — [run 18](tools/recording-align/RUNS.md#run-18--2026-12-10--little-drummer-boy-tim-van-roy-doyle-dykess-arrangement-rebuilt-from-the-pdf-a-held-bar-and-a-tag)
+- **Notes**: the partial Soundslice score (65 bars, ~25 empty, key C) replaced from Tim Van Roy's PDF
+  (`~/Documents/tvr-songbook/`): 63 bars, D major, drop D, the 2/4 bars as printed; every bar's frets match the
+  page. Checkpoint "Rebuilt from Tim Van Roy's PDF" (revision 3).
+- **Form**: the recording plays the score straight through, then a tag the PDF lacks — added as bars 64–66
+  ("Tag"), with the tempo 97 as played. Checkpoint "Tag after the last bar, as Tim plays it; tempo 97" (revision 5).
+- **Sync**: Tim's playthrough `wdfaJ4ZXYc4`, bars 1–51 by the bar search, 52–66 on heard downbeats by hand;
+  revision 7, 83% of written notes heard against 22%.
+- **Open**: bars 52, 62 and 64 are weak (rubato inside the bar) — redraw by beats with `resegment` if they drag.
+ → 06 — In the Bleak Midwinter (Chris Brain, after Bert Jansch) · `f8907cb725a76929` new — a piece drafted from two recordings, synced to both, lyrics heard — [run 15](tools/recording-align/RUNS.md#run-15--2026-12-05--in-the-bleak-midwinter-chris-brain-a-piece-drafted-from-two-takes-and-its-lyrics-heard)
 - **Source**: Chris Brain's own arrangement, sung, in two takes: `GLM3ww_Uo6o` (capo 1, the lead) and `phz7mnc46F0`
   (capo 2). Neither Bert Jansch's songbook arrangement (owner's photos, pp. 85–87) nor the Guitar Pro transcription
   of Bert's recording in `~/Downloads` is what he plays (bars 1–2 match, then nothing above chance), so the notes

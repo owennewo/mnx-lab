@@ -5,7 +5,7 @@ import { compilePerformance } from '../../src/audio/performance.ts';
 import { linearizePasses } from '../../src/model/passes.ts';
 import { segmentsFromBarStarts, staleSegmentBars } from '../../src/model/syncSegments.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
-import { heardInScorePitch, verifySync } from '../../tools/recording-align/verifySync.ts';
+import { heardInScorePitch, verifySync, wavSeconds } from '../../tools/recording-align/verifySync.ts';
 
 // A sync judged as the player would play it, on a synthetic performance of a real scenario: every
 // written note heard at the recording's time, one bar every two seconds. The failures are run 9's.
@@ -100,4 +100,30 @@ it('hears a recording a semitone up from the score in the score\'s pitch, by its
   expect(heardInScorePitch(heard, 100, 1).semitones).toBe(0);
   expect(heardInScorePitch(heard, -48).semitones).toBe(0);
   expect(heardInScorePitch(heard, null).heard).toEqual(heard);
+});
+
+it('fails a sync that runs past the end of the recording: the player would follow none of it', () => {
+  // Little Drummer Boy: the last bar line placed by hand at 161.30 s on a 160.33 s download; verify said OK
+  // and the player, told 160.36 s by YouTube, turned score following off for the whole recording.
+  const doc = scenario(), { wholes, cuts, heard } = performed(doc);
+  const end = cuts.at(-1)!;
+  const sync = { syncpoints: null, syncSegments: perBar(wholes, cuts) };
+  expect(verifySync({ document: doc, sync, heard, mediaSeconds: end + 1 }).problems).toEqual([]);
+  const short = verifySync({ document: doc, sync, heard, mediaSeconds: end - 1 });
+  expect(short.ok).toBe(false);
+  expect(short.problems.map(p => p.code)).toEqual(['past-the-end']);
+  // Within the streams' disagreement of the end is past it too: another format of the video may be shorter.
+  expect(verifySync({ document: doc, sync, heard, mediaSeconds: end + 0.02 }).problems.map(p => p.code)).toEqual(['past-the-end']);
+});
+
+it("reads a WAV's length from its header", () => {
+  const rate = 22050, frames = rate * 3 + 441;   // 3.02 s of 16-bit mono
+  const bytes = new Uint8Array(44 + frames * 2), view = new DataView(bytes.buffer);
+  const put = (at: number, s: string) => [...s].forEach((c, i) => view.setUint8(at + i, c.charCodeAt(0)));
+  put(0, 'RIFF'); view.setUint32(4, 36 + frames * 2, true); put(8, 'WAVE');
+  put(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+  view.setUint32(24, rate, true); view.setUint32(28, rate * 2, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+  put(36, 'data'); view.setUint32(40, frames * 2, true);
+  expect(wavSeconds(bytes)).toBeCloseTo(3.02, 6);
+  expect(wavSeconds(new Uint8Array(8))).toBeUndefined();
 });

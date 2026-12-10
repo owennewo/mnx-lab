@@ -1,0 +1,83 @@
+<svg width="1280" height="253.5088" viewBox="0 0 1280 253.5088" xmlns="http://www.w3.org/2000/svg">
+<style>:where(svg>text){font-family:Bravura;fill:currentColor}:where(svg>line,svg>path){stroke:currentColor}</style>
+<line x1="32" y1="82.08" x2="605.0448" y2="82.08" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="100.3664" x2="605.0448" y2="100.3664" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="118.6512" x2="605.0448" y2="118.6512" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="136.9376" x2="605.0448" y2="136.9376" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="155.2224" x2="605.0448" y2="155.2224" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="173.5088" x2="605.0448" y2="173.5088" stroke-width="2.08" class="staff-line"></line>
+<text x="159.1072" y="58.08" font-size="17.6" dominant-baseline="central" font-weight="600" style="font-family:var(--font-family-sans)" class="tab-tuning-letter">DADGBE</text>
+<line x1="32" y1="82.08" x2="32" y2="173.5088" stroke-width="2.56" class="barline barline-start"></line>
+<text x="36" y="127.7936" font-size="60.16" class="tab-clef"></text>
+<text x="88" y="104.9376" font-size="64" text-anchor="middle" class="time-sig-num"></text>
+<text x="88" y="150.6512" font-size="64" text-anchor="middle" class="time-sig-den"></text>
+<rect x="160.1584" y="73.8976" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n1"></rect>
+<text x="168.7072" y="82.08" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n1">0</text>
+<rect x="160.1584" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n2"></rect>
+<text x="168.7072" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n2">2</text>
+<rect x="360.6656" y="95.456" width="10.2592" height="9.8192" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n3"></rect>
+<text x="365.7936" y="100.3664" font-size="13.152" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n3">3</text>
+<rect x="386.0448" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n4"></rect>
+<text x="394.5936" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n4">2</text>
+<rect x="442.5168" y="110.4688" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n5"></rect>
+<text x="451.0656" y="118.6512" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n5">2</text>
+<rect x="498.9888" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n6"></rect>
+<text x="507.5376" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n6">0</text>
+<rect x="555.4608" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n7"></rect>
+<text x="564.0096" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n7">2</text>
+<rect x="160.1584" y="147.04" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n8"></rect>
+<text x="168.7072" y="155.2224" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n8">0</text>
+<rect x="216.6304" y="128.7536" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n9"></rect>
+<text x="225.1792" y="136.9376" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n9">2</text>
+<rect x="273.1024" y="110.4688" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n10"></rect>
+<text x="281.6512" y="118.6512" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n10">2</text>
+<rect x="329.5744" y="128.7536" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n11"></rect>
+<text x="338.1232" y="136.9376" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n11">2</text>
+<line x1="605.0448" y1="82.08" x2="605.0448" y2="173.5088" stroke-width="2.56" class="barline"></line>
+<line x1="605.0448" y1="82.08" x2="1248" y2="82.08" stroke-width="2.08" class="staff-line"></line>
+<line x1="605.0448" y1="100.3664" x2="1248" y2="100.3664" stroke-width="2.08" class="staff-line"></line>
+<line x1="605.0448" y1="118.6512" x2="1248" y2="118.6512" stroke-width="2.08" class="staff-line"></line>
+<line x1="605.0448" y1="136.9376" x2="1248" y2="136.9376" stroke-width="2.08" class="staff-line"></line>
+<line x1="605.0448" y1="155.2224" x2="1248" y2="155.2224" stroke-width="2.08" class="staff-line"></line>
+<line x1="605.0448" y1="173.5088" x2="1248" y2="173.5088" stroke-width="2.08" class="staff-line"></line>
+<rect x="683.04" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n13"></rect>
+<text x="691.5888" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n13">3</text>
+<rect x="683.04" y="110.4688" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n14"></rect>
+<text x="691.5888" y="118.6512" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n14">2</text>
+<rect x="799.7776" y="110.4688" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n15"></rect>
+<text x="808.3264" y="118.6512" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n15">2</text>
+<rect x="847.3936" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n16"></rect>
+<text x="855.9424" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n16">3</text>
+<rect x="895.0096" y="73.8976" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n17"></rect>
+<text x="903.5584" y="82.08" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n17">2</text>
+<text x="855.9424" y="40.8" font-size="17.6" text-anchor="middle" dominant-baseline="central" style="font-family:var(--font-family-sans)" class="tuplet-number">3</text>
+<line x1="808.3264" y1="40.8" x2="845.0624" y2="40.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<line x1="866.8224" y1="40.8" x2="903.5584" y2="40.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<line x1="808.3264" y1="40.8" x2="808.3264" y2="48.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<line x1="903.5584" y1="40.8" x2="903.5584" y2="48.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<rect x="942.624" y="73.8976" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n18"></rect>
+<text x="951.1728" y="82.08" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n18">5</text>
+<rect x="999.096" y="73.8976" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n19"></rect>
+<text x="1007.6448" y="82.08" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n19">2</text>
+<rect x="1046.712" y="73.8976" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n20"></rect>
+<text x="1055.2608" y="82.08" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n20">5</text>
+<rect x="1094.328" y="73.8976" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n21"></rect>
+<text x="1102.8768" y="82.08" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n21">2</text>
+<text x="1055.2608" y="40.8" font-size="17.6" text-anchor="middle" dominant-baseline="central" style="font-family:var(--font-family-sans)" class="tuplet-number">3</text>
+<line x1="1007.6448" y1="40.8" x2="1044.3808" y2="40.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<line x1="1066.1408" y1="40.8" x2="1102.8768" y2="40.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<line x1="1007.6448" y1="40.8" x2="1007.6448" y2="48.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<line x1="1102.8768" y1="40.8" x2="1102.8768" y2="48.8" stroke-width="1.6" class="tuplet-bracket"></line>
+<rect x="1141.944" y="92.1824" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n22"></rect>
+<text x="1150.4928" y="100.3664" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n22">3</text>
+<rect x="1198.416" y="110.4688" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n23"></rect>
+<text x="1206.9648" y="118.6512" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n23">2</text>
+<rect x="683.04" y="165.3264" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="n24"></rect>
+<text x="691.5888" y="173.5088" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="n24">0</text>
+<line x1="1235.2" y1="82.08" x2="1235.2" y2="173.5088" stroke-width="2.56" class="barline barline-final-thin"></line>
+<rect x="1240" y="82.08" width="8" height="91.4288" fill="currentColor" class="barline barline-final-thick"></rect>
+<path d="M 365.7936 86.7664 C 374.4336 73.3264, 385.9536 73.3264, 394.5936 86.7664 C 385.9536 74.6064, 374.4336 74.6064, 365.7936 86.7664 Z" fill="currentColor" stroke-width="1.6" stroke-linejoin="round" class="technique-slur technique-hammerPull"></path>
+<path d="M 903.5584 68.48 C 917.8432 55.04, 936.8896 55.04, 951.1728 68.48 C 936.8896 56.32, 917.8432 56.32, 903.5584 68.48 Z" fill="currentColor" stroke-width="1.6" stroke-linejoin="round" class="technique-slur technique-hammerPull"></path>
+<path d="M 1007.6448 68.48 C 1021.9296 55.04, 1040.976 55.04, 1055.2608 68.48 C 1040.976 56.32, 1021.9296 56.32, 1007.6448 68.48 Z" fill="currentColor" stroke-width="1.6" stroke-linejoin="round" class="technique-slur technique-hammerPull"></path>
+<path d="M 1055.2608 68.48 C 1069.5456 55.04, 1088.592 55.04, 1102.8768 68.48 C 1088.592 56.32, 1069.5456 56.32, 1055.2608 68.48 Z" fill="currentColor" stroke-width="1.6" stroke-linejoin="round" class="technique-slur technique-hammerPull"></path>
+</svg>

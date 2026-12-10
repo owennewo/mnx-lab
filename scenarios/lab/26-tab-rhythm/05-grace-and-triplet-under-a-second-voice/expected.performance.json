@@ -1,0 +1,1167 @@
+{
+  "formatVersion": 1,
+  "written": [
+    {
+      "id": "w0:n1",
+      "noteKey": "n1",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "2"
+      },
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "2"
+      },
+      "soundingIds": [
+        "s0"
+      ]
+    },
+    {
+      "id": "w0:n2",
+      "noteKey": "n2",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "2"
+      },
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "2"
+      },
+      "soundingIds": [
+        "s1"
+      ]
+    },
+    {
+      "id": "w0:n8",
+      "noteKey": "n8",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s7"
+      ]
+    },
+    {
+      "id": "w0:n9",
+      "noteKey": "n9",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "1",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "1",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s8"
+      ]
+    },
+    {
+      "id": "w0:n10",
+      "noteKey": "n10",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "1",
+        "den": "4"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "1",
+        "den": "4"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s9"
+      ]
+    },
+    {
+      "id": "w0:n11",
+      "noteKey": "n11",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "3",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "3",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s10"
+      ]
+    },
+    {
+      "id": "w0:n12",
+      "noteKey": "n12",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "1",
+        "den": "2"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "2"
+      },
+      "position": {
+        "num": "1",
+        "den": "2"
+      },
+      "duration": {
+        "num": "1",
+        "den": "2"
+      },
+      "soundingIds": [
+        "s10"
+      ]
+    },
+    {
+      "id": "w0:n3",
+      "noteKey": "n3",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "1",
+        "den": "2"
+      },
+      "metricDuration": {
+        "num": "0",
+        "den": "1"
+      },
+      "position": {
+        "num": "1",
+        "den": "2"
+      },
+      "duration": {
+        "num": "1",
+        "den": "32"
+      },
+      "soundingIds": [
+        "s2"
+      ]
+    },
+    {
+      "id": "w0:n4",
+      "noteKey": "n4",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "1",
+        "den": "2"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "17",
+        "den": "32"
+      },
+      "duration": {
+        "num": "3",
+        "den": "32"
+      },
+      "soundingIds": [
+        "s3"
+      ]
+    },
+    {
+      "id": "w0:n5",
+      "noteKey": "n5",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "5",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "5",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s4"
+      ]
+    },
+    {
+      "id": "w0:n6",
+      "noteKey": "n6",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "3",
+        "den": "4"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "3",
+        "den": "4"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s5"
+      ]
+    },
+    {
+      "id": "w0:n7",
+      "noteKey": "n7",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "7",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "7",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s6"
+      ]
+    },
+    {
+      "id": "w1:n13",
+      "noteKey": "n13",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "3",
+        "den": "8"
+      },
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "3",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s12"
+      ]
+    },
+    {
+      "id": "w1:n14",
+      "noteKey": "n14",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "3",
+        "den": "8"
+      },
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "3",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s13"
+      ]
+    },
+    {
+      "id": "w1:n24",
+      "noteKey": "n24",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "1"
+      },
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "1"
+      },
+      "soundingIds": [
+        "s23"
+      ]
+    },
+    {
+      "id": "w1:n15",
+      "noteKey": "n15",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "3",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "24"
+      },
+      "position": {
+        "num": "11",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "soundingIds": [
+        "s14"
+      ]
+    },
+    {
+      "id": "w1:n16",
+      "noteKey": "n16",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "5",
+        "den": "12"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "24"
+      },
+      "position": {
+        "num": "17",
+        "den": "12"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "soundingIds": [
+        "s15"
+      ]
+    },
+    {
+      "id": "w1:n17",
+      "noteKey": "n17",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "11",
+        "den": "24"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "24"
+      },
+      "position": {
+        "num": "35",
+        "den": "24"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "soundingIds": [
+        "s16"
+      ]
+    },
+    {
+      "id": "w1:n18",
+      "noteKey": "n18",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "1",
+        "den": "2"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "3",
+        "den": "2"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s17"
+      ]
+    },
+    {
+      "id": "w1:n19",
+      "noteKey": "n19",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "5",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "24"
+      },
+      "position": {
+        "num": "13",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "soundingIds": [
+        "s18"
+      ]
+    },
+    {
+      "id": "w1:n20",
+      "noteKey": "n20",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "2",
+        "den": "3"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "24"
+      },
+      "position": {
+        "num": "5",
+        "den": "3"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "soundingIds": [
+        "s19"
+      ]
+    },
+    {
+      "id": "w1:n21",
+      "noteKey": "n21",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "17",
+        "den": "24"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "24"
+      },
+      "position": {
+        "num": "41",
+        "den": "24"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "soundingIds": [
+        "s20"
+      ]
+    },
+    {
+      "id": "w1:n22",
+      "noteKey": "n22",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "3",
+        "den": "4"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "7",
+        "den": "4"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s21"
+      ]
+    },
+    {
+      "id": "w1:n23",
+      "noteKey": "n23",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "7",
+        "den": "8"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "8"
+      },
+      "position": {
+        "num": "15",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "soundingIds": [
+        "s22"
+      ]
+    }
+  ],
+  "sounding": [
+    {
+      "id": "s0",
+      "voice": "p0:string:1",
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "2"
+      },
+      "midi": 64,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n1"
+      ]
+    },
+    {
+      "id": "s1",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "2"
+      },
+      "midi": 61,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n2"
+      ]
+    },
+    {
+      "id": "s7",
+      "voice": "p0:string:5",
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 45,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n8"
+      ]
+    },
+    {
+      "id": "s8",
+      "voice": "p0:string:4",
+      "position": {
+        "num": "1",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 52,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n9"
+      ]
+    },
+    {
+      "id": "s9",
+      "voice": "p0:string:3",
+      "position": {
+        "num": "1",
+        "den": "4"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 57,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n10"
+      ]
+    },
+    {
+      "id": "s10",
+      "voice": "p0:string:4",
+      "position": {
+        "num": "3",
+        "den": "8"
+      },
+      "duration": {
+        "num": "5",
+        "den": "8"
+      },
+      "midi": 52,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n11",
+        "w0:n12"
+      ]
+    },
+    {
+      "id": "s2",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "1",
+        "den": "2"
+      },
+      "duration": {
+        "num": "1",
+        "den": "32"
+      },
+      "midi": 62,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n3"
+      ]
+    },
+    {
+      "id": "s3",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "17",
+        "den": "32"
+      },
+      "duration": {
+        "num": "3",
+        "den": "32"
+      },
+      "midi": 61,
+      "velocity": 55,
+      "curve": [],
+      "writtenIds": [
+        "w0:n4"
+      ],
+      "noReattack": true
+    },
+    {
+      "id": "s4",
+      "voice": "p0:string:3",
+      "position": {
+        "num": "5",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 57,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n5"
+      ]
+    },
+    {
+      "id": "s5",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "3",
+        "den": "4"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 59,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n6"
+      ]
+    },
+    {
+      "id": "s6",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "7",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 61,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w0:n7"
+      ]
+    },
+    {
+      "id": "s12",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "3",
+        "den": "8"
+      },
+      "midi": 62,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n13"
+      ]
+    },
+    {
+      "id": "s13",
+      "voice": "p0:string:3",
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "3",
+        "den": "8"
+      },
+      "midi": 57,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n14"
+      ]
+    },
+    {
+      "id": "s23",
+      "voice": "p0:string:6",
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "1"
+      },
+      "midi": 38,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n24"
+      ]
+    },
+    {
+      "id": "s14",
+      "voice": "p0:string:3",
+      "position": {
+        "num": "11",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "midi": 57,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n15"
+      ]
+    },
+    {
+      "id": "s15",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "17",
+        "den": "12"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "midi": 62,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n16"
+      ]
+    },
+    {
+      "id": "s16",
+      "voice": "p0:string:1",
+      "position": {
+        "num": "35",
+        "den": "24"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "midi": 66,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n17"
+      ]
+    },
+    {
+      "id": "s17",
+      "voice": "p0:string:1",
+      "position": {
+        "num": "3",
+        "den": "2"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 69,
+      "velocity": 55,
+      "curve": [],
+      "writtenIds": [
+        "w1:n18"
+      ],
+      "noReattack": true
+    },
+    {
+      "id": "s18",
+      "voice": "p0:string:1",
+      "position": {
+        "num": "13",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "midi": 66,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n19"
+      ]
+    },
+    {
+      "id": "s19",
+      "voice": "p0:string:1",
+      "position": {
+        "num": "5",
+        "den": "3"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "midi": 69,
+      "velocity": 55,
+      "curve": [],
+      "writtenIds": [
+        "w1:n20"
+      ],
+      "noReattack": true
+    },
+    {
+      "id": "s20",
+      "voice": "p0:string:1",
+      "position": {
+        "num": "41",
+        "den": "24"
+      },
+      "duration": {
+        "num": "1",
+        "den": "24"
+      },
+      "midi": 66,
+      "velocity": 55,
+      "curve": [],
+      "writtenIds": [
+        "w1:n21"
+      ],
+      "noReattack": true
+    },
+    {
+      "id": "s21",
+      "voice": "p0:string:2",
+      "position": {
+        "num": "7",
+        "den": "4"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 62,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n22"
+      ]
+    },
+    {
+      "id": "s22",
+      "voice": "p0:string:3",
+      "position": {
+        "num": "15",
+        "den": "8"
+      },
+      "duration": {
+        "num": "1",
+        "den": "8"
+      },
+      "midi": 57,
+      "velocity": 80,
+      "curve": [],
+      "writtenIds": [
+        "w1:n23"
+      ]
+    }
+  ],
+  "voices": [
+    {
+      "id": "p0:string:1",
+      "partIndex": 0,
+      "partId": "guitar",
+      "string": 1
+    },
+    {
+      "id": "p0:string:2",
+      "partIndex": 0,
+      "partId": "guitar",
+      "string": 2
+    },
+    {
+      "id": "p0:string:3",
+      "partIndex": 0,
+      "partId": "guitar",
+      "string": 3
+    },
+    {
+      "id": "p0:string:5",
+      "partIndex": 0,
+      "partId": "guitar",
+      "string": 5
+    },
+    {
+      "id": "p0:string:4",
+      "partIndex": 0,
+      "partId": "guitar",
+      "string": 4
+    },
+    {
+      "id": "p0:string:6",
+      "partIndex": 0,
+      "partId": "guitar",
+      "string": 6
+    }
+  ],
+  "tempo": [
+    {
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "quarterBpm": {
+        "num": "120",
+        "den": "1"
+      }
+    },
+    {
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "quarterBpm": {
+        "num": "120",
+        "den": "1"
+      }
+    }
+  ],
+  "measures": [
+    {
+      "ordinal": 0,
+      "measureIndex": 0,
+      "occurrence": 1,
+      "iteration": 1,
+      "from": {
+        "num": "0",
+        "den": "1"
+      },
+      "until": {
+        "num": "1",
+        "den": "1"
+      },
+      "metricPosition": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "1"
+      },
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "1"
+      }
+    },
+    {
+      "ordinal": 1,
+      "measureIndex": 1,
+      "occurrence": 1,
+      "iteration": 1,
+      "from": {
+        "num": "0",
+        "den": "1"
+      },
+      "until": {
+        "num": "1",
+        "den": "1"
+      },
+      "metricPosition": {
+        "num": "1",
+        "den": "1"
+      },
+      "metricDuration": {
+        "num": "1",
+        "den": "1"
+      },
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "1"
+      }
+    }
+  ],
+  "sourceMap": [
+    {
+      "kind": "metric",
+      "ordinal": 0,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricPosition": {
+        "num": "0",
+        "den": "1"
+      },
+      "position": {
+        "num": "0",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "1"
+      }
+    },
+    {
+      "kind": "metric",
+      "ordinal": 1,
+      "metricOffset": {
+        "num": "0",
+        "den": "1"
+      },
+      "metricPosition": {
+        "num": "1",
+        "den": "1"
+      },
+      "position": {
+        "num": "1",
+        "den": "1"
+      },
+      "duration": {
+        "num": "1",
+        "den": "1"
+      }
+    }
+  ],
+  "diagnostics": []
+}

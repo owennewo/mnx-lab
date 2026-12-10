@@ -219,6 +219,17 @@ more; tempo moves a step or two a bar; audio before the first bar and after the 
 a little a second. Two passes: coarse and wide (40–320 bpm — the marking is not trusted),
 then fine around what the first heard. The best path is the report.
 
+In the fine pass a bar may also be **held** — played 1.2, 1.45, 1.75 or 2.1 times its tempo's
+length, scored that much slower, at a cost (`hold_cost`: from about 1.9 to 3.1, under a jump
+anywhere at 3.0) — while the tempo carried on to the next bar is unmoved: a bar lingered on, or
+the last bars before a final chord. Run 18 (Little Drummer Boy) lost the score at one 2/4 bar held
+to 73 bpm in a piece at 89, and again at the last bars (76, 53): neither search could follow, and
+fifteen bar lines were placed by hand. The fixed-order search now places all of them.
+
+No bar ends past the recording's file (`audio/mono.wav`, recorded in `structure.json` as
+`mediaSeconds`), less 0.05 s: the transcription's last notes can run on past it, and a sync that
+does is refused by the player outright. `verify` checks the same.
+
 A held-back ending — a final ritardando, a last chord placed late — is beyond tempo steps of
 a step or two a bar, so the search stops a bar or two short. When the path otherwise follows
 the score's order, `close_ending` places each missing bar at the first onset where most of

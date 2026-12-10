@@ -648,3 +648,37 @@ to do — each is a gap to close.
   redraws a run of them: the same beats in all, starts in order inside the span, verified before and after, and
   written only if the score and the sync are as fetched. On the piece, redrawing 62–64 as stored gives the same
   names and verdict; merging bar 26's four beats gives "Bar 26".
+
+## Run 18 — 2026-12-10 — Little Drummer Boy (Tim Van Roy, Doyle Dykes's arrangement): rebuilt from the PDF, a held bar and a tag
+
+- **Recording** YouTube `wdfaJ4ZXYc4`, Tim Van Roy's playthrough, guitar alone, drop D, 160.33 s (YouTube's streams
+  160.32–160.45 s). **Piece** `3693f7c39ebc21a5`, a partial Soundslice transcription (65 bars, ~25 empty, key
+  C) **replaced** from his PDF: `align.ts pdf` drafted all 63 bars' frets, the rhythm read by eye, `build` then
+  `pdf` again: 63 of 63 bars strike the printed frets. Saved by `checkpoint --resize --settings` (revision 3).
+  The 2/4 bars are 7, 12, 17, 22, 28, 37, 42, 47, 52, 58 — not 2/2.
+- **Check**: key fit +0 (1.00, next 0.72), +3 cents, 801 notes heard against 758 written. No separation.
+- **Search**: the free search followed bars 1–51 (80% / 71% against 18% over its rows), then jumped to bar 1 at
+  117 s and never came back; the fixed-order search fell behind from bar 49 and stopped at bar 60. The heard notes
+  follow the score to the end: bar 52 (a 2/4 bar) held to 73 bpm among bars at 85–93, bars 61–62 at 76 and 53.
+  Bars 52–63 were placed on the heard downbeats by hand in a sibling `structure.json`. After the last bar he plays
+  a **tag** the PDF does not have (F#4 ×3, ×3, F# A D E, a D chord; fretted at the nut, per the video), added by
+  the owner's choice as bars 64–66 with the tempo 97 (revision 5).
+- **Sync** (revision 7): 66 segments, 67 cuts (65 snapped), 0.10–160.30 s; `verify` OK, 83% of 744 written notes
+  against 22%. Weak: bar 52 (the grace ahead of the chord), 62 (three beats in time, then held), 64 (the tag
+  slows).
+- **What went wrong**: revision 6 put the last cut at 161.30 s — where the transcription's last notes ended — on
+  the 160.33 s file. `verify` said OK; the player, told 160.36 s by YouTube, turned score following off for the
+  whole recording ("no score position"). Moved to 160.30 s (revision 7).
+- **Fixed on the way** (`align-sync-guards`): `verify` (and `sync`, `resegment`) fails a sync with any time past
+  the recording's end less 0.03 s (`past-the-end`), the length read from `audio/mono.wav` or, in a sibling
+  directory, `structure.json`'s new `mediaSeconds`; `structure` ends its search there too. Both searches may
+  **hold** a bar (1.2–2.1×, at `hold_cost`) without moving the tempo; selftest cases 'one bar held mid-piece'
+  and 'bars held near the end' fail without it. Rerun on this recording, the fixed-order search places all 66
+  bars with no hand work: `verify` OK, 83% against 22%, the same as the hand sync; the free search now follows
+  1–60 and still trades 61–62 for 1–3 (bar 62's hold is not even: three beats in time, then the last held).
+  Jansch regression: the same order, 86% / 86% against 11%; cuts within 29 ms for 90%, the most 87 ms at bar 8,
+  where the stored sync is 66 ms early on the heard downbeat (bar 7 played at ~183 among 200; now held).
+- **Also found** (landed separately, `tab-grace-tuplet-render`): a grace group drawn a column early in a two-voice
+  bar, and tab triplet brackets left on the hammer-on slurs under them in the viewer.
+- **Improvised, not in the skill**: the first run directory was in the session scratchpad until the skill's
+  `~/.cache` rule was read; the tag's rhythm was read from the heard notes and the fingering from video frames.

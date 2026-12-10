@@ -1,0 +1,666 @@
+{
+  "mnx": {
+    "version": 1
+  },
+  "global": {
+    "measures": [
+      {
+        "time": {
+          "count": 4,
+          "unit": 4
+        },
+        "key": {
+          "fifths": 2
+        }
+      },
+      {}
+    ]
+  },
+  "parts": [
+    {
+      "id": "guitar",
+      "name": "Guitar",
+      "measures": [
+        {
+          "clefs": [
+            {
+              "clef": {
+                "sign": "G",
+                "staffPosition": -2
+              }
+            }
+          ],
+          "sequences": [
+            {
+              "voice": "v1",
+              "content": [
+                {
+                  "duration": {
+                    "base": "half"
+                  },
+                  "notes": [
+                    {
+                      "id": "n1",
+                      "pitch": {
+                        "step": "E",
+                        "octave": 4
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 1,
+                          "fret": 0
+                        }
+                      }
+                    },
+                    {
+                      "id": "n2",
+                      "pitch": {
+                        "step": "C",
+                        "octave": 4,
+                        "alter": 1
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 2,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "grace",
+                  "content": [
+                    {
+                      "duration": {
+                        "base": "eighth"
+                      },
+                      "notes": [
+                        {
+                          "id": "n3",
+                          "pitch": {
+                            "step": "D",
+                            "octave": 4
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 2,
+                              "fret": 3,
+                              "tab": {
+                                "technique": {
+                                  "hammerPull": {
+                                    "target": "n4"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n4",
+                      "pitch": {
+                        "step": "C",
+                        "octave": 4,
+                        "alter": 1
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 2,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n5",
+                      "pitch": {
+                        "step": "A",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 3,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n6",
+                      "pitch": {
+                        "step": "B",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 2,
+                          "fret": 0
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n7",
+                      "pitch": {
+                        "step": "C",
+                        "octave": 4,
+                        "alter": 1
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 2,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "voice": "v2",
+              "content": [
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n8",
+                      "pitch": {
+                        "step": "A",
+                        "octave": 2
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 5,
+                          "fret": 0
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n9",
+                      "pitch": {
+                        "step": "E",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 4,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n10",
+                      "pitch": {
+                        "step": "A",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 3,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n11",
+                      "pitch": {
+                        "step": "E",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 4,
+                          "fret": 2
+                        }
+                      },
+                      "ties": [
+                        {
+                          "target": "n12"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "half"
+                  },
+                  "notes": [
+                    {
+                      "id": "n12",
+                      "pitch": {
+                        "step": "E",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 4,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "sequences": [
+            {
+              "voice": "v1",
+              "content": [
+                {
+                  "duration": {
+                    "base": "quarter",
+                    "dots": 1
+                  },
+                  "notes": [
+                    {
+                      "id": "n13",
+                      "pitch": {
+                        "step": "D",
+                        "octave": 4
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 2,
+                          "fret": 3
+                        }
+                      }
+                    },
+                    {
+                      "id": "n14",
+                      "pitch": {
+                        "step": "A",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 3,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "tuplet",
+                  "content": [
+                    {
+                      "duration": {
+                        "base": "16th"
+                      },
+                      "notes": [
+                        {
+                          "id": "n15",
+                          "pitch": {
+                            "step": "A",
+                            "octave": 3
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 3,
+                              "fret": 2
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "duration": {
+                        "base": "16th"
+                      },
+                      "notes": [
+                        {
+                          "id": "n16",
+                          "pitch": {
+                            "step": "D",
+                            "octave": 4
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 2,
+                              "fret": 3
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "duration": {
+                        "base": "16th"
+                      },
+                      "notes": [
+                        {
+                          "id": "n17",
+                          "pitch": {
+                            "step": "F",
+                            "octave": 4,
+                            "alter": 1
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 1,
+                              "fret": 2,
+                              "tab": {
+                                "technique": {
+                                  "hammerPull": {
+                                    "target": "n18"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "inner": {
+                    "duration": {
+                      "base": "16th"
+                    },
+                    "multiple": 3
+                  },
+                  "outer": {
+                    "duration": {
+                      "base": "16th"
+                    },
+                    "multiple": 2
+                  }
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n18",
+                      "pitch": {
+                        "step": "A",
+                        "octave": 4
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 1,
+                          "fret": 5
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "tuplet",
+                  "content": [
+                    {
+                      "duration": {
+                        "base": "16th"
+                      },
+                      "notes": [
+                        {
+                          "id": "n19",
+                          "pitch": {
+                            "step": "F",
+                            "octave": 4,
+                            "alter": 1
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 1,
+                              "fret": 2,
+                              "tab": {
+                                "technique": {
+                                  "hammerPull": {
+                                    "target": "n20"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "duration": {
+                        "base": "16th"
+                      },
+                      "notes": [
+                        {
+                          "id": "n20",
+                          "pitch": {
+                            "step": "A",
+                            "octave": 4
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 1,
+                              "fret": 5,
+                              "tab": {
+                                "technique": {
+                                  "hammerPull": {
+                                    "target": "n21"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "duration": {
+                        "base": "16th"
+                      },
+                      "notes": [
+                        {
+                          "id": "n21",
+                          "pitch": {
+                            "step": "F",
+                            "octave": 4,
+                            "alter": 1
+                          },
+                          "_x": {
+                            "mnxLab": {
+                              "string": 1,
+                              "fret": 2
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ],
+                  "inner": {
+                    "duration": {
+                      "base": "16th"
+                    },
+                    "multiple": 3
+                  },
+                  "outer": {
+                    "duration": {
+                      "base": "16th"
+                    },
+                    "multiple": 2
+                  }
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n22",
+                      "pitch": {
+                        "step": "D",
+                        "octave": 4
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 2,
+                          "fret": 3
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "duration": {
+                    "base": "eighth"
+                  },
+                  "notes": [
+                    {
+                      "id": "n23",
+                      "pitch": {
+                        "step": "A",
+                        "octave": 3
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 3,
+                          "fret": 2
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "voice": "v2",
+              "content": [
+                {
+                  "duration": {
+                    "base": "whole"
+                  },
+                  "notes": [
+                    {
+                      "id": "n24",
+                      "pitch": {
+                        "step": "D",
+                        "octave": 2
+                      },
+                      "_x": {
+                        "mnxLab": {
+                          "string": 6,
+                          "fret": 0
+                        }
+                      }
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "_x": {
+        "mnxLab": {
+          "strings": [
+            {
+              "string": 1,
+              "pitch": {
+                "step": "E",
+                "octave": 4
+              }
+            },
+            {
+              "string": 2,
+              "pitch": {
+                "step": "B",
+                "octave": 3
+              }
+            },
+            {
+              "string": 3,
+              "pitch": {
+                "step": "G",
+                "octave": 3
+              }
+            },
+            {
+              "string": 4,
+              "pitch": {
+                "step": "D",
+                "octave": 3
+              }
+            },
+            {
+              "string": 5,
+              "pitch": {
+                "step": "A",
+                "octave": 2
+              }
+            },
+            {
+              "string": 6,
+              "pitch": {
+                "step": "D",
+                "octave": 2
+              }
+            }
+          ],
+          "tab": {
+            "staffKind": "both"
+          }
+        }
+      },
+      "transposition": {
+        "interval": {
+          "halfSteps": 12,
+          "staffDistance": 7
+        },
+        "prefersWrittenPitches": true
+      }
+    }
+  ]
+}

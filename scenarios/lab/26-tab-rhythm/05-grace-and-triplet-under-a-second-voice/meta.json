@@ -1,0 +1,41 @@
+{
+  "title": "A grace note and triplet brackets where a second voice sets the pace",
+  "description": "Two bars from Doyle Dykes's Little Drummer Boy (Tim Van Roy's transcription, bars 55 and 61), drop D. Bar 1: a melody half note, then a grace hammered into beat 3, over a bass in eighths that pushes beat 3's column right; the grace group belongs to beat 3 and is drawn against it, not in the gap after the half note (the spacing solver used to leave it a whole column early whenever another voice set the pace). Bar 2: two sixteenth-note triplets whose notes hammer on and pull off on the top string, under a held bass; each bracket is lifted over the hammer-on slurs beneath it — in a viewer too, where the selection paint marks the bracket's class (the lift used to find brackets by exact class and so missed them there; harness/conformance/selection-paint.test.ts compares the two).",
+  "bars": 2,
+  "tags": [
+    "tab",
+    "tab:rhythm",
+    "grace-notes",
+    "tuplets",
+    "techniques"
+  ],
+  "specRefs": [
+    "https://w3c-cg.github.io/mnx/docs/mnx-reference/objects/grace/",
+    "https://w3c-cg.github.io/mnx/docs/mnx-reference/objects/tuplet/"
+  ],
+  "coversDefs": [
+    "grace",
+    "grace-type",
+    "tuplet",
+    "vendor-extensions",
+    "event",
+    "note",
+    "clef",
+    "time",
+    "key"
+  ],
+  "expect": {
+    "standard": "valid",
+    "extension": "valid"
+  },
+  "requires": [
+    "tab-view",
+    "grace-notes",
+    "tuplets"
+  ],
+  "idRefs": false,
+  "source": "hand-written",
+  "origin": "local",
+  "status": "rendered",
+  "performance": true
+}

@@ -59,7 +59,7 @@ import { placeWords } from './lyricsPlace.ts';
 import { chordOnsets, describeSegments, parsePieces, parseSpan, pitchName, resegment } from './resegment.ts';
 import { decodeRecordingSync } from '../../src/model/recordingSync.ts';
 import { storedSyncSegments, storedTuningCents } from '../../src/model/recordingAttachment.ts';
-import { heardInScorePitch, verifySync, verdictLines } from './verifySync.ts';
+import { heardInScorePitch, verifySync, verdictLines, wavSeconds } from './verifySync.ts';
 import { audibleSounding, deadNoteIds, misfitBars, parseBars, syncRefusal } from './decisions.ts';
 import { barsAlone, checkpointBody, prepareCheckpoint } from './checkpoint.ts';
 import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines } from './pdfTab.ts';
@@ -250,7 +250,7 @@ async function sync() {
   if (!syncpoints || !decodeRecordingSync(syncpoints).ok) fail('the derived sync points do not decode');
   const payload = { format: SYNC_SEGMENTS_FORMAT, segments, syncpoints };
   writeJson('sync-payload.json', payload);
-  const verdict = verifySync({ document: readJson('score.mnx.json'), sync: { syncpoints, syncSegments: segments }, heard });
+  const verdict = verifySync({ document: readJson('score.mnx.json'), sync: { syncpoints, syncSegments: segments }, heard, mediaSeconds: mediaSeconds() });
   writeJson('verify.json', verdict);
   verdictLines(verdict).forEach(line => console.log(line));
   const gaps = cuts.slice(1).map((c, i) => c - cuts[i]);
@@ -274,9 +274,21 @@ async function sync() {
   const stored = body.snapshot.recordings.find((r: { id: string }) => r.id === row.id);
   console.log(`written: piece revision ${body.snapshot.piece.revision}; ${JSON.parse(stored.syncpoints).length} tuples; ${JSON.parse(stored.provenance).format}`);
   // What was stored, read back as the player will read it.
-  const after = verifySync({ document: readJson('score.mnx.json'), sync: { syncpoints: JSON.parse(stored.syncpoints), syncSegments: storedSyncSegments(stored.provenance) }, heard });
+  const after = verifySync({ document: readJson('score.mnx.json'), sync: { syncpoints: JSON.parse(stored.syncpoints), syncSegments: storedSyncSegments(stored.provenance) }, heard, mediaSeconds: mediaSeconds() });
   verdictLines(after).forEach(line => console.log(line));
   if (!after.ok && !flag('unverified')) fail('what was stored does not verify; the sync above is written, and wants looking at now');
+}
+
+/**
+ * How long the recording is: the run's own WAV, or — in a sibling directory made to place bar lines
+ * by hand, which carries no audio — what `structure` measured of it into structure.json. Not where
+ * the transcription's last note ends: MuScriptor's run on past the file (161.38 s on a 160.33 s one).
+ */
+function mediaSeconds(): number | undefined {
+  const wav = join(out, 'audio/mono.wav');
+  if (existsSync(wav)) return wavSeconds(readFileSync(wav));
+  const measured = existsSync(join(out, 'structure.json')) ? readJson('structure.json')?.summary?.mediaSeconds : undefined;
+  return typeof measured === 'number' ? measured : undefined;
 }
 
 /** The recording's stored sync against the piece as it is now, with this run's notes. */
@@ -296,7 +308,7 @@ async function verify() {
   const row = snapshot.recordings.find((r: { id: string }) => r.id === recording.id) ?? fail('the recording is no longer on the piece');
   const bytes = new Uint8Array(await (await api(`/renditions/${encodeURIComponent(snapshot.piece.canonical_rendition_id)}`)).arrayBuffer());
   const document = upgradeTabExtension(importGuitarProCleanRoom(bytes) as unknown as MnxStructure);
-  const verdict = verifySync({ document, sync: { syncpoints: row.syncpoints ? JSON.parse(row.syncpoints) : null, syncSegments: storedSyncSegments(row.provenance) }, heard: heardNotes(row.provenance) });
+  const verdict = verifySync({ document, sync: { syncpoints: row.syncpoints ? JSON.parse(row.syncpoints) : null, syncSegments: storedSyncSegments(row.provenance) }, heard: heardNotes(row.provenance), mediaSeconds: mediaSeconds() });
   writeJson('verify.json', verdict);
   verdictLines(verdict).forEach(line => console.log(line));
   if (!verdict.ok) process.exitCode = 2;
@@ -563,8 +575,8 @@ async function resegmentCommand() {
   console.log(`was: ${was.map(r => `"${r.name}" ${r.beats} from ${r.start.toFixed(2)}`).join(', ')}; ends ${doc.cuts[span[1] + 1].toFixed(2)}`);
   console.log(`now: ${result.names.map((name, i) => `"${name}" ${pieces[i].beats} from ${pieces[i].start.toFixed(2)}`).join(', ')}`);
   const heard = heardNotes(recording.provenance), document = readJson('score.mnx.json');
-  const before = verifySync({ document, sync: { syncpoints: JSON.parse(recording.syncpoints), syncSegments: doc }, heard });
-  const after = verifySync({ document, sync: { syncpoints, syncSegments: value }, heard });
+  const before = verifySync({ document, sync: { syncpoints: JSON.parse(recording.syncpoints), syncSegments: doc }, heard, mediaSeconds: mediaSeconds() });
+  const after = verifySync({ document, sync: { syncpoints, syncSegments: value }, heard, mediaSeconds: mediaSeconds() });
   console.log(`before: ${verdictLines(before)[0]}`);
   verdictLines(after).forEach((line, i) => console.log(i ? line : `after:  ${line}`));
   writeJson('verify.json', after);
@@ -581,7 +593,7 @@ async function resegmentCommand() {
   if (!response.ok) fail(`write refused (${response.status}): ${JSON.stringify(body)}`);
   const stored = body.snapshot.recordings.find((r: { id: string }) => r.id === row.id);
   console.log(`written: piece revision ${body.snapshot.piece.revision}; ${storedSyncSegments(stored.provenance)!.segments.length} segments. Fetch again before the next edit or sync.`);
-  verdictLines(verifySync({ document, sync: { syncpoints: JSON.parse(stored.syncpoints), syncSegments: storedSyncSegments(stored.provenance) }, heard })).forEach(line => console.log(`stored: ${line}`));
+  verdictLines(verifySync({ document, sync: { syncpoints: JSON.parse(stored.syncpoints), syncSegments: storedSyncSegments(stored.provenance) }, heard, mediaSeconds: mediaSeconds() })).forEach(line => console.log(`stored: ${line}`));
 }
 
 const commands: Record<string, () => unknown> = { fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf, lyrics, segments: segmentsCommand, resegment: resegmentCommand };

@@ -1,0 +1,1675 @@
+{
+  "widthSp": 80,
+  "notation": {
+    "widthSp": 80,
+    "heightSp": 20,
+    "primitives": [
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 8,
+        "x2": 39.7749,
+        "y2": 8,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 9,
+        "x2": 39.7749,
+        "y2": 9,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 10,
+        "x2": 39.7749,
+        "y2": 10,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 11,
+        "x2": 39.7749,
+        "y2": 11,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 12,
+        "x2": 39.7749,
+        "y2": 12,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "gClef",
+        "x": 2.25,
+        "y": 11,
+        "className": "clef"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "accidentalSharp",
+        "x": 5.25,
+        "y": 8,
+        "className": "key-sig"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "accidentalSharp",
+        "x": 6.25,
+        "y": 9.5,
+        "className": "key-sig"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "timeSig4",
+        "x": 9,
+        "y": 9,
+        "anchor": "middle",
+        "className": "time-sig-num"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "timeSig4",
+        "x": 9,
+        "y": 11,
+        "anchor": "middle",
+        "className": "time-sig-den"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadHalf",
+        "x": 13.1975,
+        "y": 8.5,
+        "className": "notehead",
+        "sourceId": "n1"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadHalf",
+        "x": 13.1975,
+        "y": 9.5,
+        "className": "notehead",
+        "sourceId": "n2"
+      },
+      {
+        "kind": "line",
+        "x1": 14.3775,
+        "y1": 5,
+        "x2": 14.3775,
+        "y2": 9.332,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 25.0667,
+        "y": 9,
+        "scale": 0.6,
+        "className": "notehead grace",
+        "sourceId": "n3"
+      },
+      {
+        "kind": "line",
+        "x1": 25.7747,
+        "y1": 6.5,
+        "x2": 25.7747,
+        "y2": 8.8992,
+        "thickness": 0.12,
+        "className": "stem grace"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "flag8thUp",
+        "x": 25.7747,
+        "y": 6.5,
+        "scale": 0.6,
+        "className": "flag grace"
+      },
+      {
+        "kind": "line",
+        "x1": 25.3247,
+        "y1": 8.15,
+        "x2": 26.6247,
+        "y2": 7.05,
+        "thickness": 0.12,
+        "className": "grace-slash"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 26.6307,
+        "y": 9.5,
+        "className": "notehead",
+        "sourceId": "n4"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 29.9891,
+        "y": 10.5,
+        "className": "notehead",
+        "sourceId": "n5"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 33.3474,
+        "y": 10,
+        "className": "notehead",
+        "sourceId": "n6"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 36.7057,
+        "y": 9.5,
+        "className": "notehead",
+        "sourceId": "n7"
+      },
+      {
+        "kind": "line",
+        "x1": 12.7975,
+        "y1": 13,
+        "x2": 14.7775,
+        "y2": 13,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "line",
+        "x1": 12.7975,
+        "y1": 14,
+        "x2": 14.7775,
+        "y2": 14,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 13.1975,
+        "y": 14,
+        "className": "notehead",
+        "sourceId": "n8"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 16.5558,
+        "y": 12,
+        "className": "notehead",
+        "sourceId": "n9"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 19.9141,
+        "y": 10.5,
+        "className": "notehead",
+        "sourceId": "n10"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 23.2724,
+        "y": 12,
+        "className": "notehead",
+        "sourceId": "n11"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadHalf",
+        "x": 26.6307,
+        "y": 12,
+        "className": "notehead",
+        "sourceId": "n12"
+      },
+      {
+        "kind": "line",
+        "x1": 26.6307,
+        "y1": 12.168,
+        "x2": 26.6307,
+        "y2": 15.5,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 39.7749,
+        "y1": 8,
+        "x2": 39.7749,
+        "y2": 12,
+        "thickness": 0.16,
+        "className": "barline"
+      },
+      {
+        "kind": "line",
+        "x1": 39.7749,
+        "y1": 8,
+        "x2": 78,
+        "y2": 8,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 39.7749,
+        "y1": 9,
+        "x2": 78,
+        "y2": 9,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 39.7749,
+        "y1": 10,
+        "x2": 78,
+        "y2": 10,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 39.7749,
+        "y1": 11,
+        "x2": 78,
+        "y2": 11,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 39.7749,
+        "y1": 12,
+        "x2": 78,
+        "y2": 12,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 44.2515,
+        "y": 9,
+        "className": "notehead",
+        "sourceId": "n13"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 44.2515,
+        "y": 10.5,
+        "className": "notehead",
+        "sourceId": "n14"
+      },
+      {
+        "kind": "line",
+        "x1": 45.4315,
+        "y1": 5.5,
+        "x2": 45.4315,
+        "y2": 10.332,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "augmentationDot",
+        "x": 45.7815,
+        "y": 8.5,
+        "className": "dot"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "augmentationDot",
+        "x": 45.7815,
+        "y": 10.5,
+        "className": "dot"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 51.1052,
+        "y": 10.5,
+        "className": "notehead",
+        "sourceId": "n15"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 53.9567,
+        "y": 9,
+        "className": "notehead",
+        "sourceId": "n16"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 56.8082,
+        "y": 8,
+        "className": "notehead",
+        "sourceId": "n17"
+      },
+      {
+        "kind": "line",
+        "x1": 51.1052,
+        "y1": 10.668,
+        "x2": 51.1052,
+        "y2": 13,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 53.9567,
+        "y1": 9.168,
+        "x2": 53.9567,
+        "y2": 12.625,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 56.8082,
+        "y1": 8.168,
+        "x2": 56.8082,
+        "y2": 12.25,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 51.0452,
+        "y1": 13,
+        "x2": 56.8682,
+        "y2": 12.25,
+        "thickness": 0.5,
+        "className": "beam"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 53.9567,
+        "y": 14.825,
+        "font": "bodyItalic",
+        "size": 1.7,
+        "weight": "bold",
+        "anchor": "middle",
+        "className": "tuplet-number"
+      },
+      {
+        "kind": "line",
+        "x1": 59.2597,
+        "y1": 7,
+        "x2": 61.2397,
+        "y2": 7,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 59.6597,
+        "y": 7,
+        "className": "notehead",
+        "sourceId": "n18"
+      },
+      {
+        "kind": "line",
+        "x1": 60.8397,
+        "y1": 3.5,
+        "x2": 60.8397,
+        "y2": 6.832,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "flag8thUp",
+        "x": 60.8397,
+        "y": 3.5,
+        "className": "flag"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 63.018,
+        "y": 8,
+        "className": "notehead",
+        "sourceId": "n19"
+      },
+      {
+        "kind": "line",
+        "x1": 65.4695,
+        "y1": 7,
+        "x2": 67.4495,
+        "y2": 7,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 65.8695,
+        "y": 7,
+        "className": "notehead",
+        "sourceId": "n20"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 68.721,
+        "y": 8,
+        "className": "notehead",
+        "sourceId": "n21"
+      },
+      {
+        "kind": "line",
+        "x1": 63.018,
+        "y1": 8.168,
+        "x2": 63.018,
+        "y2": 10.685,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 65.8695,
+        "y1": 7.168,
+        "x2": 65.8695,
+        "y2": 10.685,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 68.721,
+        "y1": 8.168,
+        "x2": 68.721,
+        "y2": 10.685,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 62.958,
+        "y1": 10.685,
+        "x2": 68.781,
+        "y2": 10.685,
+        "thickness": 0.5,
+        "className": "beam"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 65.8695,
+        "y": 12.885,
+        "font": "bodyItalic",
+        "size": 1.7,
+        "weight": "bold",
+        "anchor": "middle",
+        "className": "tuplet-number"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 71.5725,
+        "y": 9,
+        "className": "notehead",
+        "sourceId": "n22"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadBlack",
+        "x": 74.9308,
+        "y": 10.5,
+        "className": "notehead",
+        "sourceId": "n23"
+      },
+      {
+        "kind": "line",
+        "x1": 43.5975,
+        "y1": 13,
+        "x2": 46.0855,
+        "y2": 13,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "line",
+        "x1": 43.5975,
+        "y1": 14,
+        "x2": 46.0855,
+        "y2": 14,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "line",
+        "x1": 43.5975,
+        "y1": 15,
+        "x2": 46.0855,
+        "y2": 15,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "line",
+        "x1": 43.5975,
+        "y1": 16,
+        "x2": 46.0855,
+        "y2": 16,
+        "thickness": 0.16,
+        "className": "ledger-line"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "noteheadWhole",
+        "x": 43.9975,
+        "y": 16,
+        "className": "notehead",
+        "sourceId": "n24"
+      },
+      {
+        "kind": "line",
+        "x1": 77.2,
+        "y1": 8,
+        "x2": 77.2,
+        "y2": 12,
+        "thickness": 0.16,
+        "className": "barline barline-final-thin"
+      },
+      {
+        "kind": "rect",
+        "x": 77.5,
+        "y": 8,
+        "w": 0.5,
+        "h": 4,
+        "fill": "currentColor",
+        "className": "barline barline-final-thick"
+      },
+      {
+        "kind": "line",
+        "x1": 27.8107,
+        "y1": 9.332,
+        "x2": 27.8107,
+        "y2": 7,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 31.1691,
+        "y1": 10.332,
+        "x2": 31.1691,
+        "y2": 7,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 34.5274,
+        "y1": 9.832,
+        "x2": 34.5274,
+        "y2": 7,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8857,
+        "y1": 9.332,
+        "x2": 37.8857,
+        "y2": 7,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 27.7507,
+        "y1": 7,
+        "x2": 37.9457,
+        "y2": 7,
+        "thickness": 0.5,
+        "className": "beam"
+      },
+      {
+        "kind": "line",
+        "x1": 13.1975,
+        "y1": 14.168,
+        "x2": 13.1975,
+        "y2": 16.5,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 16.5558,
+        "y1": 12.168,
+        "x2": 16.5558,
+        "y2": 16.25,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 19.9141,
+        "y1": 10.668,
+        "x2": 19.9141,
+        "y2": 16,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 23.2724,
+        "y1": 12.168,
+        "x2": 23.2724,
+        "y2": 15.75,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 13.1375,
+        "y1": 16.5,
+        "x2": 23.3324,
+        "y2": 15.75,
+        "thickness": 0.5,
+        "className": "beam"
+      },
+      {
+        "kind": "line",
+        "x1": 72.7525,
+        "y1": 8.832,
+        "x2": 72.7525,
+        "y2": 6.5,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 76.1108,
+        "y1": 10.332,
+        "x2": 76.1108,
+        "y2": 7.25,
+        "thickness": 0.12,
+        "className": "stem"
+      },
+      {
+        "kind": "line",
+        "x1": 72.6925,
+        "y1": 6.5,
+        "x2": 76.1708,
+        "y2": 7.25,
+        "thickness": 0.5,
+        "className": "beam"
+      },
+      {
+        "kind": "curve",
+        "points": [
+          {
+            "x": 24.7124,
+            "y": 11.45
+          },
+          {
+            "x": 25.2099,
+            "y": 10.9171
+          },
+          {
+            "x": 25.8733,
+            "y": 10.9171
+          },
+          {
+            "x": 26.3707,
+            "y": 11.45
+          }
+        ],
+        "thickness": 0.2,
+        "taper": true,
+        "className": "tie"
+      },
+      {
+        "kind": "curve",
+        "points": [
+          {
+            "x": 25.4207,
+            "y": 10.3
+          },
+          {
+            "x": 25.9607,
+            "y": 11.1
+          },
+          {
+            "x": 26.6807,
+            "y": 11.1
+          },
+          {
+            "x": 27.2207,
+            "y": 10.3
+          }
+        ],
+        "thickness": 0.16,
+        "taper": true,
+        "className": "technique-slur technique-hammerPull"
+      }
+    ]
+  },
+  "tab": {
+    "widthSp": 80,
+    "heightSp": 15.8443,
+    "primitives": [
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 5.13,
+        "x2": 37.8153,
+        "y2": 5.13,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 6.2729,
+        "x2": 37.8153,
+        "y2": 6.2729,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 7.4157,
+        "x2": 37.8153,
+        "y2": 7.4157,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 8.5586,
+        "x2": 37.8153,
+        "y2": 8.5586,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 9.7014,
+        "x2": 37.8153,
+        "y2": 9.7014,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 10.8443,
+        "x2": 37.8153,
+        "y2": 10.8443,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "text",
+        "text": "DADGBE",
+        "x": 9.9442,
+        "y": 3.63,
+        "font": "body",
+        "size": 1.1,
+        "anchor": "start",
+        "baseline": "central",
+        "weight": 600,
+        "className": "tab-tuning-letter"
+      },
+      {
+        "kind": "line",
+        "x1": 2,
+        "y1": 5.13,
+        "x2": 2,
+        "y2": 10.8443,
+        "thickness": 0.16,
+        "className": "barline barline-start"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "6stringTabClef",
+        "x": 2.25,
+        "y": 7.9871,
+        "scale": 0.94,
+        "className": "tab-clef"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "timeSig4",
+        "x": 5.5,
+        "y": 6.5586,
+        "anchor": "middle",
+        "className": "time-sig-num"
+      },
+      {
+        "kind": "glyph",
+        "glyph": "timeSig4",
+        "x": 5.5,
+        "y": 9.4157,
+        "anchor": "middle",
+        "className": "time-sig-den"
+      },
+      {
+        "kind": "rect",
+        "x": 10.0099,
+        "y": 4.6186,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n1"
+      },
+      {
+        "kind": "text",
+        "text": "0",
+        "x": 10.5442,
+        "y": 5.13,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n1"
+      },
+      {
+        "kind": "rect",
+        "x": 10.0099,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n2"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 10.5442,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n2"
+      },
+      {
+        "kind": "rect",
+        "x": 22.5416,
+        "y": 5.966,
+        "w": 0.6412,
+        "h": 0.6137,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n3"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 22.8621,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 0.822,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n3"
+      },
+      {
+        "kind": "rect",
+        "x": 24.1278,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n4"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 24.6621,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n4"
+      },
+      {
+        "kind": "rect",
+        "x": 27.6573,
+        "y": 6.9043,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n5"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 28.1916,
+        "y": 7.4157,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n5"
+      },
+      {
+        "kind": "rect",
+        "x": 31.1868,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n6"
+      },
+      {
+        "kind": "text",
+        "text": "0",
+        "x": 31.7211,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n6"
+      },
+      {
+        "kind": "rect",
+        "x": 34.7163,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n7"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 35.2506,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n7"
+      },
+      {
+        "kind": "rect",
+        "x": 10.0099,
+        "y": 9.19,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n8"
+      },
+      {
+        "kind": "text",
+        "text": "0",
+        "x": 10.5442,
+        "y": 9.7014,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n8"
+      },
+      {
+        "kind": "rect",
+        "x": 13.5394,
+        "y": 8.0471,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n9"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 14.0737,
+        "y": 8.5586,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n9"
+      },
+      {
+        "kind": "rect",
+        "x": 17.0689,
+        "y": 6.9043,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n10"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 17.6032,
+        "y": 7.4157,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n10"
+      },
+      {
+        "kind": "rect",
+        "x": 20.5984,
+        "y": 8.0471,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n11"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 21.1327,
+        "y": 8.5586,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n11"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 5.13,
+        "x2": 37.8153,
+        "y2": 10.8443,
+        "thickness": 0.16,
+        "className": "barline"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 5.13,
+        "x2": 78,
+        "y2": 5.13,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 6.2729,
+        "x2": 78,
+        "y2": 6.2729,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 7.4157,
+        "x2": 78,
+        "y2": 7.4157,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 8.5586,
+        "x2": 78,
+        "y2": 8.5586,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 9.7014,
+        "x2": 78,
+        "y2": 9.7014,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "line",
+        "x1": 37.8153,
+        "y1": 10.8443,
+        "x2": 78,
+        "y2": 10.8443,
+        "thickness": 0.13,
+        "className": "staff-line"
+      },
+      {
+        "kind": "rect",
+        "x": 42.69,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n13"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 43.2243,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n13"
+      },
+      {
+        "kind": "rect",
+        "x": 42.69,
+        "y": 6.9043,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n14"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 43.2243,
+        "y": 7.4157,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n14"
+      },
+      {
+        "kind": "rect",
+        "x": 49.9861,
+        "y": 6.9043,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n15"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 50.5204,
+        "y": 7.4157,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n15"
+      },
+      {
+        "kind": "rect",
+        "x": 52.9621,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n16"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 53.4964,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n16"
+      },
+      {
+        "kind": "rect",
+        "x": 55.9381,
+        "y": 4.6186,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n17"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 56.4724,
+        "y": 5.13,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n17"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 53.4964,
+        "y": 2.55,
+        "font": "body",
+        "size": 1.1,
+        "anchor": "middle",
+        "baseline": "central",
+        "className": "tuplet-number"
+      },
+      {
+        "kind": "line",
+        "x1": 50.5204,
+        "y1": 2.55,
+        "x2": 52.8164,
+        "y2": 2.55,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "line",
+        "x1": 54.1764,
+        "y1": 2.55,
+        "x2": 56.4724,
+        "y2": 2.55,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "line",
+        "x1": 50.5204,
+        "y1": 2.55,
+        "x2": 50.5204,
+        "y2": 3.05,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "line",
+        "x1": 56.4724,
+        "y1": 2.55,
+        "x2": 56.4724,
+        "y2": 3.05,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "rect",
+        "x": 58.914,
+        "y": 4.6186,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n18"
+      },
+      {
+        "kind": "text",
+        "text": "5",
+        "x": 59.4483,
+        "y": 5.13,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n18"
+      },
+      {
+        "kind": "rect",
+        "x": 62.4435,
+        "y": 4.6186,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n19"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 62.9778,
+        "y": 5.13,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n19"
+      },
+      {
+        "kind": "rect",
+        "x": 65.4195,
+        "y": 4.6186,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n20"
+      },
+      {
+        "kind": "text",
+        "text": "5",
+        "x": 65.9538,
+        "y": 5.13,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n20"
+      },
+      {
+        "kind": "rect",
+        "x": 68.3955,
+        "y": 4.6186,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n21"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 68.9298,
+        "y": 5.13,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n21"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 65.9538,
+        "y": 2.55,
+        "font": "body",
+        "size": 1.1,
+        "anchor": "middle",
+        "baseline": "central",
+        "className": "tuplet-number"
+      },
+      {
+        "kind": "line",
+        "x1": 62.9778,
+        "y1": 2.55,
+        "x2": 65.2738,
+        "y2": 2.55,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "line",
+        "x1": 66.6338,
+        "y1": 2.55,
+        "x2": 68.9298,
+        "y2": 2.55,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "line",
+        "x1": 62.9778,
+        "y1": 2.55,
+        "x2": 62.9778,
+        "y2": 3.05,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "line",
+        "x1": 68.9298,
+        "y1": 2.55,
+        "x2": 68.9298,
+        "y2": 3.05,
+        "thickness": 0.1,
+        "className": "tuplet-bracket"
+      },
+      {
+        "kind": "rect",
+        "x": 71.3715,
+        "y": 5.7614,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n22"
+      },
+      {
+        "kind": "text",
+        "text": "3",
+        "x": 71.9058,
+        "y": 6.2729,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n22"
+      },
+      {
+        "kind": "rect",
+        "x": 74.901,
+        "y": 6.9043,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n23"
+      },
+      {
+        "kind": "text",
+        "text": "2",
+        "x": 75.4353,
+        "y": 7.4157,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n23"
+      },
+      {
+        "kind": "rect",
+        "x": 42.69,
+        "y": 10.3329,
+        "w": 1.0686,
+        "h": 1.0229,
+        "fill": "var(--paper, oklch(0.985 0.006 85))",
+        "className": "fret-bg",
+        "sourceId": "n24"
+      },
+      {
+        "kind": "text",
+        "text": "0",
+        "x": 43.2243,
+        "y": 10.8443,
+        "font": "fret",
+        "size": 1.37,
+        "anchor": "middle",
+        "baseline": "central",
+        "weight": 700,
+        "className": "fret-number",
+        "sourceId": "n24"
+      },
+      {
+        "kind": "line",
+        "x1": 77.2,
+        "y1": 5.13,
+        "x2": 77.2,
+        "y2": 10.8443,
+        "thickness": 0.16,
+        "className": "barline barline-final-thin"
+      },
+      {
+        "kind": "rect",
+        "x": 77.5,
+        "y": 5.13,
+        "w": 0.5,
+        "h": 5.7143,
+        "fill": "currentColor",
+        "className": "barline barline-final-thick"
+      },
+      {
+        "kind": "curve",
+        "points": [
+          {
+            "x": 22.8621,
+            "y": 5.4229
+          },
+          {
+            "x": 23.4021,
+            "y": 4.6229
+          },
+          {
+            "x": 24.1221,
+            "y": 4.6229
+          },
+          {
+            "x": 24.6621,
+            "y": 5.4229
+          }
+        ],
+        "thickness": 0.16,
+        "taper": true,
+        "className": "technique-slur technique-hammerPull"
+      },
+      {
+        "kind": "curve",
+        "points": [
+          {
+            "x": 56.4724,
+            "y": 4.28
+          },
+          {
+            "x": 57.3652,
+            "y": 3.48
+          },
+          {
+            "x": 58.5556,
+            "y": 3.48
+          },
+          {
+            "x": 59.4483,
+            "y": 4.28
+          }
+        ],
+        "thickness": 0.16,
+        "taper": true,
+        "className": "technique-slur technique-hammerPull"
+      },
+      {
+        "kind": "curve",
+        "points": [
+          {
+            "x": 62.9778,
+            "y": 4.28
+          },
+          {
+            "x": 63.8706,
+            "y": 3.48
+          },
+          {
+            "x": 65.061,
+            "y": 3.48
+          },
+          {
+            "x": 65.9538,
+            "y": 4.28
+          }
+        ],
+        "thickness": 0.16,
+        "taper": true,
+        "className": "technique-slur technique-hammerPull"
+      },
+      {
+        "kind": "curve",
+        "points": [
+          {
+            "x": 65.9538,
+            "y": 4.28
+          },
+          {
+            "x": 66.8466,
+            "y": 3.48
+          },
+          {
+            "x": 68.037,
+            "y": 3.48
+          },
+          {
+            "x": 68.9298,
+            "y": 4.28
+          }
+        ],
+        "thickness": 0.16,
+        "taper": true,
+        "className": "technique-slur technique-hammerPull"
+      }
+    ]
+  }
+}
