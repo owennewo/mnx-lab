@@ -202,16 +202,14 @@ weak bars in a row) and **unexplained** notes before its first bar or after its 
 one: run the free search and compare before believing the fixed one. Where both run, they
 should agree (the Jansch run: identical bar lines).
 
-**A passage played freely** (an intro, a ritardando, a fermata) is outside the search's tempo model, and
-both searches show it the same way: weak runs, a stray bar 1 or 2 standing in for a late bar line, a bar
-that scores 0/6 while its copies elsewhere score 6/6. That is the bar lines, not the notes, until shown
-otherwise: list the heard notes for the stretch and read them against the written ones. If they follow in
-order, put the bar lines on the heard downbeats by editing `start` and `end` in a copy of `structure.json`
-in a sibling directory, and run `sync` there, where `verify` judges the result. Say in the report which
-bars were placed so. (Runs 5, 6, 9 and 10 each placed bars this way; run 10's error was up to 0.93 s.)
-Single bars held long (a bar lingered on, the last bars before the final chord) are within the search
-since run 18 — it may hold a bar up to 2.1× — so try `--fixed-order` before placing any by hand. A bar
-placed by hand never ends past the recording: the transcription's notes run on after the file, so take
+**A passage played freely** (an intro, a ritardando, a fermata, a bar lingered on) is no longer outside
+the tools: since run 18 the bar lines come from a note-by-note alignment with no tempo template, and the
+free search's order is kept only where the notes fit it better than the score's own (README, "Bar lines:
+the note alignment"). A weak bar there is now the transcription's, not the timing's, until shown
+otherwise: list the heard notes for the stretch and read them against the written ones. Placing bar lines
+by hand (editing `start` and `end` in a copy of `structure.json` in a sibling directory, then `sync`
+there, where `verify` judges it) stays for what the notes cannot show — a bar with nothing heard on its
+downbeat; runs 5, 6, 9, 10 and 18 did it before the alignment. A bar placed by hand never ends past the recording: the transcription's notes run on after the file, so take
 the end from `structure.json`'s `mediaSeconds`, not the last note; `verify` refuses a sync past it.
 
 Then read `$OUT/report.md`. Judge, in this order:
@@ -303,10 +301,11 @@ After the owner has had a chance to listen, ask how it lines up (a sentence is e
      never loosen it without the owner saying so.
 3. **Rerun the regression**: the Jansch run in RUNS.md must still reproduce — the same order
    (1–21, 1–20, 22–24), 86% / 86% found against 11% chance, and cuts within ~40 ms of the stored
-   sync except bar 8's, at 87 ms since run 18's holds (MuScriptor's baseline, run 7: mean 12 ms, max 39 ms;
-   its notes are deterministic, so the notes themselves must come out identical). Bar 8's is the stored
-   sync's error: its downbeat is heard at 9.29 s, the search puts it at 9.31, the stored sync at 9.22 —
-   bar 7 is played at ~183 bpm among bars at 200, and the search now holds it.
+   sync except bar 8's, at 66 ms since run 19's note alignment (MuScriptor's baseline, run 7: mean 12 ms,
+   max 39 ms; its notes are deterministic, so the notes themselves must come out identical). Bar 8's is
+   the stored sync's error: its downbeat is heard at 9.29 s, where the alignment puts it; the stored sync
+   has 9.22. A change to the search or the alignment also reruns run 19's five-piece comparison: none
+   may lose notes heard (`verify`) or follow its order less.
 4. **Land it** through a worktree (CLAUDE.md's landing sequence), and say in one line what the
    next run will do better.
 

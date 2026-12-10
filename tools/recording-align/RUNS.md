@@ -682,3 +682,39 @@ to do — each is a gap to close.
   bar, and tab triplet brackets left on the hammer-on slurs under them in the viewer.
 - **Improvised, not in the skill**: the first run directory was in the session scratchpad until the skill's
   `~/.cache` rule was read; the tag's rhythm was read from the heard notes and the fingering from video frames.
+
+## Run 19 — 2026-12-10 — Bar lines from the notes, not bar templates: five pieces, old against new
+
+- **Asked by the owner**, after run 18: stop classifying how a bar bends ("holds", "slows") and find the bar
+  lines with no assumptions. Run 18's holds were removed. The bar search now only chooses the **order**;
+  `align_notes` matches the written notes, in the order played, to the heard onsets one by one, its only
+  timing term a cost on how much each step's tempo differs from the running tempo (README, "Bar lines: the
+  note alignment"). The free search keeps its order only if the notes fit it better than the score's own.
+- **Built on the way, each from a piece that broke it**: a match must share a pitch class (Little Drummer
+  Boy's bar 49: matching a wrong note was cheaper than admitting a miss); a running tempo rather than the
+  last step (bar 49 again: one misheard bar 48 moved its line 0.6 s); chords spread over up to three onsets
+  within 0.3 s, timed at their first own note (Blackwaterside's rolled chords, 0.26 s); and every way a
+  match can sit kept apart with its own tempo — keeping one best per cell lost the right reading three
+  times (the selftest's unwritten bars and steady performance; With Or Without You's bar 90, 0.41 s late).
+- **Selftest**: every case passes with no holds, and a new one — a bar slowing through itself, each beat
+  longer than the last, run 18's bar 62 — which the holds could not fit.
+- **Five pieces, against each piece's stored sync** (`~/.cache/mnx-lab-runs/bench-*`: the current piece
+  and sync fetched, the run's own transcription). Notes heard is `verify`, as the player plays the sync:
+
+  | Piece | Old free | Old fixed | New (free = fixed) | Stored sync |
+  |---|---|---|---|---|
+  | Jansch (run 1) | follows; 90 / 13% | 90 / 13% | follows; max 66 ms; 90 / 14% | 89 / 13% |
+  | Little Drummer Boy (18) | DEPARTS | max 2.2 s; 83 / 22% | follows; 3 over 100 ms; 84 / 22% | 83 / 22% |
+  | Imagine | DEPARTS | 77 / 12%, FAILED | follows; 6 over 100 ms; 82 / 12% | 77 / 12% |
+  | Blackwaterside (13) | 90 / 19% | 90 / 19% | follows; 4 over 100 ms; 90 / 19% | 90 / 19% |
+  | With Or Without You (14) | DEPARTS | 92 / 23% | follows; max 25 ms; 92 / 23% | 92 / 23% |
+
+  Where new and stored disagree, read against the heard notes: Imagine's five with a downbeat to hear are
+  all on it in the new sync and 0.12–0.45 s off it in the stored one; Blackwaterside's are a rolled chord
+  (stored on its first note, new on its first written one, 110 ms) and bars 50–52, where under half the
+  written notes are heard and the stored sync already fails `verify`; the rest have nothing struck on the
+  downbeat. Blackwaterside's FAILED is that stretch, in all three.
+- **Cost**: slower than the bar search — the free search runs the alignment twice: 50 s (Little Drummer
+  Boy) to 170 s (With Or Without You), the fixed order about half. Memory: a few tens of MB.
+- **Open**: a last bar with nothing to place its end ends by the tempo; With Or Without You's stored sync
+  runs it on to the final chord struck again 5.7 s later. Asked the owner which they want.

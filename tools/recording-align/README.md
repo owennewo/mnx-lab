@@ -129,7 +129,7 @@ under a minute). Syllables: the CMU pronouncing dictionary says how many, pyphen
 
 ## Redrawing part of a sync by hand
 
-The bar search places bar lines. Where a player slows through a bar, or holds a chord past where the
+The note alignment places bar lines. Where a player slows through a bar, or holds a chord past where the
 written bar would end, the owner may want lines inside a bar, or the next bar started elsewhere:
 `resegment` redraws a run of the stored segments without touching the rest (RUNS.md run 17).
 
@@ -218,14 +218,35 @@ cost for each one missing. A bar follows the score's own performed order for fre
 a bar the score itself jumps to (a repeat start, an ending) for a little, anywhere else for
 more; tempo moves a step or two a bar; audio before the first bar and after the last costs
 a little a second. Two passes: coarse and wide (40–320 bpm — the marking is not trusted),
-then fine around what the first heard. The best path is the report.
+then fine around what the first heard. That path gives the **order**; the bar lines come from
+the notes (below).
 
-In the fine pass a bar may also be **held** — played 1.2, 1.45, 1.75 or 2.1 times its tempo's
-length, scored that much slower, at a cost (`hold_cost`: from about 1.9 to 3.1, under a jump
-anywhere at 3.0) — while the tempo carried on to the next bar is unmoved: a bar lingered on, or
-the last bars before a final chord. Run 18 (Little Drummer Boy) lost the score at one 2/4 bar held
-to 73 bpm in a piece at 89, and again at the last bars (76, 53): neither search could follow, and
-fifteen bar lines were placed by hand. The fixed-order search now places all of them.
+## Bar lines: the note alignment
+
+The bar search scores whole bars at a steady tempo, so a bar the player bends — lingers on,
+slows through, rushes — is outside it. Run 18 (Little Drummer Boy) lost the score at bars held to
+73 and 53 bpm in a piece at 89; templates for how a bar may bend (held evenly, slowing, its last
+beat held) each fitted one shape and cost a 150 MB table more, and were removed. Instead
+`align_notes` matches the written notes, in the order the bars are played, to the heard onsets
+one by one:
+
+- a match scores its pitches as a bar does (60% pitch class, 40% exact) and must share one pitch
+  class; a written note unmatched costs as a bar's missing note, a heard onset unexplained a little;
+- **the one timing term** is a cost proportional to |log| of how much a step's tempo (heard
+  seconds per written whole) differs from the running tempo (`ALIGN_TEMPO`, `ALIGN_TEMPO_MEMORY`).
+  A held bar, a slowing one or a rushed beat costs just the change it makes; nothing names them;
+- a written chord may take up to three heard onsets within 0.3 s (a strum or a roll heard as
+  several), and takes the time of the first heard note of it;
+- an empty bar's downbeat scores a heard onset, as before; a bar after the last match with nothing
+  struck in it (a chord tied on) follows by the tempo.
+
+Each bar line is its downbeat's heard time, or read off the matches around it (only matches that
+hear most of their pitches anchor). The free search's order is kept only if the notes fit it
+better than the score's own order: a bar the search could not follow reads to it as a departure,
+but the score's order explains those notes better. The fixed-order search aligns the score's
+whole order, however far its own tempo model reached. Every way a match can sit is kept apart
+with its own tempo: keeping one best per cell lost the right reading three times (see
+`align_notes`). Five pieces' runs, old and new, are compared in RUNS.md run 18.
 
 No bar ends past the recording's file (`audio/mono.wav`, recorded in `structure.json` as
 `mediaSeconds`), less 0.05 s: the transcription's last notes can run on past it, and a sync that
@@ -234,7 +255,8 @@ does is refused by the player outright. `verify` checks the same.
 A held-back ending — a final ritardando, a last chord placed late — is beyond tempo steps of
 a step or two a bar, so the search stops a bar or two short. When the path otherwise follows
 the score's order, `close_ending` places each missing bar at the first onset where most of
-its downbeat's exact pitches sound together, and the report says so.
+its downbeat's exact pitches sound together, and the report says so; the note alignment then
+times them with the rest.
 
 Promotion: the search is ~300 lines of numpy and could become TypeScript in `src/audio/`
 for an in-app "sync automatically" — once a few more runs say it generalises.

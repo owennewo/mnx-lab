@@ -274,55 +274,13 @@ def segment_scores(written, bars, W, pc, exact, dt, T, miss=0.35):
     return seg, lengths
 
 
-HOLDS = (1.2, 1.45, 1.75, 2.1)
-
-
-def hold_cost(factor):
-    """What holding a bar `factor` times its tempo's length costs: about a missed note and a half for
-    a fifth longer, rising with the stretch, and always under a jump to anywhere (3.0)."""
-    return 1.5 + 1.5 * math.log2(factor)
-
-
-def hold_grid(W, ratio, holds):
-    """The tempo grid extended on the slow side, and each hold as grid steps with its cost: a bar
-    held `factor` times as long is scored at tempo index w + steps while the tempo carried on is w's.
-    Little Drummer Boy (RUNS.md run 18): steady at 85–93 bpm but bar 52 held to 73 and bar 62 to 53;
-    a tempo that may move 3% a bar cannot follow a single bar 20–60% long, so both searches lost
-    the score there — the free one jumped back to bar 1, the fixed one fell behind and stopped."""
-    if not holds:
-        return W, []
-    levels = [(int(round(math.log(f) / math.log(ratio))), hold_cost(f)) for f in holds]
-    extra = max(k for k, _ in levels)
-    return np.concatenate([W, W[-1] * ratio ** np.arange(1, extra + 1, dtype=np.float32)]).astype(np.float32), levels
-
-
-def arrivals(t, L, nw, levels, start_score, seg_at, NEG):
-    """Each state's best way to END at frame t: its bar played at its tempo, or held. `start_score(sc)`
-    reads the DP at the bars' start frames, `seg_at(k, sc)` the bar's score there at tempo index w + k.
-    Returns the arrivals and the hold level each used (0: none)."""
-    s = t - L[:, :nw]
-    sc = np.clip(s, 0, None)
-    arrive = np.where(s >= 0, start_score(sc) + seg_at(0, sc), NEG)
-    used = np.zeros(arrive.shape, np.int8)
-    for h, (k, cost) in enumerate(levels, 1):
-        s = t - L[:, k:k + nw]
-        sc = np.clip(s, 0, None)
-        held = np.where(s >= 0, start_score(sc) + seg_at(k, sc) - cost, NEG)
-        better = held > arrive
-        arrive = np.where(better, held, arrive)
-        used = np.where(better, np.int8(h), used)
-    return arrive, used
-
-
-def search(score, heard, dt, W, steps, end_seconds, gap=0.6, structural=0.8, anywhere=3.0, start_free=None, ratio=None, holds=()):
+def search(score, heard, dt, W, steps, end_seconds, gap=0.6, structural=0.8, anywhere=3.0, start_free=None):
     """Which written bar is played when: the best path of bars over the audio frames.
 
     A bar follows its predecessor in the score's own performed order for free; a jump to a
     bar the score itself jumps to (a repeat start, an ending) costs `structural`; any other
-    jump `anywhere`. Tempo moves at most `steps` grid steps a bar; with `holds` (factors, on a grid
-    of `ratio`) a bar may also be held that much longer, at `hold_cost`, the tempo carried on unmoved.
-    Audio before the first bar and after the last costs `gap` a second. Returns rows of (bar, start,
-    end, tempo index).
+    jump `anywhere`. Tempo moves at most `steps` grid steps a bar. Audio before the first bar
+    and after the last costs `gap` a second. Returns rows of (bar, start, end, tempo index).
     """
     written = score['written']
     bars = sorted(int(b) for b in written)
@@ -330,8 +288,7 @@ def search(score, heard, dt, W, steps, end_seconds, gap=0.6, structural=0.8, any
     nb, nw = len(bars), len(W)
     T = int(end_seconds / dt) + 2
     pc, exact = proximity(heard, T, dt)
-    W_all, levels = hold_grid(W, ratio, holds)
-    seg, L = segment_scores(written, bars, W_all, pc, exact, dt, T)
+    seg, L = segment_scores(written, bars, W, pc, exact, dt, T)
     free = np.zeros((nb, nb), bool)                                   # [from, to]: the score's own steps
     for a, b in score['edges']:
         free[index[a], index[b]] = True
@@ -346,20 +303,21 @@ def search(score, heard, dt, W, steps, end_seconds, gap=0.6, structural=0.8, any
     V = np.full((nb, nw, T), NEG, np.float32)
     back_bar = np.full((nb, nw, T), -1, np.int16)
     back_w = np.full((nb, nw, T), -1, np.int16)
-    back_h = np.zeros((nb, nw, T), np.int8)                           # the previous bar's hold
     best = (NEG, None)
     bar_idx = np.arange(nb)[:, None]
     w_idx = np.arange(nw)[None, :]
     start_limit = T if start_free is None else int(start_free / dt)
     for t in range(T):
-        # Bars that END at t: started at t - L, scored there (or held, and scored longer).
-        arrive, used = arrivals(t, L, nw, levels, lambda sc: V[bar_idx, w_idx, sc], lambda k, sc: seg[bar_idx, w_idx + k, sc], NEG)
+        # Bars that END at t: started at t - L, scored there.
+        s = t - L
+        ok = s >= 0
+        arrive = np.where(ok, V[bar_idx, w_idx, np.clip(s, 0, T - 1)] + seg[bar_idx, w_idx, np.clip(s, 0, T - 1)], NEG)
         if arrive.max() > NEG / 2:
             # Finish here: the rest of the audio unexplained.
             fin = arrive - gap * max(0.0, end_seconds - t * dt)
             k = np.unravel_index(np.argmax(fin), fin.shape)
             if fin[k] > best[0]:
-                best = (fin[k], (k[0], k[1], t, int(used[k])))
+                best = (fin[k], (k[0], k[1], t))
             # Tempo smoothing: the next bar's tempo within `steps` of this one's.
             M = np.full((nb, nw), NEG, np.float32)
             Mw = np.zeros((nb, nw), np.int16)
@@ -386,9 +344,7 @@ def search(score, heard, dt, W, steps, end_seconds, gap=0.6, structural=0.8, any
             better = val > V[:, :, t]
             V[:, :, t] = np.where(better, val, V[:, :, t])
             back_bar[:, :, t] = np.where(better, src, back_bar[:, :, t])
-            src_w = Mw[src, np.arange(nw)[None, :]]
-            back_w[:, :, t] = np.where(better, src_w, back_w[:, :, t])
-            back_h[:, :, t] = np.where(better, used[src, src_w], back_h[:, :, t])
+            back_w[:, :, t] = np.where(better, Mw[src, np.arange(nw)[None, :]], back_w[:, :, t])
         if t < start_limit:
             # Start here: the audio before it unexplained.
             fresh = -gap * t * dt - start_cost[:, None]
@@ -398,14 +354,14 @@ def search(score, heard, dt, W, steps, end_seconds, gap=0.6, structural=0.8, any
     if best[1] is None:
         return [], float(NEG)
     rows = []
-    bi, wi, t_end, h = best[1]
+    bi, wi, t_end = best[1]
     while True:
-        start = t_end - L[bi, wi + (levels[h - 1][0] if h else 0)]
+        start = t_end - L[bi, wi]
         rows.append((bars[bi], start * dt, t_end * dt, wi))
-        pb, pw, ph = back_bar[bi, wi, start], back_w[bi, wi, start], back_h[bi, wi, start]
+        pb, pw = back_bar[bi, wi, start], back_w[bi, wi, start]
         if pb < 0:
             break
-        bi, wi, t_end, h = int(pb), int(pw), start, int(ph)
+        bi, wi, t_end = int(pb), int(pw), start
     rows.reverse()
     return rows, float(best[0])
 
@@ -427,7 +383,7 @@ def onset_scores(written, bars, W, heard, dt, T, reward=1.0):
     return seg, lengths
 
 
-def follow(score, heard, dt, W, steps, end_seconds, prior=None, window=None, gap=0.6, ratio=None, holds=()):
+def follow(score, heard, dt, W, steps, end_seconds, prior=None, window=None, gap=0.6):
     """The fixed-order search: where each bar of the score's own performed order falls.
 
     No jumps: performed bar k+1 follows performed bar k, so lookalike bars and unwritten ones
@@ -442,8 +398,7 @@ def follow(score, heard, dt, W, steps, end_seconds, prior=None, window=None, gap
     index = {b: i for i, b in enumerate(bars)}
     K, nw = len(order), len(W)
     T = int(end_seconds / dt) + 2
-    W_all, levels = hold_grid(W, ratio, holds)                         # a bar may be held (search's holds)
-    seg, L = onset_scores(written, bars, W_all, heard, dt, T)
+    seg, L = onset_scores(written, bars, W, heard, dt, T)
     row_bar = np.array([index[b] for b in order])
     LR = L[row_bar]                                                   # [row, w]
     lo = np.zeros(K + 1, np.int64)
@@ -455,15 +410,17 @@ def follow(score, heard, dt, W, steps, end_seconds, prior=None, window=None, gap
     NEG = np.float32(-1e9)
     S = np.full((K, nw, T), NEG, np.float32)                          # row k STARTS at t, tempo w
     back_w = np.full((K, nw, T), -1, np.int16)                        # the previous row's tempo
-    back_h = np.zeros((K, nw, T), np.int8)                            # the previous row's hold
     best = (NEG, None)
     k_idx = np.arange(K)[:, None]
     w_idx = np.arange(nw)[None, :]
     for t in range(T):
         if lo[0] <= t < hi[0]:
             S[0, :, t] = np.maximum(S[0, :, t], -gap * t * dt)
-        # Rows that END at t: started at t - L, scored there (or held, and scored longer).
-        arrive, used = arrivals(t, LR, nw, levels, lambda sc: S[k_idx, w_idx, sc], lambda k, sc: seg[row_bar[:, None], w_idx + k, sc], NEG)
+        # Rows that END at t: started at t - L, scored there.
+        s = t - LR
+        ok = s >= 0
+        sc = np.clip(s, 0, T - 1)
+        arrive = np.where(ok, S[k_idx, w_idx, sc] + seg[row_bar[:, None], w_idx, sc], NEG)
         if arrive.max() <= NEG / 2:
             continue
         # Finish here: the rest of the audio unexplained (the last row's end must sit in its window).
@@ -472,7 +429,7 @@ def follow(score, heard, dt, W, steps, end_seconds, prior=None, window=None, gap
             fin[K - 1] = NEG
         k = np.unravel_index(np.argmax(fin), fin.shape)
         if fin[k] > best[0]:
-            best = (fin[k], (int(k[0]), int(k[1]), t, int(used[k])))
+            best = (fin[k], (int(k[0]), int(k[1]), t))
         # The next row starts here, its tempo within `steps` of this one's.
         M = np.full((K, nw), NEG, np.float32)
         Mw = np.zeros((K, nw), np.int16)
@@ -491,20 +448,247 @@ def follow(score, heard, dt, W, steps, end_seconds, prior=None, window=None, gap
         better = cand > S[1:, :, t]
         S[1:, :, t] = np.where(better, cand, S[1:, :, t])
         back_w[1:, :, t] = np.where(better, Mw[:-1], back_w[1:, :, t])
-        back_h[1:, :, t] = np.where(better, np.take_along_axis(used[:-1], Mw[:-1].astype(np.int64), axis=1), back_h[1:, :, t])
     if best[1] is None:
         return [], float(NEG)
     rows = []
-    k, wi, t_end, h = best[1]
+    k, wi, t_end = best[1]
     while k >= 0:
-        start = t_end - L[row_bar[k], wi + (levels[h - 1][0] if h else 0)]
+        start = t_end - L[row_bar[k], wi]
         rows.append((order[k], start * dt, t_end * dt, wi))
-        pw, ph = back_w[k, wi, start], back_h[k, wi, start]
+        pw = back_w[k, wi, start]
         if k == 0 or pw < 0:
             break
-        k, wi, t_end, h = k - 1, int(pw), start, int(ph)
+        k, wi, t_end = k - 1, int(pw), start
     rows.reverse()
     return rows, float(best[0])
+
+
+# ---------------------------------------------------------------- note timing
+
+# Bar lines come from a note-by-note alignment of the written notes, in the order the bars are
+# played, to the heard ones. Nothing is assumed about how a bar may bend: the one timing term
+# is a cost proportional to how much the local tempo changes from one matched note to the next,
+# so a held bar, a slowing one or a rushed beat each costs just the change it makes. Run 18
+# (Little Drummer Boy): bars held to 73 and 53 bpm in a piece at 89 lost the bar search, which
+# moves its tempo a few percent a bar; hold templates were tried and removed. On it this places
+# the hand-placed bars 52–65 on the same onsets; on the Jansch run within 66 ms of the stored
+# sync, whose one outlier (bar 8) it corrects. The bar search still chooses the ORDER.
+ALIGN_EXACT, ALIGN_PC, ALIGN_MISS = 0.4, 0.6, 0.35   # as segment_scores scores a bar
+ALIGN_EXTRA = 0.25          # a heard onset no written note accounts for
+ALIGN_TEMPO = 1.0           # per unit |log| change in local tempo (0.5–1.5 measured alike; 0 slips in
+                            # runs of identical chords, 3 is too stiff)
+ALIGN_TEMPO_MEMORY = 0.5    # the tempo a step is judged against: this much of the running tempo, the rest
+                            # the step itself (in log) — not the last step alone, which one wrong match
+                            # makes wrong (run 18's bar 49: a transcription error in bar 48 moved its line 0.6 s)
+ALIGN_CHORD = 0.04          # heard notes this close are one onset
+ALIGN_SPREAD = 3            # a written chord may take this many heard onsets (a strum heard as several)
+ALIGN_SPREAD_COST = 0.1
+ALIGN_SPREAD_SECONDS = 0.3  # ... within this long (Blackwaterside's rolled chords: 0.26 s; run 18's strums 0.18 s).
+                            # Whether a note just before a chord starts it or strays is left to the tempo term.
+ALIGN_ONSET = 0.5           # an empty bar's downbeat on a heard onset (onset_scores' rule): nothing written
+                            # places it otherwise but the notes around it
+
+
+def written_events(written, bars):
+    """The written notes of `bars` played in turn, as onsets: (row, position in wholes, pitches),
+    and each row's opening position; the total length last."""
+    events, opens, pos = [], [], 0.0
+    for k, b in enumerate(bars):
+        wb = written[str(b)]
+        opens.append(pos)
+        at = {}
+        for off, midi in wb['notes']:
+            at.setdefault(round(off, 6), []).append(midi)
+        events += [(k, pos + off, at[off]) for off in sorted(at)] if at else [(k, pos, [])]
+        pos += wholes(wb)
+    return events, opens + [pos]
+
+
+def heard_onsets(heard):
+    """Heard notes within ALIGN_CHORD of the first of them as one onset: [time, pitches, starts]."""
+    out = []
+    for n in sorted(heard, key=lambda n: n['start']):
+        if out and n['start'] - out[-1][0] <= ALIGN_CHORD:
+            out[-1][1].append(n['pitch']); out[-1][2].append(n['start'])
+        else:
+            out.append([n['start'], [n['pitch']], [n['start']]])
+    return out
+
+
+def pcs_hit(pcs, ps):
+    return pcs[:, [p % 12 for p in ps]].any(axis=1)
+
+
+ALIGN_BACK_EVENTS = 6        # a match looks back over this many written events (those between it and
+ALIGN_BACK_ONSETS = 10       # its predecessor unheard) and this many heard onsets (unexplained)
+
+
+def align_notes(events, onsets, tempo_weight=ALIGN_TEMPO):
+    """({written event index: heard time}, total) for the best monotone alignment. A match takes one
+    heard onset or a spread chord's few (ALIGN_SPREAD within ALIGN_SPREAD_SECONDS) and scores the
+    pitches as segment_scores does, less ALIGN_TEMPO x |log| of the step's tempo against the
+    running tempo (ALIGN_TEMPO_MEMORY); written events between it and its predecessor go unheard
+    (ALIGN_MISS a note), heard onsets between unexplained (ALIGN_EXTRA). It may start and stop
+    anywhere in the written events; onsets before the first match and after the last are unexplained.
+
+    Every way a match can sit — its event, its first onset (whose time it takes) and how many it
+    takes — is kept apart, and each weighs its predecessors explicitly, each with its own tempo.
+    Keeping one best per cell lost the right reading before the step after it could show it right,
+    three times: a stray note's tempo (the selftest's unwritten bars), a stray grouped into a chord
+    ending at the same onset (its steady performance), and a chord spread onto the next one's
+    onset (wowy's bar 90: its downbeat went 0.41 s late)."""
+    nW, nH = len(events), len(onsets)
+    if not nW or not nH:
+        return {}, None
+    S = ALIGN_SPREAD
+    times = np.array([o[0] for o in onsets])
+    exact = np.zeros((nH, 128), bool)
+    for j, (_, ps, _) in enumerate(onsets):
+        exact[j, [p for p in ps if 0 <= p < 128]] = True
+    onset_pcs = np.zeros((nH, 12), bool)
+    for c in range(12):
+        onset_pcs[:, c] = exact[:, c::12].any(axis=1)
+    union, fits = [None], [None]                         # onsets js .. js+m-1 together; within a spread
+    for m in range(1, S + 1):
+        ex = np.zeros((nH, 128), bool)
+        for d in range(m):
+            ex[:nH - d] |= exact[d:]
+        pcs = np.zeros((nH, 12), bool)
+        for c in range(12):
+            pcs[:, c] = ex[:, c::12].any(axis=1)
+        union.append((ex, pcs))
+        last = np.clip(np.arange(nH) + m - 1, 0, nH - 1)
+        fits.append((np.arange(nH) + m <= nH) & (times[last] - times <= ALIGN_SPREAD_SECONDS))
+    pitches = [[p for p in e[2] if 0 <= p < 128] for e in events]
+    miss = np.array([ALIGN_MISS * max(1, len(ps)) if e[2] else 0.0 for e, ps in zip(events, pitches)])
+    cm = np.r_[0.0, np.cumsum(miss)]                     # cm[k]: missing events 0..k-1
+    NEG = -1e18
+    js = np.arange(nH)
+    widths = np.arange(1, S + 1)
+    # Per (event i - 1 matched, first onset, onsets taken - 1): score, its time, running tempo, the way back.
+    M = np.full((nW + 1, nH, S), NEG)
+    Tm = np.full((nW + 1, nH, S), np.nan)
+    Tin = np.full((nW + 1, nH, S), np.nan)
+    back = np.zeros((nW + 1, nH, S, 3), np.int32)        # (events back, predecessor's first onset, its width - 1); 0 back: the start
+    for i in range(1, nW + 1):
+        _, pos, _ = events[i - 1]
+        ps = pitches[i - 1]
+        empty = not events[i - 1][2]
+        hit = np.ones(nH, bool) if empty else onset_pcs[:, [p % 12 for p in ps]].any(axis=1)
+        for m in range(1, 2 if empty else S + 1):
+            ex, pcs = union[m]
+            if empty:
+                gain = np.full(nH, ALIGN_ONSET)
+                ok = fits[m].copy()
+            else:
+                gain = np.where(ex[:, ps], ALIGN_EXACT + ALIGN_PC, np.where(pcs[:, [p % 12 for p in ps]], ALIGN_PC, -ALIGN_MISS)).sum(axis=1)
+                gain -= ALIGN_SPREAD_COST * (m - 1)
+                # It hears at least one of its pitch classes: otherwise a note missed and an onset unexplained.
+                ok = fits[m] & pcs[:, [p % 12 for p in ps]].any(axis=1)
+            # A spread chord's time is its first onset that is part of it, not a stray ahead of it.
+            tm = np.full(nH, np.nan)
+            for d in range(m):
+                at = np.clip(js + d, 0, nH - 1)
+                tm = np.where(np.isnan(tm) & hit[at] & (js + d < nH), times[at], tm)
+            best = np.where(ok, gain - ALIGN_EXTRA * js - cm[i - 1], NEG)
+            bTin = np.full(nH, np.nan)
+            bback = np.zeros((nH, 3), np.int32)
+            for di in range(1, min(ALIGN_BACK_EVENTS, i - 1) + 1):
+                ip = i - di
+                dpos = pos - events[ip - 1][1]
+                if dpos <= 0:
+                    continue
+                skipped = cm[i - 1] - cm[ip]
+                for back_onsets in range(1, ALIGN_BACK_ONSETS + S + 1):
+                    src = js - back_onsets                  # the predecessor's first onset
+                    s = np.clip(src, 0, nH - 1)
+                    between = back_onsets - widths[None, :]  # [onset, predecessor width]: onsets unexplained between
+                    prevM, prevT, prevTin = M[ip, s], Tm[ip, s], Tin[ip, s]
+                    okk = ok[:, None] & (src >= 0)[:, None] & (between >= 0) & (between <= ALIGN_BACK_ONSETS) & (prevM > NEG / 2)
+                    if not okk.any():
+                        continue
+                    with np.errstate(invalid='ignore', divide='ignore'):
+                        step = (tm[:, None] - prevT) / dpos
+                        okk &= step > 0
+                        pen = np.where(np.isnan(prevTin), 0.0, tempo_weight * np.abs(np.log(step / prevTin)))
+                        carried = np.where(np.isnan(prevTin), step, np.exp(ALIGN_TEMPO_MEMORY * np.log(prevTin) + (1 - ALIGN_TEMPO_MEMORY) * np.log(step)))
+                    cand = np.where(okk, prevM + gain[:, None] - skipped - ALIGN_EXTRA * between - np.nan_to_num(pen, nan=0.0, posinf=1e9), NEG)
+                    k = np.argmax(cand, axis=1)
+                    c = cand[js, k]
+                    better = c > best
+                    best = np.where(better, c, best)
+                    bTin = np.where(better, carried[js, k], bTin)
+                    bback[better] = np.stack([np.full(nH, di), src, k], axis=1)[better]
+            M[i, :, m - 1] = best
+            Tm[i, :, m - 1] = tm
+            Tin[i, :, m - 1] = bTin
+            back[i, :, m - 1] = bback
+    final = M - ALIGN_EXTRA * (nH - js[None, :, None] - widths[None, None, :])   # onsets after the last match unexplained
+    i, j, w = (int(x) for x in np.unravel_index(np.argmax(final), final.shape))
+    total = float(final[i, j, w])
+    match = {}
+    while i > 0 and total > NEG / 2:
+        # Its time: at the first heard note of the chord in it — exact pitches first: a stray may
+        # share a pitch class with a missed one.
+        written_ps = set(events[i - 1][2])
+        heard_here = [(p, s) for o in onsets[j:j + w + 1] for p, s in zip(o[1], o[2])]
+        mine = [s for p, s in heard_here if p in written_ps] or [s for p, s in heard_here if p % 12 in {q % 12 for q in written_ps}]
+        match[i - 1] = float(min(mine)) if mine else float(Tm[i, j, w])
+        di, src, k = (int(x) for x in back[i, j, w])
+        if di == 0:
+            break
+        i, j, w = i - di, src, k
+    return match, total
+
+
+def retime(rows, score, heard, end_seconds):
+    """`rows` with their bar lines from the note alignment (the bars, their order and their tempo
+    indices kept). A bar line is the time the bar's own first onset was heard when it falls on the
+    bar line; otherwise read off the matched onsets around it, extended past the last by the
+    tempo of the last few. Rows beyond the last heard match are dropped, except bars with nothing
+    struck in them (run 18's last bar: a chord tied over from the bar before), which follow by the
+    tempo; the last row ends where its written length runs out at that tempo, inside the recording."""
+    if not rows:
+        return rows, None
+    written = score['written']
+    events, opens = written_events(written, [r[0] for r in rows])
+    onsets = heard_onsets(heard)
+    match, total = align_notes(events, onsets)
+    # Only a match that hears most of its written pitches anchors the timing: one taking a stray
+    # note that shares a pitch class (its own notes unheard) would pull its bar line to it.
+    starts = np.array([s for o in onsets for s in o[2]])
+    pcs_at = np.array([p % 12 for o in onsets for p in o[1]])
+
+    def heard_most(i, t):
+        near = pcs_at[(starts >= t - 0.001) & (starts <= t + ALIGN_SPREAD_SECONDS)]
+        return 2 * sum(p % 12 in near for p in events[i][2]) >= len(events[i][2])
+    match = {i: t for i, t in match.items() if not events[i][2] or heard_most(i, t)}
+    if len(match) < 2:
+        return rows, total
+    pts = sorted((events[i][1], t) for i, t in match.items())
+    xs, ts = np.array([p for p, _ in pts]), np.array([t for _, t in pts])
+    # Past the matches, the median local tempo of the nearest eight gaps: the last few alone can be
+    # one note smeared over audio the order does not explain.
+    slopes = np.diff(ts) / np.maximum(np.diff(xs), 1e-9)
+    head, tail = float(np.median(slopes[:8])), float(np.median(slopes[-8:]))
+    at_open = {events[i][0]: t for i, t in match.items() if abs(events[i][1] - opens[events[i][0]]) < 1e-9}
+
+    def when(x):
+        if x < xs[0]:
+            return float(ts[0] - (xs[0] - x) * head)
+        if x > xs[-1]:
+            return float(ts[-1] + (x - xs[-1]) * tail)
+        return float(np.interp(x, xs, ts))
+
+    last = max(events[i][0] for i in match)
+    while last + 1 < len(rows) and not written[str(rows[last + 1][0])]['notes']:
+        last += 1                                        # nothing struck to hear (a chord tied on): by the tempo
+    lines = [at_open.get(k, when(opens[k])) for k in range(last + 1)]
+    lines.append(min(when(opens[last + 1]), end_seconds))
+    for k in range(1, len(lines)):                       # strictly in order, however the matches fell
+        lines[k] = max(lines[k], lines[k - 1] + 0.01)
+    lines[0] = max(lines[0], 0.0)
+    return [(rows[k][0], lines[k], lines[k + 1], rows[k][3]) for k in range(last + 1)], total
 
 
 def follow_path(score, heard, end_seconds, prior=None, window=None):
@@ -515,9 +699,19 @@ def follow_path(score, heard, end_seconds, prior=None, window=None):
         sys.exit('structure: no path found in the score\'s order' + (' near the existing sync' if window else ''))
     centre = float(np.median([240 / coarse[r[3]] for r in rows]))
     dt = 0.01 if end_seconds < 240 else 0.02
-    rows, total = follow(score, heard, dt, tempo_grid(centre / 1.3, centre * 1.3, 1.015), 2, end_seconds, prior, window, ratio=1.015, holds=HOLDS)
+    rows, total = follow(score, heard, dt, tempo_grid(centre / 1.3, centre * 1.3, 1.015), 2, end_seconds, prior, window)
     rows, closed = close_ending(rows, score, heard)
+    if window is None:
+        # The order is the score's, however far the search's tempo model reached: the notes time it all.
+        rows = retime(in_score_order(rows, score), score, heard, end_seconds)[0]
     return rows, total, closed
+
+
+def in_score_order(rows, score):
+    """The score's whole performed order, as rows to retime: the search's where it reached."""
+    wi = rows[-1][3] if rows else 0
+    return list(rows) + [(b, 0.0, 0.0, wi) for b in score['order'][len(rows):]] if [r[0] for r in rows] == score['order'][:len(rows)] \
+        else [(b, 0.0, 0.0, wi) for b in score['order']]
 
 
 def found_rows(rows, written, heard):
@@ -600,9 +794,17 @@ def find_path(score, heard, end_seconds):
     centre = float(np.median([240 / coarse[r[3]] for r in rows]))
     # Pass 2, fine, around what pass 1 heard.
     dt = 0.01 if end_seconds < 240 else 0.02
-    rows, total = search(score, heard, dt, tempo_grid(centre / 1.3, centre * 1.3, 1.015), 2, end_seconds, ratio=1.015, holds=HOLDS)
+    rows, total = search(score, heard, dt, tempo_grid(centre / 1.3, centre * 1.3, 1.015), 2, end_seconds)
     rows, closed = close_ending(rows, score, heard)
-    return rows, total, closed
+    found, fit = retime(rows, score, heard, end_seconds)
+    # The bar search's order against the score's own, judged by the notes alone: a bar held or
+    # slowed past the search's tempo steps reads to it as a departure (run 18: bar 52, held, became
+    # a jump back to bar 1), but the score's order explains those notes better. A real departure
+    # (a repeat skipped) explains them better than the score's order can.
+    own, own_fit = retime(in_score_order([], score), score, heard, end_seconds)
+    if own_fit is not None and (fit is None or own_fit >= fit) and [r[0] for r in found] != [r[0] for r in own]:
+        return own, total, closed
+    return found, total, closed
 
 
 def close_ending(rows, score, heard, missing_at_most=2, window=0.15):
@@ -756,10 +958,11 @@ def structure(out, fixed=False, near_sync=None):
 
 # ---------------------------------------------------------------- selftest
 
-def perform(rng, written, played, whole, drift=0.0, held=None, hold_at=None):
+def perform(rng, written, played, whole, drift=0.0, held=None, hold_at=None, slow_at=None):
     """A synthetic transcription of `played`: steady or drifting tempo, an optional final
     ritardando over the last two bars, single bars held longer (`hold_at`: position → factor,
-    the tempo after them unchanged), notes missed, octave errors and spurious notes, as a
+    the tempo after them unchanged), single bars slowing steadily through themselves (`slow_at`:
+    position → how much of its length the bar ends late; each beat longer than the last), notes missed, octave errors and spurious notes, as a
     transcriber hears them. Returns the notes, the true bar starts and the end."""
     heard, truth, t = [], [], 1.0 + rng.uniform(0, 1)
     for b in played:
@@ -768,16 +971,17 @@ def perform(rng, written, played, whole, drift=0.0, held=None, hold_at=None):
             w *= held                                                      # a final ritardando: the last two bars
         w *= (hold_at or {}).get(len(truth), 1.0)                          # a bar held: the tempo comes back after
         truth.append((b, t))
+        D, slow = written[str(b)]['duration'], (slow_at or {}).get(len(truth) - 1, 0.0)
         for off, midi in written[str(b)]['notes']:
             if rng.random() < 0.12:
                 continue                                                   # missed by the transcriber
-            at = t + off * w + rng.normal(0, 0.012)
+            at = t + (off + slow * off * off / D) * w + rng.normal(0, 0.012)
             pitch = midi + (12 if rng.random() < 0.08 else 0)              # octave errors
             heard.append({'start': at, 'end': at + 0.3, 'pitch': pitch, 'amp': 0.6, 'bends': []})
         for _ in range(rng.integers(0, 3)):                                # spurious notes
             at = t + rng.uniform(0, written[str(b)]['duration'] * w)
             heard.append({'start': at, 'end': at + 0.2, 'pitch': int(rng.integers(40, 80)), 'amp': 0.3, 'bends': []})
-        t += written[str(b)]['duration'] * w
+        t += D * (1 + slow) * w
     heard.sort(key=lambda n: n['start'])
     return heard, truth, t
 
@@ -843,11 +1047,14 @@ def selftest(_out):
         # Run 18 (Little Drummer Boy): steady, but one bar lingered on mid-piece and two held at the end.
         'one bar held mid-piece': (order, 1.15, 0.0, None, {10: 1.45}),
         'bars held near the end': (order, 1.15, 0.0, None, {16: 1.25, 18: 1.7}),
+        # Run 18's bar 62: each beat longer than the last, the bar ending ~70% late, the tempo back after.
+        'slows within a bar': (order, 1.15, 0.0, None, None, {6: 0.7, 18: 0.7}),
     }
     performances = {}
     for name, (played, whole, drift, *more) in cases.items():
         held = more[0] if more else None
-        heard, truth, t = perform(rng, written, played, whole, drift, held, more[1] if len(more) > 1 else None)
+        heard, truth, t = perform(rng, written, played, whole, drift, held, more[1] if len(more) > 1 else None,
+                                  more[2] if len(more) > 2 else None)
         performances[name] = (played, heard, truth, t)
         rows, _, _ = find_path(score, heard, t + 1.5)
         judge(name, rows, played, truth)
