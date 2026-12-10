@@ -8,6 +8,9 @@ import type { MnxStructure } from '../../src/model/mnx.ts';
 import type { Primitive } from '../../src/engine/primitives.ts';
 import { layoutTab } from '../../src/engine/layout/tab.ts';
 import { validateDocument } from '../../src/engine/layout/validate.ts';
+import { inkEdgesSp } from '../../src/engine/render/bounds.ts';
+import { SELECT_NOTES_HOOK } from '../../src/engine/layout/selectionHooks.ts';
+import { buildTabText } from '../../tools/recording-align/tabText.ts';
 
 /**
  * Tuplets and grace notes ON THE FINGERBOARD
@@ -218,5 +221,50 @@ describe('tab tuplet brackets in a bar of two voices', () => {
       .every(p => /\bselected\b/.test(p.className ?? ''));
     expect(lit(['b5'])).toBe(true);
     expect(lit(['b3'])).toBe(false);
+  });
+});
+
+/**
+ * Two placements the owner found wrong in a viewer (Little Drummer Boy, bars 55
+ * and 61, 2026-12-10), both invisible to the goldens: one needs a second voice
+ * to set the pace, the other only happens under the viewer's selection paint.
+ */
+describe('a grace group and a bracket where the viewer draws them', () => {
+  const tabText = (bar: string) => buildTabText(`title: t\ntuning: D2 A2 D3 G3 B3 E4\ntime: 4/4\n\nbar 1\n${bar}\n`).document;
+
+  it('a grace group sits against its principal when another voice sets the pace', () => {
+    // The melody's half note, then a grace into beat 3; under it a bass in eighths
+    // that pushes beat 3's column right. The group belongs to beat 3, not to the
+    // gap after the half note.
+    const melody = '  v1: h:1/0+2/2 g:2/3p 8:2/2 8:3/2 8:2/0 8:2/2';
+    const gap = (doc: MnxStructure) => {
+      const digits = ofClass(computePrimitives(doc).tab!.primitives, 'fret-number')
+        .map(p => ({ x: xOf(p), size: (p as { size?: number }).size ?? 0 }));
+      const small = Math.min(...digits.map(d => d.size));
+      const grace = digits.find(d => d.size === small)!;
+      const principal = digits.filter(d => d.size !== small && d.x > grace.x).sort((a, b) => a.x - b.x)[0];
+      return principal.x - grace.x;
+    };
+    const alone = gap(tabText(melody));
+    const paced = gap(tabText(`${melody}\n  v2: 8:5/0 8:4/2 8:3/2 8:4/2~ h:4/2`));
+    expect(paced).toBeCloseTo(alone, 6);
+  });
+
+  it('a bracket clears the hammer-on slurs under it, under the selection paint too', () => {
+    const doc = tabText('  v1: q.:2/3+3/2 t3(16:3/2 16:2/3 16:1/2p) 8:1/5 t3(16:1/2p 16:1/5p 16:1/2) 8:2/3 8:3/2\n  v2: w:6/0');
+    initSmufl();
+    for (const selectedNoteIds of [[], [SELECT_NOTES_HOOK]]) {
+      const primitives = layoutTab({ mnx: doc, widthSp: 120, selectedNoteIds }).primitives;
+      const slurs = primitives.filter(p => /technique-slur/.test(p.className ?? '')).map(inkEdgesSp);
+      const groups = primitives.filter(p => /tuplet-(bracket|number)/.test(p.className ?? '')).map(inkEdgesSp);
+      expect(slurs.length).toBeGreaterThan(0);
+      expect(groups.length).toBeGreaterThan(0);
+      for (const ink of groups) {
+        for (const slur of slurs) {
+          if (slur.right < ink.left || slur.left > ink.right) continue;
+          expect(ink.bottom, `bracket ink over a slur, selection ${JSON.stringify(selectedNoteIds)}`).toBeLessThan(slur.top);
+        }
+      }
+    }
   });
 });

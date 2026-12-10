@@ -1,4 +1,4 @@
-import { SELECTED_CLASS_MARK, selectionHooked, selectionMark } from './selectionHooks.ts';
+import { SELECTED_CLASS_MARK, readClassMark, selectionHooked, selectionMark } from './selectionHooks.ts';
 import { occurrenceKey, syntheticEventKey } from '../../model/noteKeys.ts';
 import type { ContainerIndex } from '../../model/noteKeys.ts';
 import { MnxEvent, MnxGrace, MnxSequence, MnxTuplet, isGrace, isTimedEvent, isTuplet } from '../../model/mnx.ts';
@@ -315,8 +315,12 @@ export function clearTabCapoTechniques(
   return lift;
 }
 
+/** By the class's first token: a lit bracket also carries `selected`, and under
+ *  the viewer's selection paint `SELECTED_CLASS_MARK` — neither stops it being
+ *  a bracket, and an exact match left a viewer's brackets on the slurs under them. */
+const tupletInkClass = (p: Primitive) => readClassMark(p.className).className?.split(' ')[0];
 const isTabTupletInk = (p: Primitive) =>
-  (p.kind === 'text' && p.className === 'tuplet-number') || (p.kind === 'line' && p.className === 'tuplet-bracket');
+  (p.kind === 'text' && tupletInkClass(p) === 'tuplet-number') || (p.kind === 'line' && tupletInkClass(p) === 'tuplet-bracket');
 
 /**
  * Each tuplet's number and bracket, as `emitTabTupletBracket` emitted them: one

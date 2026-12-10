@@ -1701,13 +1701,29 @@ function mergedModelOf(staves: EventMetrics[][][], ink: number, columns: ColumnG
     }
     return { rigidAt, springAt, airAt };
   };
-  const anchorsFrom = (rigidAt: number[], springAt: number[], stretch: number, airAt: number[] = []) => ({
-    anchors: voices.map((v, vi) =>
-      v.entries.map((_, k) => rigidAt[entryNode[vi][k]] + springAt[entryNode[vi][k]] * stretch)
-    ),
-    width: rigidAt[endNode] + springAt[endNode] * stretch,
-    air: airAt[endNode] ?? 0
-  });
+  // A grace group belongs to the note it decorates. The longest path puts its
+  // private node as EARLY as its own voice allows — right after the note before
+  // it — which is where its principal is too when one voice sets the pace. When
+  // another voice pushes the principal's column further right (a bass in eighths
+  // under a melody's half note), the group would be left behind, a whole column
+  // early. So each private node is then drawn as LATE as its chain edge into its
+  // successor allows: against the principal. Latest first, so a run of grace
+  // containers packs leftward from the principal it leads to.
+  const graceExit = new Map<number, MergedEdge>();
+  for (const edge of edges) if (edge.from >= nodeOnsets.length && edge.from !== endNode) graceExit.set(edge.from, edge);
+  const graceNodes = [...graceExit.keys()].sort((a, b) => b - a);
+  const anchorsFrom = (rigidAt: number[], springAt: number[], stretch: number, airAt: number[] = []) => {
+    const x = rigidAt.map((rigid, node) => rigid + springAt[node] * stretch);
+    for (const node of graceNodes) {
+      const exit = graceExit.get(node)!;
+      x[node] = Math.max(x[node], x[exit.to] - exit.rigid - exit.spring * stretch);
+    }
+    return {
+      anchors: voices.map((v, vi) => v.entries.map((_, k) => x[entryNode[vi][k]])),
+      width: x[endNode],
+      air: airAt[endNode] ?? 0
+    };
+  };
 
   const solve = (stretch: number) => {
     const { rigidAt, springAt, airAt } = relax(stretch);
