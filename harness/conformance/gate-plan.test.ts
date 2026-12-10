@@ -82,6 +82,12 @@ it('the listening workspace gates its code, disk-read evidence, and shared timin
   expect(planGate(['src/workbench/main.ts']).listeningBench).toBe(false);
   expect(planGate([], { full: true }).listeningBench).toBe(true);
 });
+it('the recording-align search runs its selftest; its other files and prose do not', () => {
+  expect(planGate(['tools/recording-align/align.py']).alignSelftest).toBe(true);
+  expect(planGate(['tools/recording-align/align.ts']).alignSelftest).toBe(false);
+  expect(planGate(['tools/recording-align/RUNS.md']).alignSelftest).toBe(false);
+  expect(planGate([], { full: true }).alignSelftest).toBe(true);
+});
 it('the synth runs its own functional suite, the build and its smoke; its prose runs nothing (core-campaign-synth S12)', () => {
   const code = planGate(['synth/web/host/host-core.js']);
   expect(code.synth).toBe(true);

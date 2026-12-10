@@ -258,5 +258,14 @@ the score's order, `close_ending` places each missing bar at the first onset whe
 its downbeat's exact pitches sound together, and the report says so; the note alignment then
 times them with the rest.
 
+**The bench** (`bench.py`, `bench.json`) runs both searches on synced library pieces whose run's
+transcription is kept in `~/.cache/mnx-lab-runs/bench/<name>/`, judges each as the player would
+(written notes heard against chance; `align.ts sync`, a dry run) and against the stored sync, and
+fails a piece that hears fewer notes than its recorded baseline or stops following its order.
+`--against <ref>` runs the search as it was at a git ref beside it; `--record` sets the baseline;
+its docstring says how to add a piece. The selftest (synthetic performances) runs in the landing
+gate whenever `align.py` changes; the bench needs the library and the cached transcriptions, so it
+is run by hand.
+
 Promotion: the search is ~300 lines of numpy and could become TypeScript in `src/audio/`
 for an in-app "sync automatically" — once a few more runs say it generalises.

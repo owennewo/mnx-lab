@@ -304,8 +304,11 @@ After the owner has had a chance to listen, ask how it lines up (a sentence is e
    sync except bar 8's, at 66 ms since run 19's note alignment (MuScriptor's baseline, run 7: mean 12 ms,
    max 39 ms; its notes are deterministic, so the notes themselves must come out identical). Bar 8's is
    the stored sync's error: its downbeat is heard at 9.29 s, where the alignment puts it; the stored sync
-   has 9.22. A change to the search or the alignment also reruns run 19's five-piece comparison: none
-   may lose notes heard (`verify`) or follow its order less.
+   has 9.22. A change to `align.py` also runs the **bench** — the searches on five synced pieces, judged
+   as the player would (`$PY tools/recording-align/bench.py --against main`, ~10 min; from a worktree add
+   `--origin http://localhost:5173 --secrets ~/Work/mnx-lab/.secrets/local-library-session.json`). It
+   fails a piece that hears fewer notes or stops following its order; when a change is judged better,
+   `--record` makes its numbers the new baseline. The landing gate runs `align.py selftest` itself.
 4. **Land it** through a worktree (CLAUDE.md's landing sequence), and say in one line what the
    next run will do better.
 

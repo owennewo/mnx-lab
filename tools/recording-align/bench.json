@@ -1,0 +1,120 @@
+{
+  "note": "The recording-align bench: synced library pieces whose run's transcription is kept in ~/.cache/mnx-lab-runs/bench/<name>/ (notes.json; audio/mono.wav for the recording's length). bench.py fetches each piece's current score and stored sync, runs the searches and judges them as the player would (align.ts sync, dry run). `expect` is what the last recorded run of this checkout's search gave (bench.py --record): a run that hears fewer notes, or stops following the score's order, fails. Never commit audio or transcriptions.",
+  "pieces": [
+    {
+      "name": "jansch",
+      "title": "The First Time Ever I Saw Your Face (Bert Jansch)",
+      "piece": "66384ce413d05771",
+      "recording": "studio-e9d0ba55-bc35-44c3-af48-e97b863dc644",
+      "runs": "run 1, the regression run; plays 44 of 56 performed bars",
+      "expect": {
+        "free": {
+          "follows": true,
+          "heard": 90,
+          "chance": 14,
+          "verify": "OK",
+          "over100": 0
+        },
+        "fixed": {
+          "follows": true,
+          "heard": 90,
+          "chance": 14,
+          "verify": "OK",
+          "over100": 0
+        }
+      }
+    },
+    {
+      "name": "little-drummer-boy",
+      "title": "Little Drummer Boy (Tim Van Roy)",
+      "piece": "3693f7c39ebc21a5",
+      "recording": "b408efbfe5d8ec303f68cbfd24a15623990afdde7c4ff01678eb569d88d55073",
+      "runs": "run 18: bars held, slowed through, a tag",
+      "expect": {
+        "free": {
+          "follows": true,
+          "heard": 84,
+          "chance": 22,
+          "verify": "OK",
+          "over100": 3
+        },
+        "fixed": {
+          "follows": true,
+          "heard": 84,
+          "chance": 22,
+          "verify": "OK",
+          "over100": 3
+        }
+      }
+    },
+    {
+      "name": "imagine",
+      "title": "Imagine",
+      "piece": "389e012102576c3f",
+      "recording": "studio-d086709b-fa95-49a8-a043-5ad0e115fbd9",
+      "runs": "runs 9–10",
+      "expect": {
+        "free": {
+          "follows": true,
+          "heard": 82,
+          "chance": 12,
+          "verify": "OK",
+          "over100": 6
+        },
+        "fixed": {
+          "follows": true,
+          "heard": 82,
+          "chance": 12,
+          "verify": "OK",
+          "over100": 6
+        }
+      }
+    },
+    {
+      "name": "blackwaterside",
+      "title": "Blackwaterside (Bert Jansch)",
+      "piece": "94f7ec7a2b23cfad",
+      "recording": "studio-17d59e3e-75d0-42f6-bcfe-ff33881272aa",
+      "runs": "run 13: repeats; rolled chords; bars 50–52 under half heard",
+      "expect": {
+        "free": {
+          "follows": true,
+          "heard": 90,
+          "chance": 19,
+          "verify": "FAILED",
+          "over100": 4
+        },
+        "fixed": {
+          "follows": true,
+          "heard": 90,
+          "chance": 19,
+          "verify": "FAILED",
+          "over100": 4
+        }
+      }
+    },
+    {
+      "name": "with-or-without-you",
+      "title": "With Or Without You (Tim Van Roy)",
+      "piece": "cb825f7b750b67f4",
+      "recording": "studio-60a4277b-5b6d-4072-bc44-9942460495ce",
+      "runs": "run 14",
+      "expect": {
+        "free": {
+          "follows": true,
+          "heard": 92,
+          "chance": 23,
+          "verify": "OK",
+          "over100": 0
+        },
+        "fixed": {
+          "follows": true,
+          "heard": 92,
+          "chance": 23,
+          "verify": "OK",
+          "over100": 0
+        }
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@
 //   npm run gate -- --sequential   one step after another (for reading a failure's output in order)
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { planSmokes, smokeCoverage } from '../harness/verify/run-smokes.mjs';
@@ -48,6 +49,11 @@ const CODE = /^(src|apps|worker|converters|harness|tools|experiments)\//;
 // shell is in the site bundle) and the `synth` smoke; its timing-based cost check, benchmark
 // and DSP reproducibility check stay manual (they need a quiet machine or the FAUST compiler).
 const SYNTH = /^synth\//;
+// The recording-align search (tools/recording-align/align.py): Python, so no import graph reaches it.
+// Its selftest (synthetic performances with known bar lines, ~1 min) runs when it changes, in the
+// MuScriptor environment the skill uses; a machine without that environment skips it, and says so.
+const ALIGN_PY = /^tools\/recording-align\/align\.py$/;
+export const ALIGN_PYTHON = path.join(os.homedir(), '.venvs', 'muscriptor', 'bin', 'python');
 const SYNTH_PROSE = /^synth\/[^/]+\.md$/;
 // Root tests that play mnx-lab's performances through the synth (they read its WASM and data
 // from disk, which vitest's import graph cannot see): they run with any synth change.
@@ -92,7 +98,7 @@ export function planGate(files, { full = false } = {}) {
     if (unknown.length) reasons.push(`unrecognised paths run everything: ${unknown.join(', ')}`);
     else reasons.push('--full');
     return {
-      tests: { mode: 'full' }, converters: CONVERTERS, listeningBench: true, synth: true, build: true,
+      tests: { mode: 'full' }, converters: CONVERTERS, listeningBench: true, synth: true, alignSelftest: true, build: true,
       smokes: coverage.map(smoke => smoke.name), reasons,
     };
   }
@@ -140,7 +146,9 @@ export function planGate(files, { full = false } = {}) {
   if (listeningBench) reasons.push('listening bench: whole workspace suite (including disk-read contracts and oracles)');
   const synth = data.length > 0 || files.some(file => SYNTH.test(file) && !SYNTH_PROSE.test(file));
   if (synth) reasons.push('synth: its functional suite');
-  return { tests, converters, listeningBench, synth, build, smokes, reasons };
+  const alignSelftest = files.some(file => ALIGN_PY.test(file));
+  if (alignSelftest) reasons.push('recording-align search changed: its selftest');
+  return { tests, converters, listeningBench, synth, alignSelftest, build, smokes, reasons };
 }
 
 /**
@@ -212,6 +220,8 @@ async function main() {
   console.log(`  converters: ${plan.converters.join(', ') || 'none'}`);
   console.log(`  bench:      ${plan.listeningBench ? 'mnx-listening-bench' : 'none'}`);
   console.log(`  synth:      ${plan.synth ? '@mnx-lab/synth test:gate' : 'none'}`);
+  const alignPython = plan.alignSelftest && fs.existsSync(ALIGN_PYTHON);
+  console.log(`  align:      ${!plan.alignSelftest ? 'none' : alignPython ? 'align.py selftest' : `align.py selftest SKIPPED: no ${ALIGN_PYTHON} (the sync-recording skill's environment)`}`);
   console.log(`  build:      ${plan.build ? 'npm run build' : 'none'}`);
   console.log(`  smokes:     ${plan.smokes.join(' ') || 'none'}`);
   if (args.includes('--plan')) {
@@ -226,6 +236,7 @@ async function main() {
     ...plan.converters.map(name => [`converter ${name}`, 'npm', ['-w', `@mnx-editor/${name}`, 'test']]),
     ...(plan.listeningBench ? [['listening bench', 'npm', ['-w', 'mnx-listening-bench', 'test']]] : []),
     ...(plan.synth ? [['synth', 'npm', ['-w', '@mnx-lab/synth', 'run', 'test:gate']]] : []),
+    ...(alignPython ? [['align selftest', ALIGN_PYTHON, ['-I', 'tools/recording-align/align.py', 'selftest']]] : []),
   ];
   // The gate build is the site face; embed and lib still build their own.
   const onlySite = plan.smokes.length && planSmokes(plan.smokes).builds.every(build => build.args[1] === 'build:site');

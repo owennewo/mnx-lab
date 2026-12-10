@@ -31,6 +31,7 @@ is easier to read when chasing a failure.
 | data read from disk (below) | **all** (`npm test`) | yes | by area |
 | code (`src/`, `apps/`, `worker/`, `converters/`, `harness/`, `tools/`, `experiments/`) | what imports it (`vitest --changed`) + the source readers | yes | by area |
 | the synth (`synth/`, except its top-level prose) | its own functional suite (`npm -w @mnx-lab/synth run test:gate`), plus the root tests that play through it (`SYNTH_READERS`) | yes (its shell is in the site bundle) | `synth` |
+| the recording-align search (`tools/recording-align/align.py`) | as code, plus `align.py selftest` in the sync skill's MuScriptor environment (skipped, and said so, where it is missing) | yes | by area |
 | anything else | **all** | yes | **all** |
 
 **Data read from disk** runs every test because vitest's import graph cannot see it:
