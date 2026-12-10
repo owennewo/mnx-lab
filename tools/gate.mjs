@@ -169,6 +169,15 @@ function changedFiles(base) {
   return { since, files: [...new Set(listed.filter(Boolean))].sort() };
 }
 
+/** Scenario directories this branch adds (their meta.json is new since `since`). */
+function addedScenarios(since) {
+  const added = [
+    ...git(['diff', '--name-only', '--diff-filter=A', since]).split('\n'),
+    ...git(['ls-files', '--others', '--exclude-standard']).split('\n'),
+  ];
+  return [...new Set(added.filter(file => /^scenarios\/.+\/meta\.json$/.test(file)).map(file => path.dirname(file)))].sort();
+}
+
 function run(label, command, args) {
   console.log(`\n▶ ${label}\n> ${command} ${args.join(' ')}`);
   const child = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit' });
@@ -238,6 +247,10 @@ async function main() {
   const failed = (await Promise.all([lane('checks', checks), lane('static checks', statics), lane('bundle and smokes', browser)])).flat();
   if (failed.length) {
     console.error(`\n✗ gate failed at: ${failed.join(', ')}`);
+    const added = addedScenarios(since);
+    if (failed.includes('tests') && added.length)
+      console.error(`  This branch adds ${added.length} scenario(s) (${added.slice(0, 2).join(', ')}${added.length > 2 ? ', …' : ''}): ` +
+        'the corpus-wide reports list every scenario, and `npm run update:corpus-evidence` regenerates them all.');
     process.exit(1);
   }
   console.log('\n✓ gate passed');

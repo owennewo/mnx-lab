@@ -74,6 +74,7 @@
     "defects:library": "node tools/library-defects.mjs",
     "sync:library": "node tools/library-sync.mjs",
     "deploy": "npm run build && wrangler deploy",
+    "update:corpus-evidence": "node tools/update-corpus-evidence.mjs",
     "update:traversal": "UPDATE_TRAVERSAL=1 vitest run harness/conformance/traversal.test.ts",
     "smoke:synth-host": "node harness/verify/run-smokes.mjs synth-host",
     "smoke:player": "node harness/verify/run-smokes.mjs player",

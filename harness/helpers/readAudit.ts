@@ -88,7 +88,9 @@ afterAll(async () => {
   }
   const declared = (SOURCE_READERS as string[]).includes(test);
   const readsSource = reads.some((read: string) => gateReaches(probe(read), test) && !gateReaches(probe(read), '<undeclared>'));
-  if (declared && !readsSource && !audit.spawned) {
+  // An update run (UPDATE_*/CAPTURE_*) writes the committed report instead of reading it.
+  const updating = Object.keys(process.env).some(name => /^(UPDATE|CAPTURE)_/.test(name));
+  if (declared && !readsSource && !audit.spawned && !updating) {
     throw new Error(`${test} is in SOURCE_READERS in tools/gate.mjs but reads no source from disk: remove it.`);
   }
 });

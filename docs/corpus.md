@@ -39,6 +39,13 @@ which provenance cannot record.
 reproduce them byte-identically (`npm run update:primitives` then a clean
 `git diff -- scenarios/`); a mismatch stops the line — diff against `pre-rebuild`, never
 
+**Adding or removing a scenario** moves every report that lists the whole corpus — the
+traversal evidence, the converter matrix, the destruct and construct sweeps, the round-trip
+register and the independent MusicXML evidence — and each report's test names only its own
+update command. `npm run update:corpus-evidence` (`tools/update-corpus-evidence.mjs`) runs them
+all, goldens first; the gate says so when a branch that adds a scenario fails its tests. Read
+the diff after: a new scenario only adds rows.
+
 ## The goldens per scenario cover different code
 
 The goldens per scenario cover different code.

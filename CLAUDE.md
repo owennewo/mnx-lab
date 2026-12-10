@@ -34,6 +34,7 @@ npm test                   # harness suites over the corpus (root vitest)
 npm run check:scenarios    # corpus police
 npm run verify:scenarios   # attention queue / approval writer — drive via /verify
 npm run update:primitives  # regenerate layout goldens; keeps statuses honest
+npm run update:corpus-evidence   # after adding/removing a scenario: goldens + every corpus-wide report
 npm run update:roundtrip-register   # what a .gp save loses, remeasured; git diff is the review
 npm run report:roundtrip-library -- <dir> <out.json>   # the same, over a private .gp library, reported outside the repo
 npm run sync:spec          # pinned spec fixture → scenarios/spec/ (owns that tree)

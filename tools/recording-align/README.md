@@ -198,7 +198,8 @@ that check found twelve bars the eye had misread. A scanned PDF has no text to r
 refused; brackets round a number are drawn, not text, so a bracketed note reads as a plain one.
 
 **A piece from a PDF alone** (no video to read; With Or Without You, You've Got a Friend in
-Me): `pdf` into a run directory; copy `pdf.draft.tab.txt` to `score.tab.txt` and fill each
+Me): `pdf` into a run directory — `~/.cache/mnx-lab-runs/<slug>/`, as every run's (the session
+scratchpad has been wiped mid-run, and run 18 began there); copy `pdf.draft.tab.txt` to `score.tab.txt` and fill each
 bar's voices from the page, keeping the drafted markers; `build` until it passes; `pdf` again
 and resolve every bar it names; then `create`. A recording comes later with `attach`, and
 `/sync-recording` syncs it.
