@@ -22,6 +22,10 @@ smokes at once instead of four gained nothing: the lanes now share the machine's
 cores, so total CPU is the limit. `--sequential` runs every step in turn, streaming, which
 is easier to read when chasing a failure.
 
+To see what a change would run before making it: `npm run gate -- --plan-for <path>…` prints the
+plan for those paths without touching or running anything (the tests that would import them are
+the one thing it cannot list: vitest reads those from a real diff).
+
 ## The rule
 
 | the diff touches | tests | build | smokes |

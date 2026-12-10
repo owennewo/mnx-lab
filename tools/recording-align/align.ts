@@ -84,16 +84,42 @@ const option = (name: string, fallback?: string) => {
 };
 const out = resolve(option('out') ?? fail('--out <dir> is required'));
 mkdirSync(out, { recursive: true });
-const origin = option('origin') ?? `http://localhost:${execFileSync('node', [join(ROOT, 'tools/dev-port.mjs')], { cwd: ROOT, encoding: 'utf8' }).trim() || '5173'}`;
+/**
+ * Which library: --origin and --secrets when given; otherwise this checkout's dev server and the
+ * session `npm run dev` signed for it; and from a worktree with no session of its own, the primary
+ * checkout's — where the owner's library lives (CLAUDE.md: the tools are run against it from
+ * worktrees, which once meant passing both flags on every command).
+ */
+function library(): { origin: string; secrets: string; note?: string } {
+  const port = (root: string) => execFileSync('node', [join(root, 'tools/dev-port.mjs')], { cwd: root, encoding: 'utf8' }).trim() || '5173';
+  const session = (root: string) => join(root, '.secrets/local-library-session.json');
+  let root = ROOT;
+  if (!option('secrets') && !existsSync(session(ROOT))) {
+    try {
+      const common = execFileSync('git', ['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: ROOT, encoding: 'utf8' }).trim();
+      const primary = resolve(common, '..');
+      if (primary !== resolve(ROOT) && existsSync(session(primary))) root = primary;
+    } catch { /* not a git checkout: this one's, and the error names it */ }
+  }
+  return {
+    origin: option('origin') ?? `http://localhost:${port(root)}`,
+    secrets: option('secrets') ?? session(root),
+    note: root === ROOT ? undefined : `the primary checkout's library (${root})`,
+  };
+}
+const LIBRARY = library();
+const origin = LIBRARY.origin;
 const readJson = (name: string) => JSON.parse(readFileSync(join(out, name), 'utf8'));
 const writeJson = (name: string, value: unknown) => writeFileSync(join(out, name), JSON.stringify(value, null, 1));
 const n = (x: { num: bigint; den: bigint }) => Number(x.num) / Number(x.den);
 
 function fail(message: string): never { console.error(`align: ${message}`); process.exit(2); }
 
-/** This checkout's signed browser session — what `npm run dev` / `npm run dev:login` writes. */
+let noted = false;
+/** The library's signed browser session — what `npm run dev` / `npm run dev:login` writes. */
 function token(): string {
-  const path = option('secrets') ?? join(ROOT, '.secrets/local-library-session.json');
+  const path = LIBRARY.secrets;
+  if (LIBRARY.note && !noted) { console.error(`align: using ${LIBRARY.note} at ${origin}`); noted = true; }
   if (!existsSync(path)) fail(`no local session at ${path}: run \`npm run dev:login\` in the checkout whose dev server holds the library`);
   return JSON.parse(readFileSync(path, 'utf8')).browser;
 }

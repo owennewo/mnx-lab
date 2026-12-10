@@ -6,6 +6,7 @@
 //   npm run gate               run it
 //   npm run gate -- --plan     say what would run, and why, and stop
 //   npm run gate -- --full     everything, whatever changed
+//   npm run gate -- --plan-for <path>…   what it would run if those paths changed (runs nothing)
 //   npm run gate -- --sequential   one step after another (for reading a failure's output in order)
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -210,11 +211,20 @@ async function main() {
   const full = args.includes('--full');
   const baseAt = args.indexOf('--base');
   const base = baseAt >= 0 ? args[baseAt + 1] : 'origin/main';
-  const { since, files } = changedFiles(base);
+  // --plan-for <path>…: what the gate would run if those paths changed, without changing them
+  // (a probe edit was the only way to see a lane before: run 19's align selftest).
+  const forAt = args.indexOf('--plan-for');
+  const hypothetical = forAt >= 0 ? args.slice(forAt + 1).filter(arg => !arg.startsWith('--')) : null;
+  if (hypothetical && !hypothetical.length) throw new Error('--plan-for needs at least one path');
+  const { since, files } = hypothetical ? { since: null, files: hypothetical } : changedFiles(base);
   const plan = planGate(files, { full });
-  const tests = testFiles(plan.tests, since);
+  const tests = hypothetical
+    ? (plan.tests.mode === 'files' ? plan.tests.files : plan.tests.mode === 'changed' ? plan.tests.always : [])
+    : testFiles(plan.tests, since);
 
-  console.log(`gate: ${files.length} path(s) changed since ${base} (${since.slice(0, 8)})`);
+  console.log(hypothetical
+    ? `gate: planned for ${files.join(', ')}${plan.tests.mode === 'changed' ? ' (plus whatever test imports them: vitest decides that from a real diff)' : ''}`
+    : `gate: ${files.length} path(s) changed since ${base} (${since.slice(0, 8)})`);
   for (const reason of plan.reasons) console.log(`  · ${reason}`);
   console.log(`  tests:      ${plan.tests.mode === 'full' ? 'npm test (all)' : tests.length ? `${tests.length} file(s)` : 'none'}`);
   console.log(`  converters: ${plan.converters.join(', ') || 'none'}`);
@@ -224,7 +234,7 @@ async function main() {
   console.log(`  align:      ${!plan.alignSelftest ? 'none' : alignPython ? 'align.py selftest' : `align.py selftest SKIPPED: no ${ALIGN_PYTHON} (the sync-recording skill's environment)`}`);
   console.log(`  build:      ${plan.build ? 'npm run build' : 'none'}`);
   console.log(`  smokes:     ${plan.smokes.join(' ') || 'none'}`);
-  if (args.includes('--plan')) {
+  if (args.includes('--plan') || hypothetical) {
     if (tests.length && plan.tests.mode !== 'full') for (const file of tests) console.log(`    ${file}`);
     return;
   }

@@ -31,8 +31,9 @@ lessons of earlier runs, and the open questions this run might answer.
   owner has said to replace it.
 - **Audio stays out of the repo**, in its run directory (`~/.cache/mnx-lab-runs/<slug>/`: the session
   scratchpad was wiped twice mid-run in run 15). Nothing downloaded or derived from it is committed.
-- **Run the tools from the checkout whose dev server holds the library** — normally the
-  primary checkout on port 5173 — or pass `--origin` and `--secrets` to point at it. Running
+- **The tools use the library of the checkout whose dev server holds it** — normally the
+  primary checkout on port 5173. Run from a worktree with no library session of its own, they
+  use the primary checkout's and say so; `--origin` and `--secrets` point elsewhere. Running
   them changes no tracked file, so no worktree is needed to *use* the skill.
 - **Improving the skill is a code change**: the reflection's edits to this file or the tools
   go through a worktree and the landing sequence in CLAUDE.md.
@@ -305,8 +306,8 @@ After the owner has had a chance to listen, ask how it lines up (a sentence is e
    max 39 ms; its notes are deterministic, so the notes themselves must come out identical). Bar 8's is
    the stored sync's error: its downbeat is heard at 9.29 s, where the alignment puts it; the stored sync
    has 9.22. A change to `align.py` also runs the **bench** — the searches on five synced pieces, judged
-   as the player would (`$PY tools/recording-align/bench.py --against main`, ~10 min; from a worktree add
-   `--origin http://localhost:5173 --secrets ~/Work/mnx-lab/.secrets/local-library-session.json`). It
+   as the player would (`$PY tools/recording-align/bench.py --against main`, ~10 min; from a worktree it uses the primary
+   checkout's library by itself). It
    fails a piece that hears fewer notes or stops following its order; when a change is judged better,
    `--record` makes its numbers the new baseline. The landing gate runs `align.py selftest` itself.
 4. **Land it** through a worktree (CLAUDE.md's landing sequence), and say in one line what the
