@@ -116,7 +116,7 @@ partly done · blank not yet · *draft* a piece drafted from audio, not yet a tr
 | Sign of the Times | Harry Styles (Arr. David van Ooijen) | `0dbd73eb5758f45e` |  | Soundslice |  |  |  |
 | Silent Night 2020 |  | `be7b066dc56d8a2a` |  | no recording |  |  |  |
 | Simple Twist Of Fate | Bob Dylan (Carson McKee) | `30f84b99afaa3a98` |  | Soundslice |  |  |  |
-| Smells Like Teen Spirit | Nirvana (arr. Nikola Milovanovic) | `ccef043db55deb0d` |  | **bar search** 10-22 (run 5) | ✅ 10-22 (PDF) | ✅ 10-22, chord ties 12-15 |  |
+| Smells Like Teen Spirit | Nirvana (arr. Nikola Milovanovic) | `ccef043db55deb0d` |  | **bar search** 10-22 (run 5) | ✅ 10-22 (PDF) | ✅ 10-22, chord ties + slides 12-15 |  |
 | Steady Away | Chris Brain | `e863b804cc7fe4e1` |  | Soundslice |  |  |  |
 | Street Spirit | Radiohead | `9218b1b6c813558e` |  | Soundslice |  |  |  |
 | Strolling Down the highway | Bert Jansch | `4cc190c6b61e55f2` |  | **bar search** 11-08 (run 11) | 🟡 11-09 (owner's fixes; items open) | 🟡 11-08 (endings; heard, not yet watched) | 🟡 11-09 (all verses; not yet watched) |
@@ -146,7 +146,7 @@ worked, the checkpoints it left, and what is still open on the piece. Entries be
 2026-10-29 were reconstructed from RUNS.md, the tab-draft results and the library's
 checkpoints.
 
-### 2026-12-15 — Smells Like Teen Spirit (arr. Nikola Milovanovic) · `ccef043db55deb0d` — chord ties restored
+### 2026-12-15 — Smells Like Teen Spirit (arr. Nikola Milovanovic) · `ccef043db55deb0d` — chord ties restored, slides added
 
 - **Notes**: every tied chord had only one note tied, so the others were re-struck. There were
   16 missing ties: in the chorus (bars 20→21 … 27→28) and in the first ending's held open E minor
@@ -158,7 +158,14 @@ checkpoints.
   18–32). The arranger draws an arc on every string of every tied chord.
 - **Checkpoint**: *Chord ties: every note of a tied chord, as the arranger's page*, revision 4
   (bars 20–27, 29–32; storage check clean). Ties only, so the sync is unaffected.
-- Open: bars 1–17 were not compared with the captured pages again.
+- **Slides** (the owner's call, by ear): bar 14→15 and 18→19, string 4, fret 4 down to 2, as shift
+  slides. The arranger's page writes none. Bar 16→17 plays the same figure and was left as written.
+  Checkpoint *Slides: bar 14 to 15 and 18 to 19, as the recording plays*, revision 5 (bars 14, 18;
+  storage check clean once `direction` was dropped, which Guitar Pro derives from the frets).
+- Found on the way and fixed in the renderer: a held note's playback lamp covered a later digit on
+  its string in another voice (bar 14; c5bc6051), and a slide's stub at a system break pointed up
+  whatever its frets said (a3b18df5).
+- Open: bars 1–17 were not compared with the captured pages again; 16→17 slide undecided.
 
 ### 2026-12-10 — Little Drummer Boy (Doyle Dykes, Tim Van Roy's transcription) · `3693f7c39ebc21a5` — rebuilt from the PDF, synced, a tag added — [run 18](tools/recording-align/RUNS.md#run-18--2026-12-10--little-drummer-boy-tim-van-roy-doyle-dykess-arrangement-rebuilt-from-the-pdf-a-held-bar-and-a-tag)
 - **Notes**: the partial Soundslice score (65 bars, ~25 empty, key C) replaced from Tim Van Roy's PDF
