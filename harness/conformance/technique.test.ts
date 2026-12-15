@@ -271,6 +271,35 @@ describe('technique marks say what the technique is', () => {
     expect(at('slideIn', 'down').farBelow).toBe(false);
   });
 
+  /**
+   * A slide whose target falls on the next system draws a stub in its
+   * direction of travel. A shift or legato slide carries no `direction` once
+   * it has been through Guitar Pro (the frets say it), so the stub has to read
+   * the frets too, or every one points up (Teen Spirit bars 14 and 18: 4 to 2).
+   */
+  it('a slide across a system break points the way its frets go', () => {
+    const F_SHARP = { step: 'F', alter: 1, octave: 3 }, E = { step: 'E', octave: 3 };
+    const onFour = (id: string, pitch: object, slideTo?: string) => ({
+      duration: { base: 'half' },
+      notes: [{ id, pitch, _x: { mnxLab: { string: 4, ...(slideTo ? { tab: { technique: { slide: { type: 'shift', target: slideTo } } } } : {}) } } }]
+    });
+    const BARS = 16;
+    const doc = bar([]);
+    doc.global.measures = Array.from({ length: BARS }, (_, i) => (i === 0 ? { time: { count: 4, unit: 4 } } : {})) as never;
+    doc.parts[0].measures = Array.from({ length: BARS }, (_, i) => ({
+      ...(i === 0 ? { clefs: [{ clef: { sign: 'G', staffPosition: -2, octave: -1 } }] } : {}),
+      sequences: [{ content: [onFour(`a${i}`, E), onFour(`b${i}`, F_SHARP, i + 1 < BARS ? `a${i + 1}` : undefined)] }]
+    })) as never;
+    initSmufl();
+    for (const layout of [layoutTab({ mnx: doc, widthSp: WIDTH_SP }), layoutBothSystem({ mnx: doc, widthSp: WIDTH_SP })]) {
+      const lines = marks(layout, 'technique-slide').filter(p => p.kind === 'line');
+      const stubs = lines.filter(l => l.kind === 'line' && l.x1 === l.x2);
+      expect(stubs.length, 'the bars must break onto a second system').toBeGreaterThan(0);
+      // Fret 4 down to fret 2: every line, stub or whole, ends lower than it starts.
+      for (const line of lines) if (line.kind === 'line') expect(line.y2).toBeGreaterThan(line.y1);
+    }
+  });
+
   it('a harmonic that is not natural says which kind it is', () => {
     const kinds: [string, string][] = [
       ['artificial', 'A.H.'], ['pinch', 'P.H.'], ['tap', 'T.H.'],

@@ -91,6 +91,9 @@ export interface TechniqueSite {
    *  y, so this is the only thing that says which way a slide between them
    *  travels. Absent on a notation staff, where the pitches say it. */
   fret?: number;
+  /** The written pitch as MIDI, on a notation staff: which way a slide to a
+   *  note on another system travels, when there is no fret to say it. */
+  midi?: number;
   /** Stem direction, on a notation staff. A technique slur takes the side
    *  away from the stem, exactly as an ordinary slur does — drawn on the stem
    *  side it would be crossed by every stem it spans. */
@@ -655,10 +658,20 @@ function emitSlide(
   }
 
   const target = slide.target ? byNoteId.get(slide.target) : undefined;
+  // Which way it travels: the frets say it when both ends are known (a shift
+  // or legato slide read from Guitar Pro has no `direction` — the file derives
+  // it), then the pitches (a notation staff), the written direction
+  // otherwise, up when nothing does.
+  const rising =
+    site.fret !== undefined && target?.fret !== undefined
+      ? target.fret > site.fret
+      : site.midi !== undefined && target?.midi !== undefined && target.midi !== site.midi
+        ? target.midi > site.midi
+        : slide.direction !== 'down';
   if (!target || target.row !== site.row) {
     // Off the row, or absent: a stub in the direction of travel, rather than a
     // line drawn across a system break to a note that isn't there.
-    const away = slide.direction === 'down' ? SLIDE_STUB_RISE_SP : -SLIDE_STUB_RISE_SP;
+    const away = rising ? -SLIDE_STUB_RISE_SP : SLIDE_STUB_RISE_SP;
     primitives.push({
       kind: 'line',
       x1: site.x, dx1: clear, y1: site.y,
@@ -673,10 +686,6 @@ function emitSlide(
   // Flat ends get the slant of the direction they travel; ends at different
   // heights already say it themselves.
   const flat = target.y === site.y;
-  const rising =
-    site.fret !== undefined && target.fret !== undefined
-      ? target.fret > site.fret
-      : slide.direction !== 'down';
   const slant = flat ? (rising ? SLIDE_SLANT_SP : -SLIDE_SLANT_SP) : 0;
   primitives.push({
     kind: 'line',

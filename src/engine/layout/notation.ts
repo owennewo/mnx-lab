@@ -130,7 +130,8 @@ import {
   resolveTabSetup,
   tabPositionContext,
   TabPositionContext,
-  PartTabSetups
+  PartTabSetups,
+  midiOfMnxPitch
 } from '../tab/guitarPositions.ts';
 
 /**
@@ -3143,6 +3144,7 @@ function collectNotationTechnique(
                 voiceKey,
                 ordinal,
                 stemDir: start.stemDir,
+                ...(note.pitch ? { midi: midiOfMnxPitch(note.pitch) } : {}),
                 ...(note.id !== undefined ? { noteId: occurrenceKey(note.id, pm.entry?.ordinal) } : {}),
                 ...(technique ? { technique } : {})
               });
