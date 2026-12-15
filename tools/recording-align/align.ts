@@ -6,6 +6,8 @@
 //
 //   npx vite-node --config vitest.config.ts tools/recording-align/align.ts -- <command> --out <dir> [options]
 //
+//   pieces [--query <words>]                  the library's pieces whose title or artist hold every word: id, title,
+//                                             artist, revision — whether a piece exists yet, and its id (no --out)
 //   fetch  --piece <id> [--recording <id>]   the piece, its stored score and the recording to align (or none yet)
 //   score                                     the performed score: bar order, notes, structural starts,
 //                                             and the recording's existing sync as bar-line seconds
@@ -60,7 +62,7 @@ import { chordOnsets, describeSegments, parsePieces, parseSpan, pitchName, reseg
 import { decodeRecordingSync } from '../../src/model/recordingSync.ts';
 import { storedSyncSegments, storedTuningCents } from '../../src/model/recordingAttachment.ts';
 import { heardInScorePitch, verifySync, verdictLines, wavSeconds } from './verifySync.ts';
-import { audibleSounding, deadNoteIds, misfitBars, parseBars, syncRefusal } from './decisions.ts';
+import { audibleSounding, deadNoteIds, misfitBars, parseBars, piecesMatching, syncRefusal, type LibraryPiece } from './decisions.ts';
 import { barsAlone, checkpointBody, prepareCheckpoint } from './checkpoint.ts';
 import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines, visibleWords } from './pdfTab.ts';
 import { createRecordingSync, performedBarBeats } from '../../src/audio/recordingSync.ts';
@@ -82,8 +84,9 @@ const option = (name: string, fallback?: string) => {
   const i = args.indexOf(`--${name}`);
   return i >= 0 && args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : fallback;
 };
-const out = resolve(option('out') ?? fail('--out <dir> is required'));
-mkdirSync(out, { recursive: true });
+// `pieces` only reads the library; every other command works in a run directory.
+const out = command === 'pieces' ? '' : resolve(option('out') ?? fail('--out <dir> is required'));
+if (out) mkdirSync(out, { recursive: true });
 /**
  * Which library: --origin and --secrets when given; otherwise this checkout's dev server and the
  * session `npm run dev` signed for it; and from a worktree with no session of its own, the primary
@@ -625,6 +628,23 @@ async function resegmentCommand() {
   verdictLines(verifySync({ document, sync: { syncpoints: JSON.parse(stored.syncpoints), syncSegments: storedSyncSegments(stored.provenance) }, heard, mediaSeconds: mediaSeconds() })).forEach(line => console.log(`stored: ${line}`));
 }
 
-const commands: Record<string, () => unknown> = { fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf, lyrics, segments: segmentsCommand, resegment: resegmentCommand };
+/** The library's pieces a query names, read page by page (the list's cursor is `after`). */
+async function pieces() {
+  const all: LibraryPiece[] = [];
+  for (let after: string | null = ''; after !== null;) {
+    const response = await api(`/pieces?sort=title${after ? `&after=${encodeURIComponent(after)}` : ''}`);
+    if (!response.ok) fail(`the library's list: ${response.status}`);
+    const page = await response.json() as { pieces: LibraryPiece[]; next: string | null };
+    all.push(...page.pieces);
+    if (page.next === after) fail('the library\'s list did not move on');
+    after = page.next;
+  }
+  const query = option('query') ?? '';
+  const found = piecesMatching(all, query);
+  for (const p of found) console.log(`${p.id}  ${p.title ?? '(untitled)'}${p.artist ? ` — ${p.artist}` : ''}  r${p.revision ?? '?'}`);
+  console.log(`${found.length} of ${all.length} pieces${query ? ` match "${query}"` : ''}`);
+}
+
+const commands: Record<string, () => unknown> = { pieces, fetch: fetchPiece, score, audio, sync, verify, checkpoint, build, create, attach, tuning, pdf, lyrics, segments: segmentsCommand, resegment: resegmentCommand };
 if (!commands[command]) fail(`unknown command ${command ?? '(none)'}; one of ${Object.keys(commands).join(', ')}`);
 await commands[command]();

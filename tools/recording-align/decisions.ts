@@ -72,3 +72,15 @@ export function deadNoteIds(document: unknown): Set<string> {
   });
   return ids;
 }
+
+export interface LibraryPiece { id: string; title: string | null; artist: string | null; revision?: number; updated_at?: string }
+/**
+ * The pieces a query names: every word of it in the title or the artist, case and accents aside
+ * ("gently weeps", "beatles while"). The library's list has no text search of its own (it filters
+ * by tag), so `pieces` reads it all and asks this; an empty query names every piece.
+ */
+export function piecesMatching<P extends LibraryPiece>(pieces: readonly P[], query: string): P[] {
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  return pieces.filter(p => { const text = fold(`${p.title ?? ''} ${p.artist ?? ''}`); return words.every(w => text.includes(w)); });
+}

@@ -62,6 +62,10 @@ Every command reads and writes files in `$OUT`; each step can be rerun alone.
 
 ## Step 0b — no piece yet: read it off the screen
 
+First make sure there is none: `$T pieces --query <words of the title>` lists the library's pieces
+whose title or artist hold them, with their ids (run 20 queried the API by hand, and half the
+library was on a page it never read).
+
 When the owner wants a piece made from a video that shows its notation (lesson and cover
 videos often scroll the arranger's score along the bottom), read that rather than
 transcribing the audio — tab names string and fret outright. Say first that an on-screen

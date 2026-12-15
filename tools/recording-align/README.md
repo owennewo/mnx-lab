@@ -154,6 +154,10 @@ wrong without a warning. Merging the pieces back into whole bars restores it.
 
 ## A piece that does not exist yet
 
+`align.ts pieces --query <words>` says whether it does: every piece whose title or artist holds all
+the words, case and accents aside, with its id and revision (no `--out`; the library's list has no
+text search of its own, so it reads the whole list).
+
 Some videos show the arranger's notation on screen. `screen.py pages --video <file>` finds
 the panel (bright, unsaturated, steady across frames), cuts the video where the page changes
 and saves each page at full resolution with overlapping slices; download the best stream

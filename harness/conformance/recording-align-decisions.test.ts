@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { audibleSounding, deadNoteIds, misfitBars, parseBars, syncReach, syncRefusal, type SyncWrite } from '../../tools/recording-align/decisions.ts';
+import { audibleSounding, deadNoteIds, misfitBars, parseBars, piecesMatching, syncReach, syncRefusal, type SyncWrite } from '../../tools/recording-align/decisions.ts';
 import { buildTabText } from '../../tools/recording-align/tabText.ts';
 import { compilePerformance } from '../../src/audio/performance.ts';
 
@@ -69,4 +69,19 @@ it('leaves dead strums out of what the bar search listens for, and keeps palm mu
   const audible = audibleSounding(sounding, written, dead);
   expect(sounding.length).toBe(5);
   expect(audible.map(s => s.midi)).toEqual([57, 59, 60]);
+});
+
+it('finds a piece by any words of its title or artist, case and accents aside', () => {
+  const library = [
+    { id: 'a', title: 'While My Guitar Gently Weeps', artist: 'The Beatles (arr. Acoustica)' },
+    { id: 'b', title: 'Môr o Gariad', artist: 'Meic Stevens' },
+    { id: 'c', title: 'Wicked game', artist: null },
+    { id: 'd', title: null, artist: null },
+  ];
+  const ids = (query: string) => piecesMatching(library, query).map(p => p.id);
+  expect(ids('gently weeps')).toEqual(['a']);
+  expect(ids('beatles WHILE')).toEqual(['a']);
+  expect(ids('mor')).toEqual(['b']);
+  expect(ids('weeps wicked')).toEqual([]);
+  expect(ids('')).toEqual(['a', 'b', 'c', 'd']);
 });
