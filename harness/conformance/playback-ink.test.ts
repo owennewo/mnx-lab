@@ -102,6 +102,30 @@ describe('the tab layout records duration spans only when asked', () => {
     }
   });
 
+  it('a mask stops at the next strike on its own string, whichever voice strikes it', () => {
+    // Teen Spirit bar 14: the bass holds a dotted half on string 4 while the
+    // melody strikes string 4 again on beat 4. Re-striking a string stops what
+    // rang on it, and a lamp stretched to the barline covered the new digit.
+    const held: MnxStructure = twoVoices();
+    held.parts[0].measures[0].sequences = [
+      { content: [note('u1', 1, 'half'), note('u2', 1, 'quarter'), note('u3', 4, 'quarter')] },
+      { content: [note('l1', 6, 'quarter'), { duration: { base: 'half', dots: 1 }, notes: [{ id: 'l2', pitch: OPEN[4], _x: { mnxLab: { string: 4 } } }] }] }
+    ] as never;
+    for (const layout of [
+      layoutTab({ mnx: held, widthSp: WIDTH_SP, durationSpans: true }),
+      layoutBothSystem({ mnx: held, widthSp: WIDTH_SP, durationSpans: true })
+    ]) {
+      const byId = new Map(masks(layout.primitives).map(m => [m.sourceId, m]));
+      const u1 = byId.get('u1')!, u2 = byId.get('u2')!, u3 = byId.get('u3')!, l2 = byId.get('l2')!;
+      expect(l2.spanEndX).toBeCloseTo(u3.x + u3.w / 2, 5);
+      expect(l2.spanEndX).toBeLessThan(u3.spanEndX!);
+      // A strike on another string cuts nothing: the melody's half on
+      // string 1 rings past the bass's beat-2 strike on string 4.
+      expect(u1.spanEndX).toBeGreaterThan(l2.x + l2.w);
+      expect(u1.spanEndX).toBeCloseTo(u2.x + u2.w / 2, 5);
+    }
+  });
+
   it('the notation staff alone never records one (no masks to stretch)', () => {
     const layout = layoutNotation({ mnx: doc, widthSp: WIDTH_SP, durationSpans: true });
     expect(masks(layout.primitives).length).toBe(0);

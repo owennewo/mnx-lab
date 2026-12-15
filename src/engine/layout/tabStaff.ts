@@ -10,7 +10,7 @@ import {
   TabPositionContext
 } from '../tab/guitarPositions.ts';
 import { inkEdgesSp } from '../render/bounds.ts';
-import { Primitive, SpatialIndex, translatePrimitiveY } from '../primitives.ts';
+import { Primitive, RectPrim, SpatialIndex, translatePrimitiveY } from '../primitives.ts';
 import { noteKeyAt } from '../../model/noteWalk.ts';
 import {
   type ColumnGeometry,
@@ -697,6 +697,14 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
   // and stays visible next to its red badge.
   const drawnFrets = new Set<string>();
 
+  // Where each string is struck in this bar, in any voice, and the playback
+  // masks that stretch along it. A string struck again stops what was ringing
+  // on it, so a mask ends at the next strike on its string even when that
+  // strike is another voice's — a held bass note must not cover the melody's
+  // later digit on the same string (Teen Spirit bar 14).
+  const strikes: { str: number; x: number }[] = [];
+  const spans: { rect: RectPrim; str: number; x: number }[] = [];
+
   /**
    * One event's fret digits, wherever it sits: directly in the sequence, or
    * inside a grace or tuplet container.
@@ -827,6 +835,7 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
         if (drawnFrets.has(fretSlot)) continue;
         drawnFrets.add(fretSlot);
       }
+      if (origin === undefined) strikes.push({ str: pos.str, x: eventX });
 
       const stringY = staffTop + (pos.str - 1) * TAB_STRING_SPACING_SP;
       // A harmonic is the one technique that changes the DIGIT rather than
@@ -897,7 +906,7 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
         className: 'harmonic-held-bg',
         sourceId: noteId
       });
-      primitives.push({
+      const mask: RectPrim = {
         kind: 'rect',
         x: eventX - halfSp * ink,
         y: stringY - bgHeight / 2,
@@ -907,9 +916,12 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
         className: 'fret-bg',
         sourceId: noteId,
         // The note's own duration — the next column in this voice, or the
-        // bar's end — is what the playback mask stretches to.
+        // bar's end — is what the playback mask stretches to; the end of the
+        // walk cuts it short at a later strike on the same string.
         ...(durationSpans ? { spanEndX: eventEndX, spanEndDx: -MASK_END_CLEAR_SP } : {})
-      });
+      };
+      primitives.push(mask);
+      if (durationSpans) spans.push({ rect: mask, str: pos.str, x: eventX });
       const fretClass = (isActive ? ' active' : '') +
         (isSelected ? ' selected' : fretFill !== undefined && !isActive ? SELECTED_CLASS_MARK : '');
       if (shape) {
@@ -1082,4 +1094,10 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
       }
     });
   });
+
+  for (const span of spans) {
+    for (const strike of strikes) {
+      if (strike.str === span.str && strike.x > span.x + 1e-6 && strike.x < span.rect.spanEndX!) span.rect.spanEndX = strike.x;
+    }
+  }
 }
