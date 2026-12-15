@@ -718,3 +718,38 @@ to do — each is a gap to close.
   Boy) to 170 s (With Or Without You), the fixed order about half. Memory: a few tens of MB.
 - **Open**: a last bar with nothing to place its end ends by the tempo; With Or Without You's stored sync
   runs it on to the final chord struck again 5.7 s later. Asked the owner which they want.
+
+## Run 20 — 2026-12-15 — While My Guitar Gently Weeps (Acoustica): a piece from a bought PDF, and the PDF read as drawn
+
+- **Recording** YouTube `CUM_ZzaduZo`, 137 s, Acoustica's fingerstyle classical-guitar cover, solo guitar,
+  standard tuning, A minor. The owner bought the arranger's PDF (Payhip, the same seller as Smells Like
+  Teen Spirit's); no piece existed. Piece `b45f007b30e13005`.
+- **Method**: `pdf` drafted the frets; the rhythm and voices were read from the page at 300 dpi, system by
+  system, into `score.tab.txt` (50 bars, `|: 25–32 :|` with two endings; bars 17–21, 34–49 written as
+  copies after the draft's columns matched and the rhythm rows were compared). `build` passed first time;
+  `pdf` then found one real misreading (bar 26: an E written in both voices, struck once on the page).
+- **Found** (before the piece existed, unseparated — guitar alone): 57 of 57 performed bars in the score's
+  order, the repeat taken as written; 92% of 453 notes by pitch class against 14% chance; key fit +0
+  (0.97, next 0.90), tuning −2 cents. Weak bars: 5–8 (the intro's chords, every written pitch heard, placed
+  freely — the middle chord ~⅙ beat late) and 49 (a ritardando, 76 bpm), and **29–30 on both passes**.
+- **The page against the player**: bars 29–30 print F3 (4/3) five times, and no sharp in the notation; the
+  player — the arranger — plays F#3 every time, 10 of 10 across both passes, in Bm7. Written as played
+  (4/4), with the departure in the tab text's header; the page gives no tempo, so 115, the median played.
+  After: 94% found, 29–30 no longer weak. The sync: 57 segments, 58 cuts (57 snapped), 5.83–127.48 s;
+  `verify` 94% against 4% chance. Owner: "lines up well".
+- **Gates**: none fired.
+- **Improvised, and fixed** (each a gap):
+  1. **The PDF's first two systems drafted wrong** (bars 1–8: a top-string 5 read as `1/5` and `1/0` in
+     two columns, `1/05`): the exporter draws a digit, paints a white mask over it and draws the digit the
+     page shows in the same place, and pdftotext reports both. `pdf` now reads the words through the
+     drawing (`visibleWords`: a glyph covered by a later white fill is hidden; a word keeps its visible
+     glyphs). The draft's bars 1–8 now match the eye's reading; You've Got a Friend in Me's draft is
+     byte-identical.
+  2. **The check flagged every printed tie landing** (30 bars "PDF only"; this exporter prints the tied
+     digit again): `compareFrets` now sets one printed copy of each landing aside. After both fixes the
+     check reads 48 of 50 bars as the page's — the other two are the F# above, the one deliberate change.
+  3. **Finding whether a piece exists** took a hand query of the library API (`/pieces`, whose cursor is
+     `after`, and `q` a title prefix). Not fixed: worth a `pieces --query` in `align.ts` if a second run needs it.
+- **Lesson**: a bar weak on **every** pass of a repeat, with the same notes missed each time, is the page
+  (or the reading), not the transcriber — list the heard notes against the written ones there first.
+  Here it found a misprint.

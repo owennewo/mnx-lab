@@ -1,7 +1,7 @@
 // Tab read off a PDF's drawing (tools/recording-align/pdfTab.ts): its staves, barlines and
 // fret words, snapped to strings and bars — on a drawn page small enough to read here.
 import { describe, expect, it } from 'vitest';
-import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines } from '../../tools/recording-align/pdfTab.ts';
+import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines, visibleWords } from '../../tools/recording-align/pdfTab.ts';
 import { buildTabText } from '../../tools/recording-align/tabText.ts';
 
 // One system: a five-line notation staff, then a six-line tab staff at y 100–150 from x 50 to 450,
@@ -71,5 +71,37 @@ ${box('2', 298.5, 117.5, 301.5, 122.5)}${word('3', 310, 120)}${word('7', 380, 10
   it('checks a harmonic or a grace note against the page by its string and fret', () => {
     const { document } = buildTabText('title: T\nbar 1\n  v1: q:5/0x q:5/0 8:4/3p 8:4/0 q:2/12h\nbar 2\n  v1: g:3/2s h:3/3 h:1/7\n');
     expect(compareFrets(draftBars(page), document as never)).toEqual([]);
+  });
+
+  /**
+   * While My Guitar Gently Weeps (2026-12-15): its exporter drew a digit, painted a white mask
+   * over it, then drew the digit the page shows in the same place, and pdftotext reported both,
+   * so every top-string 5 of the first two systems came out beside a 0 that is not there. The
+   * drawing order says what a reader sees.
+   */
+  it('reads only the digits left visible where the page paints one over another', () => {
+    const glyph = (id: string, x: number, y: number) => `<use xlink:href="#${id}" x="${x}" y="${y}"/>`;
+    const mask = (x0: number, y0: number, x1: number, y1: number) =>
+      `<path fill-rule="nonzero" fill="rgb(100%, 100%, 100%)" fill-opacity="1" d="M ${x0} ${y1} L ${x1} ${y1} L ${x1} ${y0} L ${x0} ${y0} Z"/>`;
+    const svg = [
+      glyph('g0', 100, 104), glyph('g5', 120, 104),           // a lone 0 and a lone 5 teach the glyphs
+      mask(199, 97, 205, 105), glyph('g0', 140, 104),          // a mask over nothing hides nothing
+      mask(139, 97, 145, 105), glyph('g5', 140, 104),          // a 0 painted over, then a 5: the page shows 5
+      glyph('g0', 160, 104), mask(159, 97, 165, 105), glyph('g5', 160, 104), // one word "05" stacked
+    ].join('\n');
+    const words = bboxPages(`<doc><page>${box('0', 100, 98, 104, 104)}${box('5', 120, 98, 124, 104)}
+${box('5', 140, 98, 144, 104)}${box('0', 140, 98, 144, 104)}${box('05', 160, 98, 164, 104)}${box('Intro', 10, 10, 30, 20)}</page></doc>`)[0];
+    expect(visibleWords(words, svg).map(w => `${w.text}@${w.xMin}`)).toEqual(['0@100', '5@120', '5@140', '5@160', 'Intro@10']);
+    // A page with no masks is read as it always was.
+    expect(visibleWords(words, svg.replace(/<path[^>]*>/g, ''))).toEqual(words);
+  });
+
+  it('does not count a printed tie landing as a note the transcription lacks', () => {
+    // Bar 2's 2/5 is the landing of bar 1's tie, and this page prints it again.
+    const tied = [{ lines: svgLines(svg), words: bboxPages(bbox.replace("${word('X', 300, 110)}", '')
+      .replace(/<word[^>]*>X<\/word>/g, '').replace(/<word[^>]*>12<\/word>/, `<word xMin="298" yMin="106" xMax="302" yMax="114">5</word>`))[0] }];
+    const { document } = buildTabText('title: T\nbar 1\n  v1: h:2/7+3/7+6/0 h:2/5~\nbar 2\n  v1: w:2/5\n');
+    expect(draftBars(tied).map(b => b.columns.map(c => c.notes.join('+')))).toEqual([['2/7+3/7+6/0', '2/5'], ['2/5']]);
+    expect(compareFrets(draftBars(tied), document as never)).toEqual([]);
   });
 });

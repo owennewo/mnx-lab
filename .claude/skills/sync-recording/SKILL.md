@@ -227,7 +227,10 @@ Then read `$OUT/report.md`. Judge, in this order:
    order is what was played, then rerun; or sync only the stretch up to the departure; or (if
    it starts mid-score) a plain sync-point list that the sync bar cannot edit. The owner chooses.
 4. **Weak bars** — bars where the transcription and the performance (or the transcriber)
-   disagree. Not a reason to stop; worth listing for the owner to check by ear.
+   disagree. Not a reason to stop; worth listing for the owner to check by ear. A bar weak on
+   **every** pass of a repeat, missing the same notes each time, is the score or its reading, not
+   the transcriber: list the heard notes against the written ones there before reporting it (run
+   20: the page's F3, played F#3 ten times of ten).
 5. **Downbeats** — median under ~30 ms means bar lines sit on notes. This confirms the bar
    lines are anchored; it is not a contest. Under the owner's ~80 ms, a few milliseconds
    either way never outweigh a wrong bar.

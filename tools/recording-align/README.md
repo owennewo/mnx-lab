@@ -196,6 +196,9 @@ does not print, or misses ones it does (a tie's landing is not struck; tab leave
 unwritten; a harmonic or grace note counts by its string and fret). On With Or Without You
 that check found twelve bars the eye had misread. A scanned PDF has no text to read and is
 refused; brackets round a number are drawn, not text, so a bracketed note reads as a plain one.
+The words are read through the drawing: an exporter that paints a digit over another (a white
+mask, then the digit shown) leaves pdftotext both, and only the one a reader sees is kept; and a
+page that prints a tie's landing again is not counted as striking it (run 20).
 
 **A piece from a PDF alone** (no video to read; With Or Without You, You've Got a Friend in
 Me): `pdf` into a run directory — `~/.cache/mnx-lab-runs/<slug>/`, as every run's (the session

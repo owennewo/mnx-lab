@@ -44,6 +44,56 @@ export function bboxPages(xhtml: string): PdfWord[][] {
     .map(m => ({ xMin: Number(m[1]), yMin: Number(m[2]), xMax: Number(m[3]), yMax: Number(m[4]), text: unescape(m[5]) })));
 }
 
+/**
+ * The words a reader can see. Some exporters draw a digit and then paint over it: a white mask,
+ * then the digit the page shows, at the same place (While My Guitar Gently Weeps, page 1: a "0"
+ * under every top-string 5 of the first two systems, and a "5" under a "10"). pdftotext reports
+ * both. Here the drawing decides: a glyph is hidden when a white fill drawn after it covers it,
+ * and a fret-like word keeps only its visible glyphs (none: it goes). Which glyph is which digit
+ * is learned where one word stands alone at a place; a word whose glyphs are not found stays.
+ */
+export function visibleWords(words: PdfWord[], svg: string): PdfWord[] {
+  const glyphs: { id: string; x: number; y: number; hidden: boolean }[] = [];
+  const masks: { x0: number; y0: number; x1: number; y1: number; at: number }[] = [];
+  for (const [tag] of svg.matchAll(/<(?:use|path)\b[^>]*>/g)) {
+    if (tag.startsWith('<use')) {
+      const id = /xlink:href="#([^"]+)"/.exec(tag)?.[1], x = /\bx="([-\d.]+)"/.exec(tag)?.[1], y = /\by="([-\d.]+)"/.exec(tag)?.[1];
+      if (id && x && y) glyphs.push({ id, x: Number(x), y: Number(y), hidden: false });
+    } else if (/fill="rgb\(100%, 100%, 100%\)"/.test(tag) && !/transform=/.test(tag)) {
+      const nums = (/\bd="([^"]*)"/.exec(tag)?.[1] ?? '').match(/-?[\d.]+/g)?.map(Number) ?? [];
+      if (nums.length < 4) continue;
+      const xs = nums.filter((_, i) => i % 2 === 0), ys = nums.filter((_, i) => i % 2 === 1);
+      masks.push({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys), at: glyphs.length });
+    }
+  }
+  // A mask hides the glyphs drawn before it that it covers (a point inside the digit).
+  for (const m of masks) for (let i = 0; i < m.at; i++) {
+    const g = glyphs[i];
+    if (g.x + 1 > m.x0 && g.x + 1 < m.x1 && g.y - 1.5 > m.y0 && g.y - 1.5 < m.y1) g.hidden = true;
+  }
+  if (!masks.length) return words;
+  const at = (x: number, y: number) => glyphs.filter(g => Math.abs(g.x - x) < 0.3 && Math.abs(g.y - y) < 1.5);
+  // Glyph id → character, from places that hold one word of one character and one glyph.
+  const char = new Map<string, string>();
+  for (const w of words) {
+    if (w.text.length !== 1) continue;
+    const here = at(w.xMin, w.yMax);
+    const sharing = words.filter(o => o !== w && Math.abs(o.xMin - w.xMin) < 0.3 && Math.abs(o.yMax - w.yMax) < 0.3);
+    if (here.length === 1 && !sharing.length) char.set(here[0].id, w.text);
+  }
+  // A word becomes the glyphs left visible inside its box, in order: a hidden digit stacked
+  // under a shown one can even come out as one word ("05" where the page shows 5).
+  return words.flatMap(w => {
+    if (!/^[\dxX]+$/.test(w.text)) return [w];
+    const step = (w.xMax - w.xMin) / w.text.length;
+    const places = [...w.text].map((_, i) => w.xMin + i * step);
+    const inside = glyphs.filter(g => places.some(x => Math.abs(g.x - x) < 0.3) && Math.abs(g.y - w.yMax) < 1.5 && w.text.includes(char.get(g.id) ?? '\u0000'));
+    if (!inside.length) return [w];
+    const text = inside.filter(g => !g.hidden).sort((a, b) => a.x - b.x).map(g => char.get(g.id)!).join('');
+    return text ? [{ ...w, text }] : [];
+  });
+}
+
 export interface TabStaff { top: number; spacing: number; strings: number; left: number; right: number; bars: [number, number][] }
 
 /** Horizontal lines grouped into staves of equal spacing; those of `strings` lines are tab. */
@@ -234,8 +284,8 @@ interface ItemLike { content?: ItemLike[]; notes?: NoteLike[] }
 
 /**
  * A built transcription against the PDF's frets, bar by bar: the notes each bar strikes
- * (a tie's landing is not struck, and tab leaves it unwritten) against the numbers the
- * page prints there. A note the transcription has and the page lacks — or the reverse —
+ * (a tie's landing is not struck; tab usually leaves it unwritten, and where the page
+ * prints it anyway the printed copy is not counted) against the numbers the page prints there. A note the transcription has and the page lacks — or the reverse —
  * is a misreading or a deliberate departure; either way it is named.
  */
 export function compareFrets(bars: DraftBar[], document: { parts: { measures: { sequences: { content: ItemLike[] }[] }[] }[] }):
@@ -256,6 +306,13 @@ export function compareFrets(bars: DraftBar[], document: { parts: { measures: { 
     });
     const page = bars[i]?.columns.flatMap(c => c.notes.map(n => n.replace(/h$/, ''))) ?? [];
     const pdfOnly = [...page];
+    // Some pages print a tie's landing again (While My Guitar Gently Weeps): not a strike the
+    // transcription lacks. One printed copy of each landing is set aside before comparing.
+    for (const n of struck[i] ?? []) {
+      if (!n.id || !landings.has(n.id)) continue;
+      const x = n._x?.mnxLab, k = pdfOnly.indexOf(`${x?.string}/${x?.fret}`);
+      if (k >= 0) pdfOnly.splice(k, 1);
+    }
     const transcriptionOnly = mine.filter(note => { const k = pdfOnly.indexOf(note); if (k < 0) return true; pdfOnly.splice(k, 1); return false; });
     if (transcriptionOnly.length || pdfOnly.length) found.push({ bar: i + 1, transcriptionOnly, pdfOnly });
   }

@@ -62,7 +62,7 @@ import { storedSyncSegments, storedTuningCents } from '../../src/model/recording
 import { heardInScorePitch, verifySync, verdictLines, wavSeconds } from './verifySync.ts';
 import { audibleSounding, deadNoteIds, misfitBars, parseBars, syncRefusal } from './decisions.ts';
 import { barsAlone, checkpointBody, prepareCheckpoint } from './checkpoint.ts';
-import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines } from './pdfTab.ts';
+import { bboxPages, cleanTitle, compareFrets, draftBars, draftTabText, pageTempo, staffTuning, svgLines, visibleWords } from './pdfTab.ts';
 import { createRecordingSync, performedBarBeats } from '../../src/audio/recordingSync.ts';
 import { ZERO } from '../../src/audio/time.ts';
 import { checkStorage } from '../../src/importers/storageCheckCore.ts';
@@ -430,7 +430,10 @@ function pdf() {
     catch (e) { fail(`${cmd} failed (poppler-utils): ${e instanceof Error ? e.message : e}`); }
   };
   const words = bboxPages(run('pdftotext', ['-bbox', file, '-']));
-  const pages = words.map((w, i) => ({ words: w, lines: svgLines(run('pdftocairo', ['-svg', '-f', String(i + 1), '-l', String(i + 1), file, '-'])) }));
+  const pages = words.map((w, i) => {
+    const svg = run('pdftocairo', ['-svg', '-f', String(i + 1), '-l', String(i + 1), file, '-']);
+    return { words: visibleWords(w, svg), lines: svgLines(svg) };
+  });
   const bars = draftBars(pages);
   if (!bars.some(b => b.columns.length)) fail('no fret numbers found as text: a scanned PDF has none to read');
   const title = cleanTitle(/^Title:\s*(.+)$/m.exec(run('pdfinfo', [file]))?.[1]);

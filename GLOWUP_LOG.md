@@ -134,6 +134,7 @@ partly done · blank not yet · *draft* a piece drafted from audio, not yet a tr
 | These Days | Jackson Browne (Ole Kirkeng) | `73a80978aff76f12` |  | Soundslice |  |  |  |
 | Things Behind The Sun | Nick Drake | `3129e94f26a161a2` |  | Soundslice |  |  |  |
 | Vestapol | Stefan Grossman | `d626ac54313aecbb` |  | Soundslice |  |  |  |
+| While My Guitar Gently Weeps | The Beatles (arr. Acoustica) | `b45f007b30e13005` |  | **bar search** 12-15 (run 20) | ✅ 12-15 (PDF + recording) | ✅ 12-15 |  |
 | Wicked game |  | `a8497181ef214b91` |  | Soundslice |  |  |  |
 | With Or Without You | U2 (Jacques Stotzem, trans. Tim Van Roy) | `cb825f7b750b67f4` |  | **bar search** 11-20 |  | ✅ |  |
 | Yankee Doodle |  | `7569b56c26ca752a` |  | no recording |  |  |  |
@@ -145,6 +146,15 @@ Newest first. One entry per glow-up session: what was done, the numbers that say
 worked, the checkpoints it left, and what is still open on the piece. Entries before
 2026-10-29 were reconstructed from RUNS.md, the tab-draft results and the library's
 checkpoints.
+
+### 2026-12-15 — While My Guitar Gently Weeps (arr. Acoustica) · `b45f007b30e13005` new — [run 20](tools/recording-align/RUNS.md#run-20--2026-12-15--while-my-guitar-gently-weeps-acoustica-a-piece-from-a-bought-pdf-and-the-pdf-read-as-drawn)
+
+- A new piece from the arranger's PDF (bought by the owner): 50 bars, `|: 25–32 :|` with two
+  endings, 57 performed. Every bar checked against the PDF's own text.
+- **Notes**: the page prints F3 in bars 29–30 where the arranger plays F#3 (10 of 10, both passes):
+  written as played. Tempo 115 (the page gives none).
+- **Sync**: 57 of 57 bars in the score's order, 94% found against 4% chance. Owner: "lines up well".
+- Open: the intro chords (5–8) and bar 49 are played freely; their notes are right.
 
 ### 2026-12-15 — Smells Like Teen Spirit (arr. Nikola Milovanovic) · `ccef043db55deb0d` — chord ties restored, slides added
 
