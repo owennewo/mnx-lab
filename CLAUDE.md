@@ -87,7 +87,8 @@ build, test, and `git checkout <task>` back.
 
 Self-merging to `main` is expected, not something to ask about — but it is the one moment
 when concurrent work collides, so it runs to a fixed order. **Run it with `npm run land`
-from the worktree**, which does steps 1–7 and stops at the first failure; a hand-typed chain
+from the worktree**, which does steps 1–7 (installing the worktree's dependencies first if
+it has none) and stops at the first failure; a hand-typed chain
 once piped the gate through `tail`, lost its exit code and landed a red build.
 
 1. Commit everything in the worktree; the tree must be clean.
@@ -126,7 +127,8 @@ it is abandoned, superseded, or turns out to be a no-op, whichever comes first.
 cd ~/Work/mnx-lab && npm run worktree:retire -- <task>
 ```
 
-It first stops everything still running from the worktree (a dev server, a smoke's
+It refuses a branch not yet merged into `main` before touching anything, then stops
+everything still running from the worktree (a dev server, a smoke's
 workerd — which ignores SIGTERM and would otherwise hold its port long after the tree is
 gone), then runs `git worktree remove`, `branch -d` (not `-D` — it must already be
 merged) and `worktree prune`, and stops at git's first refusal. A refusal is information: a dirty tree means go look at what is uncommitted before

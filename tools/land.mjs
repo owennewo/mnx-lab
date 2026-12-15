@@ -19,7 +19,7 @@ export class LandingStopped extends Error {}
 const stop = message => { throw new LandingStopped(message); };
 
 /** `root` and the commands are injectable so the tests can land in throwaway repositories. */
-export function land({ root, gate = ['npm', ['run', 'gate']], goldens = ['npm', ['run', 'update:primitives']], log = console.log, plan = false } = {}) {
+export function land({ root, gate = ['npm', ['run', 'gate']], goldens = ['npm', ['run', 'update:primitives']], install = ['npm', ['ci']], log = console.log, plan = false } = {}) {
   const git = (args, cwd = root) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
   const out = (args, cwd) => {
     const r = git(args, cwd);
@@ -33,9 +33,15 @@ export function land({ root, gate = ['npm', ['run', 'gate']], goldens = ['npm', 
   // Step 1: everything committed, and the tools the gate needs in place.
   if (path.resolve(root) === path.resolve(primary) || task === 'main') stop('Land from a worktree on its own branch, not from main.');
   if (out(['status', '--porcelain'])) stop(`Commit everything first; the tree is not clean:\n${out(['status', '--short'])}`);
-  if (!fs.existsSync(path.join(root, 'node_modules'))) stop('No node_modules in this worktree: run npm ci first.');
   if (out(['symbolic-ref', '--quiet', '--short', 'HEAD'], primary) !== 'main') stop(`The primary checkout is not on main: ${primary}`);
-  if (plan) { log(`would land ${task}: fetch, rebase on origin/main, goldens if reached, the gate, fast-forward main in ${primary}, push`); return { landed: false, task }; }
+  // A fresh worktree has no dependencies (they are never shared): install them rather
+  // than refuse, so a one-line change lands without a setup step to forget.
+  const bare = !fs.existsSync(path.join(root, 'node_modules'));
+  if (plan) { log(`would land ${task}: ${bare ? 'npm ci, ' : ''}fetch, rebase on origin/main, goldens if reached, the gate, fast-forward main in ${primary}, push`); return { landed: false, task }; }
+  if (bare) {
+    log('▶ no node_modules in this worktree: installing');
+    if (run(install) !== 0 || !fs.existsSync(path.join(root, 'node_modules'))) stop('Installing the dependencies failed: nothing was merged.');
+  }
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     // Step 2: rebase, never merge. A conflict stays in the tree for whoever is landing to resolve.

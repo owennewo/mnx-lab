@@ -48,13 +48,19 @@ it('a red gate merges nothing', () => {
   expect(heads().main).toBe(before.main);
   expect(heads().origin).toBe(before.origin);
 });
-it('refuses an uncommitted tree, main itself, and a worktree with no dependencies, before running anything', () => {
+it('refuses an uncommitted tree and main itself, before running anything', () => {
   fs.writeFileSync(path.join(worktree, 'loose.txt'), 'x');
   expect(() => go({ gate: FAIL })).toThrow('not clean');
   fs.rmSync(path.join(worktree, 'loose.txt'));
   expect(() => land({ root: primary, gate: PASS, log: quiet })).toThrow('from a worktree');
+});
+it('installs a worktree with no dependencies first, and merges nothing if that fails', () => {
   fs.rmSync(path.join(worktree, 'node_modules'), { recursive: true });
-  expect(() => go()).toThrow('npm ci');
+  const before = heads();
+  expect(() => go({ install: FAIL })).toThrow('Installing the dependencies failed');
+  expect(heads().main).toBe(before.main);
+  expect(go({ install: ['mkdir', ['node_modules']] })).toMatchObject({ landed: true });
+  expect(fs.existsSync(path.join(worktree, 'node_modules'))).toBe(true);
 });
 it('rebases on what landed first', () => {
   someoneLands('theirs.txt');
