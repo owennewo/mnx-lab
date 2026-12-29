@@ -1,0 +1,295 @@
+// The play-along view's machinery without a browser (docs/play-along.md): the timeline a document
+// becomes, where the layouts put it, how the cursor moves, Keep up on a manual clock, and the
+// simulated player's follower, which is told nothing after the start.
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { HostPort } from '../../src/audio/hostBackend.ts';
+import { compilePerformance } from '../../src/audio/performance.ts';
+import { barAt, type Estimate, type Place } from '../../src/follow/contract.ts';
+import type { MnxStructure } from '../../src/model/mnx.ts';
+import { KeepUp, countInBeats, tempoRange } from '../../src/playalong/keepUp.ts';
+import { RowsLayout, StripLayout } from '../../src/playalong/layout.ts';
+import { CursorMotion } from '../../src/playalong/motion.ts';
+import { PASSAGES } from '../../src/playalong/passages.ts';
+import { Rehearsal, SimulatedPlayer, StandInTracker, type Pluck } from '../../src/playalong/simulation.ts';
+import { divisionsOf, makeTimeline, type Timeline } from '../../src/playalong/timeline.ts';
+// @ts-expect-error plain mjs
+import { computeExtensionVerdict, createContext } from '../verify/check-scenarios.mjs';
+
+const fixture = (name: string): MnxStructure =>
+  JSON.parse(fs.readFileSync(path.join(import.meta.dirname, '../../converters/fixtures', `${name}.mnx.json`), 'utf8'));
+function read(document: MnxStructure) {
+  const compiled = compilePerformance(document);
+  if (!compiled.ok) throw new Error(JSON.stringify(compiled.diagnostics));
+  const made = makeTimeline(document, compiled.performance);
+  if (!made.ok) throw new Error(made.message);
+  return { document, performance: compiled.performance, timeline: made.timeline };
+}
+type Item = Record<string, unknown>;
+const quarter = (string: number, step: string, octave: number, extra: Item = {}): Item =>
+  ({ duration: { base: 'quarter' }, notes: [{ pitch: { step, octave }, ...extra, _x: { mnxLab: { string } } }] });
+const rest = (base: string): Item => ({ duration: { base }, rest: {} });
+const strings = [['E', 4], ['B', 3], ['G', 3], ['D', 3], ['A', 2], ['E', 2]].map(([step, octave], i) => ({ string: i + 1, pitch: { step, octave } }));
+function score(measures: { global?: Item; content: Item[] }[], tuned: unknown[] | null = strings): MnxStructure {
+  return {
+    mnx: { version: 1 }, global: { measures: measures.map(m => m.global ?? {}) },
+    parts: [{ measures: measures.map(m => ({ sequences: [{ content: m.content }] })), ...(tuned ? { _x: { mnxLab: { strings: tuned } } } : {}) }],
+  } as unknown as MnxStructure;
+}
+const time = (count: number, unit: number) => ({ time: { count, unit } });
+
+describe('the timeline', () => {
+  it('writes repeats out: each pass is its own place, with its own notes', () => {
+    const { timeline } = read(score([
+      { global: { ...time(2, 4), repeatStart: {}, repeatEnd: { times: 2 } }, content: [quarter(1, 'E', 4), quarter(2, 'C', 4)] },
+    ]));
+    expect(timeline.bars.map(b => [b.from, b.to, b.label])).toEqual([[0, 2, 'Bar 1'], [2, 4, 'Bar 1, 2nd time']]);
+    expect(timeline.notes.map(n => [n.beat, n.string, n.text])).toEqual([[0, 1, '0'], [1, 2, '1'], [2, 1, '0'], [3, 2, '1']]);
+    expect(new Set(timeline.notes.map(n => n.id)).size).toBe(4);
+    expect(timeline.bars.map(b => b.meter)).toEqual(['2/4', null]);
+  });
+  it('counts a pickup and a compound bar in their own beats', () => {
+    const { timeline } = read(score([
+      { global: time(1, 4), content: [quarter(1, 'E', 4)] },
+      { global: time(6, 8), content: [rest('quarter'), quarter(1, 'E', 4), quarter(1, 'E', 4)] },
+    ]));
+    expect(timeline.bars.map(b => [b.from, b.to])).toEqual([[0, 1], [1, 4]]);
+    expect(timeline.pulses.map(p => [p.from, p.count])).toEqual([[0, 1], [1, 1], [2.5, 2]]);
+  });
+  it('strikes a tied note once, and it rings for both', () => {
+    const { timeline } = read(score([
+      { global: time(2, 4), content: [quarter(1, 'E', 4, { id: 'a', ties: [{ target: 'b' }] }), quarter(1, 'E', 4, { id: 'b' })] },
+    ]));
+    expect(timeline.notes.map(n => [n.beat, n.duration])).toEqual([[0, 2]]);
+  });
+  it('shows a rest only where the part is silent', () => {
+    const silent = score([{ global: time(2, 4), content: [quarter(1, 'E', 4), rest('quarter')] }]);
+    expect(read(silent).timeline.rests).toEqual([{ beat: 1, duration: 1 }]);
+    const voices = silent.parts[0]!.measures[0]!.sequences!;
+    voices.push({ content: [rest('quarter'), quarter(6, 'E', 2)] } as never);
+    expect(read(silent).timeline.rests).toEqual([]);
+  });
+  it('reads any number of strings, and assumes none', () => {
+    const bass = score([{ global: time(1, 4), content: [quarter(4, 'E', 2)] }], strings.slice(2));
+    expect(read(bass).timeline.strings).toEqual([3, 4, 5, 6]);
+    const document = score([{ global: time(1, 4), content: [quarter(1, 'E', 4)] }], null), compiled = compilePerformance(document);
+    expect(compiled.ok && makeTimeline(document, compiled.performance)).toMatchObject({ ok: false });
+  });
+  it('divides a beat as finely as its notes need', () => {
+    expect(divisionsOf([0], false)).toBe(2);
+    expect(divisionsOf([0, 1 / 3, 2 / 3], false)).toBe(3);
+    expect(divisionsOf([0, 0.25], false)).toBe(4);
+    expect(divisionsOf([0, 1 / 3], true)).toBe(3);
+  });
+});
+
+describe('the built-in passages', () => {
+  it.each(PASSAGES.map(p => [p.title, p] as const))('%s is a valid document of four bars played twice', async (_, passage) => {
+    const document = await passage.load(), schemas = createContext();
+    expect(schemas.validateMnx(document), JSON.stringify(schemas.validateMnx.errors)).toBe(true);
+    expect(computeExtensionVerdict(document, schemas)).toMatchObject({ verdict: 'valid' });
+    const { timeline } = read(document);
+    expect(timeline.title).toBe(passage.title);
+    expect(timeline.bars).toHaveLength(8);
+    expect(timeline.end).toBe(32);
+    expect(timeline.notes.every(n => /^(\d+)$/.test(n.text))).toBe(true);
+  });
+});
+
+const songs = ['House-of-the-Rising-Sun', 'Sun-did-glide', 'Vestapol', 'Triplets-and-graces'];
+describe('the layouts', () => {
+  it.each(songs)('%s: time runs left to right with every beat in its row, at any width', name => {
+    const { timeline } = read(fixture(name));
+    for (const [w, h] of [[360, 420], [800, 600], [1600, 900]] as const)
+      for (const layout of [new RowsLayout(timeline, w, h), new StripLayout(timeline, w, h)]) {
+        expect(layout.rows[0]!.from).toBe(0);
+        expect(layout.rows.at(-1)!.to).toBe(timeline.end);
+        layout.rows.forEach((row, r) => {
+          expect(row.from).toBe(r ? layout.rows[r - 1]!.to : 0);
+          let before = -Infinity;
+          for (let b = row.from; b <= row.to; b += 0.125) {
+            const x = layout.x(b, r);
+            expect(x).toBeGreaterThan(before);
+            before = x;
+          }
+          if (layout instanceof RowsLayout && row.to - row.from <= 4) expect(row.right).toBeLessThanOrEqual(w);
+        });
+      }
+  });
+});
+
+const place = (beat: number, probability = 1, spread = 0, beatsPerSecond = 2): Place =>
+  ({ beat, from: beat - spread, to: beat + spread, probability, beatsPerSecond });
+const estimate = (audioTime: number, places: Place[], stopped = 0): Estimate => ({ audioTime, phase: 'following', stopped, places, notes: [] });
+describe('the cursor', () => {
+  it('shows a certain place exactly, with no doubt around it', () => {
+    const cursor = new CursorMotion();
+    for (let t = 0; t < 2; t += 1 / 60) { cursor.receive(estimate(t, [place(t * 2)])); cursor.frame(t, 1 / 60); expect(cursor.beat).toBeCloseTo(t * 2, 9); }
+    expect([cursor.back, cursor.ahead, cursor.doubt]).toEqual([0, 0, 0]);
+  });
+  it('makes up for a late estimate once, from the moment it describes', () => {
+    const cursor = new CursorMotion(), late = 0.2;
+    for (let t = 0; t < 4; t += 1 / 60) { cursor.receive(estimate(t - late, [place((t - late) * 2, 0.95, 0.1)])); cursor.frame(t, 1 / 60); }
+    expect(Math.abs(cursor.beat - 8)).toBeLessThan(0.1);
+  });
+  it('glides through a wobble without going backwards, and moves only for a rival that lasts', () => {
+    const cursor = new CursorMotion();
+    let before = 0;
+    for (let t = 0; t < 3; t += 1 / 60) {
+      const blip = t > 1 && t < 1.1;
+      cursor.receive(estimate(t, blip ? [place(20, 0.8, 0.2), place(t * 2, 0.2, 0.2)] : [place(t * 2 + 0.15 * Math.sin(t * 9), 0.9, 0.2)]));
+      cursor.frame(t, 1 / 60);
+      expect(cursor.beat).toBeGreaterThanOrEqual(before);
+      before = cursor.beat;
+    }
+    expect(cursor.beat).toBeLessThan(7);
+    for (let t = 3; t < 3.6; t += 1 / 60) { cursor.receive(estimate(t, [place(20, 0.95, 0.1, 0)])); cursor.frame(t, 1 / 60); }
+    expect(cursor.beat).toBeCloseTo(20, 1);
+  });
+  it('does not take waiting for the first note for a stop', () => {
+    const cursor = new CursorMotion();
+    for (let t = 0; t < 3; t += 1 / 60) { cursor.receive({ ...estimate(t, [place(0, 1, 0, 0)], 1), phase: 'waiting' }); cursor.frame(t, 1 / 60); }
+    expect([cursor.waiting, cursor.stoppedFor]).toEqual([true, 0]);
+  });
+});
+
+/** The synth's port on a clock moved by hand. */
+function keepUpRig({ document, performance, timeline }: ReturnType<typeof read>, bpm = 120) {
+  let now = 0, handles = 0;
+  const timers = new Map<number, { at: number; fn: () => void }>(), clicks: { at: number; countIn: boolean }[] = [], notes: number[] = [];
+  const port: HostPort = {
+    now: () => now, unlock: async () => {}, configure() {}, cancel() {}, setVolume() {}, dispose() {}, setLevels() {},
+    schedule: batch => { for (const n of batch.notes ?? []) notes.push(n.at); },
+    click: (at, _accent, countIn = false) => { clicks.push({ at, countIn }); },
+  };
+  const keepUp = new KeepUp(performance, document, timeline, port, bpm, () => {}, { timers: {
+    setTimeout: (fn, ms) => { timers.set(++handles, { at: now + ms / 1000, fn }); return handles; },
+    clearTimeout: handle => { timers.delete(handle as number); },
+  } });
+  const run = async (seconds: number, each: (e: Estimate) => void = () => {}) => {
+    const until = now + seconds;
+    while (now < until - 1e-9) {
+      now += 0.01;
+      for (const [handle, t] of [...timers]) if (t.at <= now) { timers.delete(handle); t.fn(); }
+      await Promise.resolve();
+      each(keepUp.estimate(now));
+    }
+  };
+  return { keepUp, clicks, notes, run, beat: () => keepUp.estimate(now).places[0]!.beat };
+}
+const four = () => read(score(Array.from({ length: 4 }, (_, i) => ({
+  ...(i ? {} : { global: { ...time(4, 4), tempos: [{ bpm: 120, value: { base: 'quarter' } }] } }),
+  content: [1, 2, 3, 4].map(() => quarter(1, 'E', 4)),
+}))));
+describe('Keep up', () => {
+  it('counts a bar in, then plays at the tempo chosen with the cursor on the sound', async () => {
+    const { keepUp, clicks, notes, run, beat } = keepUpRig(four(), 60);
+    expect(keepUp.estimate(0).phase).toBe('waiting');
+    await keepUp.play();
+    await run(2);
+    expect(keepUp.counting).toMatchObject({ of: 4 });
+    expect(beat()).toBe(0);
+    await run(4.25);
+    expect(clicks.filter(c => c.countIn)).toHaveLength(4);
+    // Four beats of count at 60 bpm and the quarter second the synth is kept supplied by.
+    expect(notes[0]).toBeCloseTo(clicks[0]!.at + 4, 6);
+    expect(beat()).toBeCloseTo(2, 1);
+    const e = keepUp.estimate(1);
+    expect(e).toMatchObject({ phase: 'following', stopped: 0, notes: [] });
+    expect(e.places).toEqual([{ beat: e.places[0]!.beat, from: e.places[0]!.beat, to: e.places[0]!.beat, probability: 1, beatsPerSecond: 1 }]);
+    keepUp.dispose();
+  });
+  it('goes back and on by bars, and counts in again from there', async () => {
+    const { keepUp, run, beat } = keepUpRig(four());
+    await keepUp.play();
+    await run(2 + 0.25 + 2.5);
+    expect(barAt(four().timeline.bars, beat())).toBe(1);
+    await keepUp.step(1);
+    expect(beat()).toBe(8);
+    await run(1);
+    expect(keepUp.counting).not.toBeNull();
+    await keepUp.step(-1);
+    await keepUp.step(-1);
+    await keepUp.step(-1);
+    expect(beat()).toBe(0);
+    await run(2.6);
+    expect(beat()).toBeGreaterThan(0);
+    keepUp.dispose();
+  });
+  it('pauses where it is and picks up from the start of that bar', async () => {
+    const { keepUp, run, beat } = keepUpRig(four());
+    await keepUp.play();
+    await run(2.25 + 3);
+    keepUp.pause();
+    expect(beat()).toBeCloseTo(6, 1);
+    expect(keepUp.estimate(0)).toMatchObject({ phase: 'following', stopped: 1 });
+    await keepUp.play();
+    expect([beat(), keepUp.playing]).toEqual([4, true]);
+    keepUp.dispose();
+  });
+  it('stops at the end and stands at the beginning again', async () => {
+    const { keepUp, run, beat } = keepUpRig(four(), 240);
+    await keepUp.play();
+    await run(1 + 0.25 + 4.5);
+    expect([keepUp.playing, beat()]).toEqual([false, 0]);
+    await keepUp.play();
+    expect(keepUp.playing).toBe(true);
+    keepUp.dispose();
+  });
+  it('counts only the part of the bar a pickup leaves out, and never less than two beats', () => {
+    expect([countInBeats(4, 4), countInBeats(1, 4), countInBeats(3, 4), countInBeats(1, 3)]).toEqual([4, 3, 5, 2]);
+  });
+  it('offers the tempos the synth can play', () => {
+    expect(tempoRange({ bpm: 100 })).toEqual({ min: 25, max: 200 });
+  });
+});
+
+/** Play, then compare the follower's likeliest place with the truth. */
+function follow(timeline: Timeline, seconds: number, act: (t: number, player: SimulatedPlayer) => void) {
+  const start = { score: timeline, from: 0, bpm: 90 }, player = new SimulatedPlayer(start, () => 0.5), tracker = new StandInTracker(start);
+  const out: { t: number; truth: number; estimate: Estimate }[] = [], dt = 1 / 30;
+  for (let i = 1; i * dt <= seconds; i++) {
+    const t = i * dt, plucks: Pluck[] = [];
+    act(t, player);
+    player.advance(t, p => plucks.push(p));
+    out.push({ t, truth: player.at(t), estimate: tracker.step(t, dt, plucks) });
+  }
+  return out;
+}
+describe('the simulated player and its stand-in follower', () => {
+  it('waits for the first note, follows it, and finds the player again after they go back', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load());
+    let acted = false;
+    const trace = follow(timeline, 22, (t, player) => { if (t > 12 && !acted) { acted = true; player.act('back'); } });
+    expect(trace[0]!.estimate.phase).toBe('waiting');
+    const error = (from: number, to: number) => {
+      const errors = trace.filter(s => s.t > from && s.t < to).map(s => Math.abs(s.estimate.places[0]!.beat - s.truth)).sort((a, b) => a - b);
+      return errors[Math.floor(errors.length / 2)]!;
+    };
+    expect(error(3, 12)).toBeLessThan(0.3);
+    expect(error(17, 22)).toBeLessThan(0.3);
+    const heard = trace.filter(s => s.t < 12).flatMap(s => s.estimate.notes);
+    expect(heard.filter(n => n.result === 'heard').length).toBeGreaterThan(20);
+    expect(heard.filter(n => n.result === 'missed').length).toBeLessThan(3);
+  });
+  it('comes to believe a stop, and says wrong notes were missed', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load());
+    let step = 0;
+    const trace = follow(timeline, 16, (t, player) => {
+      if (t > 5 && step === 0) { step++; player.act('wrong'); }
+      if (t > 12 && step === 1) { step++; player.act('stop'); }
+    });
+    expect(trace.at(-1)!.estimate.stopped).toBeGreaterThan(0.8);
+    expect(trace.flatMap(s => s.estimate.notes).some(n => n.result === 'missed')).toBe(true);
+  });
+  it('runs on one clock and ends with the piece', async () => {
+    const { timeline } = read(await PASSAGES[1]!.load());
+    const rehearsal = new Rehearsal({ score: timeline, from: 0, bpm: 120 }, () => 0.5);
+    rehearsal.act('steady');
+    let estimates = 0;
+    for (let t = 0; t < 20 && !rehearsal.player.finished; t += 1 / 60) rehearsal.tick(t, 0, () => {}, () => estimates++);
+    expect(rehearsal.player.finished).toBe(true);
+    expect(estimates).toBeGreaterThan(400);
+  });
+});

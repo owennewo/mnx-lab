@@ -1,0 +1,239 @@
+/**
+ * A document as the play-along view reads it: one part's notes on their strings along a line of
+ * quarter-note beats, repeats written out (docs/play-along.md). Pure.
+ *
+ * It is a `FollowScore`, so what the view draws and what a follower listens for are the same
+ * notes under the same ids. Everything is taken from the compiled performance — the synth's own
+ * reading of the document — so the cursor, the sound and the ink cannot disagree about when.
+ */
+import { resolveEventPositions, tabPositionContext } from '../engine/tab/guitarPositions.ts';
+import { ZERO, add, compare, createTempoMap, divide, subtract, type Rational } from '../audio/time.ts';
+import { beatGrid, documentMeter } from '../audio/practice.ts';
+import { occurrencesOf } from '../audio/playbackPosition.ts';
+import { performancePositionAt } from '../audio/scorePosition.ts';
+import type { Performance } from '../audio/performanceTypes.ts';
+import { documentTitle, type MnxNote, type MnxStructure } from '../model/mnx.ts';
+import { chordSymbolDisplay } from '../model/harmony.ts';
+import { forEachNoteAddress } from '../model/noteWalk.ts';
+import { restSpansOf } from '../model/restSpans.ts';
+import type { Beat, FollowBar, FollowNote, FollowScore } from '../follow/contract.ts';
+
+export type RightFinger = 'p' | 'i' | 'm' | 'a' | 'c';
+export interface PlayNote extends FollowNote {
+  /** 1 is the highest-pitched string. */
+  readonly string: number;
+  /** What to print in the note: its fret, or × for a dead note. */
+  readonly text: string;
+  /** The right-hand finger that plucks it, where the document says. */
+  readonly finger: RightFinger | null;
+  /** The string is still at this fret from its last note in the bar: drawn small. */
+  readonly same: boolean;
+  /** Slurred (hammered on or pulled off) from the note this many notes before it in `notes`; 0: struck. */
+  readonly slurredFrom: number;
+  /** What the note asks for that this view does not draw yet, as tab books abbreviate it. */
+  readonly techniques: readonly string[];
+}
+export interface PlayRest {
+  readonly beat: Beat;
+  readonly duration: number;
+}
+/** A counted beat, whatever length the time signature gives it. */
+export interface Pulse {
+  readonly from: Beat;
+  readonly to: Beat;
+  /** Its number in the bar. */
+  readonly count: number;
+  /** How many equal parts the notes in it divide it into. */
+  readonly divisions: number;
+}
+export interface PlayBar extends FollowBar {
+  /** Its place in the performance; what the synth calls it. */
+  readonly ordinal: number;
+  readonly label: string;
+  readonly section: string | null;
+  /** The time signature, where it changes. */
+  readonly meter: string | null;
+  readonly chords: readonly { readonly beat: Beat; readonly text: string }[];
+}
+export interface Timeline extends FollowScore {
+  readonly title: string;
+  readonly partIndex: number;
+  /** String numbers, top line first. */
+  readonly strings: readonly number[];
+  readonly notes: readonly PlayNote[];
+  readonly bars: readonly PlayBar[];
+  readonly pulses: readonly Pulse[];
+  readonly rests: readonly PlayRest[];
+  /** The opening tempo as written, in quarter notes a minute. */
+  readonly bpm: number;
+}
+export type TimelineResult = { ok: true; timeline: Timeline } | { ok: false; message: string };
+
+const FOUR = 4;
+const beats = (position: Rational): Beat => (Number(position.num) / Number(position.den)) * FOUR;
+const DIVISIONS = [2, 3, 4, 6, 8, 12, 16] as const;
+const ORDINALS = ['', '', '2nd', '3rd'];
+const time = (pass: number) => `${ORDINALS[pass] ?? `${pass}th`} time`;
+
+/** The fewest equal parts of a beat that every onset in it lands on. */
+export function divisionsOf(fractions: readonly number[], compound: boolean): number {
+  const usual = compound ? 3 : 2;
+  const lands = (d: number) => fractions.every(f => Math.abs(f * d - Math.round(f * d)) < 0.02);
+  return DIVISIONS.find(d => d >= usual && lands(d)) ?? usual;
+}
+
+/** The first part with strings to play it on, or -1. */
+export function stringedPart(document: MnxStructure): number {
+  return document.parts.findIndex(part => tabPositionContext(part) !== null);
+}
+
+function techniquesOf(note: MnxNote): string[] {
+  const t = note._x?.mnxLab?.tab?.technique;
+  if (!t) return [];
+  return [
+    t.bend ? 'bend' : '', t.slide ? 'slide' : '', t.vibrato ? 'vib.' : '',
+    t.harmonic ? 'harm.' : '', t.palmMute ? 'P.M.' : '',
+  ].filter(Boolean);
+}
+function fingerOf(note: MnxNote): RightFinger | null {
+  const f = note._x?.mnxLab?.fingering;
+  return f?.hand === 'right' && /^[pimac]$/.test(f.finger) ? (f.finger as RightFinger) : null;
+}
+
+export function makeTimeline(document: MnxStructure, performance: Performance, partIndex = stringedPart(document)): TimelineResult {
+  const part = document.parts[partIndex];
+  const context = tabPositionContext(part);
+  // No instrument is ever assumed: without strings there is no tab to draw.
+  if (!part || !context) return { ok: false, message: 'This score does not say what strings it is played on, so there is no tab to follow.' };
+  if (!performance.measures.length) return { ok: false, message: 'This score has no bars.' };
+
+  // Where each written note sits on the strings.
+  const placed = new Map<string, { note: MnxNote; string: number; text: string }>();
+  const targets = new Map<string, string>(); // slurred-to key ← slurred-from key
+  forEachNoteAddress(document, address => {
+    if (address.partIndex !== partIndex) return;
+    const at = resolveEventPositions(address.event.notes ?? [], context)[address.noteIndex];
+    if (!at) return;
+    const technique = address.note._x?.mnxLab?.tab?.technique;
+    if (technique?.hammerPull) targets.set(technique.hammerPull.target, address.key);
+    placed.set(address.key, { note: address.note, string: at.str, text: technique?.dead ? '×' : String(at.touch ?? at.fret) });
+  });
+
+  const voices = new Map(performance.voices.map(v => [v.id, v]));
+  const written = new Map(performance.written.map(w => [w.id, w]));
+  const measures = performance.measures;
+  let meter = '';
+  const bars = measures.map((m, i): PlayBar => {
+    let time: { count: number; unit: number } | undefined;
+    for (let b = m.measureIndex; b >= 0 && !time; b--) time = document.global.measures[b]?.time ?? undefined;
+    const now = time ? `${time.count}/${time.unit}` : meter, changed = now !== meter;
+    meter = now;
+    return { ...barOf(document, performance, m.ordinal, i), meter: changed ? now : null };
+  });
+
+  // Sounded notes, not written ones: a tied note is one note, struck once.
+  type Draft = { -readonly [K in keyof PlayNote]: PlayNote[K] } & { key: string; ordinal: number };
+  const notes: Draft[] = [];
+  const used = new Map<string, number>();
+  for (const s of performance.sounding) {
+    if (voices.get(s.voice)?.partIndex !== partIndex) continue;
+    const w = written.get(s.writtenIds[0]!), at = w && placed.get(w.noteKey);
+    if (!w || !at) continue;
+    const again = used.get(w.id) ?? 0;
+    used.set(w.id, again + 1);
+    notes.push({
+      id: again ? `${w.id}#${again}` : w.id, key: w.noteKey, ordinal: w.ordinal,
+      beat: beats(s.position), duration: beats(s.duration), midi: s.midi, string: at.string, text: at.text,
+      finger: fingerOf(at.note), same: false, slurredFrom: 0, techniques: again ? [] : techniquesOf(at.note),
+    });
+  }
+  notes.sort((a, b) => a.beat - b.beat || a.string - b.string);
+  const last = new Map<number, Draft>(), byKey = new Map<string, number>();
+  notes.forEach((n, i) => {
+    const before = last.get(n.string);
+    n.same = before !== undefined && before.ordinal === n.ordinal && before.text === n.text;
+    last.set(n.string, n);
+    const from = targets.get(n.key), index = from === undefined ? undefined : byKey.get(from);
+    if (index !== undefined && notes[index]!.string === n.string) n.slurredFrom = i - index;
+    byKey.set(n.key, i);
+  });
+
+  const meterOf = documentMeter(performance, document);
+  const grid = beatGrid(performance, meterOf);
+  const end = beats(measures.reduce((e, m) => (compare(add(m.position, m.duration), e) > 0 ? add(m.position, m.duration) : e), ZERO));
+  // A grace note is squeezed in before the beat it leans on: it says nothing about how the beat divides.
+  const onsets = notes.filter(n => compare(written.get(n.id.split('#')[0]!)?.metricDuration ?? ZERO, ZERO) > 0).map(n => n.beat);
+  const pulses: Pulse[] = [];
+  let o = 0;
+  grid.forEach((g, i) => {
+    const next = grid[i + 1], from = beats(g.position), to = next ? beats(next.position) : end;
+    const { beat } = meterOf(g.ordinal), pulse = Math.max(1e-6, to - from), inside: number[] = [];
+    while (o < onsets.length && onsets[o]! < to - 1e-6) {
+      if (onsets[o]! >= from - 1e-6) inside.push((onsets[o]! - from) / pulse);
+      o++;
+    }
+    const position = divide(g.metricOffset, beat);
+    pulses.push({ from, to, count: Number(position.num / position.den) + 1, divisions: divisionsOf(inside, beat.num === 3n) });
+  });
+
+  const tempo = createTempoMap(performance.tempo).changes;
+  const opening = tempo[0] ? Number(tempo[0].quarterBpm.num) / Number(tempo[0].quarterBpm.den) : 120;
+  const scales: { beat: Beat; scale: number }[] = [];
+  for (const t of tempo) {
+    const scale = Number(t.quarterBpm.num) / Number(t.quarterBpm.den) / opening;
+    if (scale !== (scales.at(-1)?.scale ?? 1)) scales.push({ beat: beats(t.position), scale });
+  }
+
+  return {
+    ok: true,
+    timeline: {
+      title: documentTitle(document) ?? 'Untitled', partIndex, strings: context.strings.map(s => s.string).sort((a, b) => a - b),
+      notes: notes.map(({ key: _key, ordinal: _ordinal, ...note }) => note),
+      bars, pulses, rests: restsOf(document, performance, partIndex, notes), end, tempo: scales, bpm: opening,
+    },
+  };
+}
+
+function barOf(document: MnxStructure, performance: Performance, ordinal: number, index: number): Omit<PlayBar, 'meter'> {
+  const m = performance.measures[index]!, global = document.global.measures[m.measureIndex];
+  const from = beats(m.position), to = beats(add(m.position, m.duration));
+  const again = occurrencesOf(performance, m.measureIndex) > 1 && m.occurrence > 1;
+  const chords = (global?._x?.mnxLab?.harmonies ?? []).flatMap(h => {
+    const offset = { num: BigInt(h.location.fraction[0]), den: BigInt(h.location.fraction[1]) };
+    const at = performancePositionAt(performance, { ordinal, metricOffset: offset }, 'after');
+    return at.ok && beats(at.value) < to - 1e-6 ? [{ beat: beats(at.value), text: chordSymbolDisplay(h) }] : [];
+  });
+  return {
+    ordinal, from, to,
+    label: `Bar ${global?.number ?? m.measureIndex + 1}${again ? `, ${time(m.occurrence)}` : ''}`,
+    section: global?.section?.label ?? global?.rehearsal?.label ?? null,
+    chords,
+  };
+}
+
+/** Where nothing in the part sounds and a rest is written: one mark for however many voices rest there. */
+function restsOf(document: MnxStructure, performance: Performance, partIndex: number, notes: readonly FollowNote[]): PlayRest[] {
+  const byMeasure = new Map<number, { start: Rational; duration: Rational }[]>();
+  for (const r of restSpansOf(document))
+    if (r.partIndex === partIndex) byMeasure.set(r.measureIndex, [...(byMeasure.get(r.measureIndex) ?? []), r]);
+  const rests = new Map<number, PlayRest>();
+  for (const m of performance.measures)
+    for (const r of byMeasure.get(m.measureIndex) ?? []) {
+      if (compare(r.start, m.from) < 0 || compare(add(r.start, r.duration), m.until) > 0) continue;
+      const at = performancePositionAt(performance, { ordinal: m.ordinal, metricOffset: r.start }, 'after');
+      if (!at.ok) continue;
+      const beat = beats(at.value), duration = beats(subtract(add(r.start, r.duration), r.start));
+      if (!rests.has(beat) || rests.get(beat)!.duration < duration) rests.set(beat, { beat, duration });
+    }
+  const candidates = [...rests.values()].sort((a, b) => a.beat - b.beat);
+  // Notes are in time order, so one that sounds into the rest started before the rest ends.
+  let first = 0, ringing = 0;
+  return candidates.filter(r => {
+    while (first < notes.length && notes[first]!.beat < r.beat - 1e-6) {
+      ringing = Math.max(ringing, notes[first]!.beat + notes[first]!.duration);
+      first++;
+    }
+    const next = notes[first];
+    return ringing <= r.beat + 1e-6 && !(next && next.beat < r.beat + r.duration - 1e-6);
+  });
+}

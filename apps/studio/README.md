@@ -30,6 +30,9 @@ apps/studio/
   src/PiecePage.ts       #/piece/<id>    the canonical .gp, converted in src/importers, into
                                          <mnx-score-frame> holding <mnx-document-viewer> +
                                          <mnx-player>, one binding
+  src/PlayPage.ts        #/play, #/play/<id>   a piece, a passage or a file in <mnx-play-along>:
+                                         read-only, a few bars and a moving cursor
+                                         (docs/play-along.md)
   src/session.ts         /api/library/me at boot; sign-in is re-entering the page
 ```
 

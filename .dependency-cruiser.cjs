@@ -7,12 +7,14 @@
 //   model → engine · audio · edit · corpus · storage · importers   (peers over the model;
 //                                             importers also reach converters/)
 //   edit  → assist                          (assist carries ops; edit owns them)
-//   engine · audio · edit · model → elements   (the embeddable surface; edit since the
+//   model · audio → follow                  (what a follower is told and says back)
+//   engine · audio · follow · model → playalong   (the play-along view; no editor, no elements)
+//   engine · audio · edit · playalong · model → elements   (the embeddable surface; edit since the
 //                                             editor's mount was promoted — editorHost.ts)
 //   elements → workbench                    (workbench shell — leaf)
 //   workbench · elements → entries          (build faces)
 //   worker: model + assist only             (sibling ceiling; DOM-free)
-//   apps/studio: model · engine · audio · elements · storage   (the consumer shell — leaf)
+//   apps/studio: model · engine · audio · playalong · elements · storage   (the consumer shell — leaf)
 //   harness: anything except the shells     (exercises the machinery headlessly)
 
 /** Allow a layer to depend only on the listed layers (plus itself and node_modules). */
@@ -69,6 +71,8 @@ module.exports = {
     layerRule('storage-over-model', 'src/storage', ['src/model']),
     layerRule('importers-over-model', 'src/importers', ['src/model', 'converters']),
     layerRule('assist-carries-ops', 'src/assist', ['src/model', 'src/edit']),
+    layerRule('follow-over-model', 'src/follow', ['src/model', 'src/audio']),
+    layerRule('playalong-over-engine-audio-follow', 'src/playalong', ['src/model', 'src/engine', 'src/audio', 'src/follow']),
     // `src/edit` since 2026-09-17 (roadmap: core-editor-element-promotion): the
     // editor's MOUNT lives in elements/ so both shells share one. The viewer and
     // the player cannot reach edit/ — editorHost.ts and its editor surfaces can —
@@ -77,7 +81,9 @@ module.exports = {
       'src/model',
       'src/engine',
       'src/audio',
-      'src/edit'
+      'src/edit',
+      'src/follow',
+      'src/playalong'
     ]),
     layerRule('workbench-is-a-leaf-consumer', 'src/workbench', [
       'src/model',
@@ -103,7 +109,7 @@ module.exports = {
       from: { path: '^apps/studio/' },
       to: {
         path: '^(src|worker|apps|harness|converters|experiments)/',
-        pathNot: '^apps/studio/|^src/(model|engine|audio|edit|elements|storage|importers)/|^worker/generated/'
+        pathNot: '^apps/studio/|^src/(model|engine|audio|edit|playalong|elements|storage|importers)/|^worker/generated/'
       }
     },
     {
