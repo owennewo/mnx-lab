@@ -27,7 +27,7 @@ export function readPlayAlongSettings(raw: string | null): PlayAlongSettings {
   if (!stored || typeof stored !== 'object') return settings;
   if (stored.mode === 'simulated') settings.mode = 'simulated';
   if (stored.layout === 'strip') settings.layout = 'strip';
-  for (const key of ['sound', 'click', 'truth'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
+  for (const key of ['sound', 'click', 'truth', 'left', 'right'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
   return settings;
 }
 

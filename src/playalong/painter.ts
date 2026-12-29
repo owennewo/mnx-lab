@@ -8,6 +8,8 @@ import { barsIn, clamp, lastFrom, type Layout } from './layout.ts';
 import type { CursorMotion } from './motion.ts';
 import type { PlayNote, PlayRest, RightFinger } from './timeline.ts';
 
+/** Which hands' fingers to show. */
+export interface Hands { readonly left: boolean; readonly right: boolean }
 /** Resolved CSS colours, `rgb()` or `rgba()`. */
 export interface Palette {
   paper: string; ink: string; soft: string; line: string; beat: string;
@@ -31,6 +33,7 @@ export interface Scene {
   /** Where play would start again, when that is not simply where the cursor is. */
   prompt: string | null;
   truth: Beat | null;
+  hands: Hands;
 }
 
 const FONT = 'Archivo, system-ui, sans-serif';
@@ -120,7 +123,7 @@ export class Painter {
       if (q < x0) continue;
       if (inRow(n.beat)) struck.push(i);
       if (q - p < 1) continue;
-      const y = lineOf.get(n.string)!, hand = n.finger ? C.hand[n.finger] : C.ink;
+      const y = lineOf.get(n.string)!, hand = s.hands.right && n.right ? C.hand[n.right] : C.ink;
       const level = s.marks.get(n.id) === 'missed' ? 0.12 : n.beat < cur.beat - 0.05 ? 0.5 : 0.85;
       const at = (b: Beat) => level * (0.62 - 0.5 * clamp((b - n.beat) / Math.max(1e-6, n.duration), 0, 1));
       const ring = g.createLinearGradient(p, 0, q, 0);
@@ -182,7 +185,7 @@ export class Painter {
     const mark = s.marks.get(n.id), age = typeof mark === 'number' ? s.now - mark : 9;
     const size = Math.min(gap * 0.5, Math.max(8.5, layout.room(n.beat) * 0.47), 12.5)
       * (n.same ? 0.62 : 1) * (s.calm ? 1 : 1 + 0.35 * Math.exp(-age / 0.16));
-    const hand = n.finger ? C.hand[n.finger] : C.ink;
+    const right = s.hands.right ? n.right : null, hand = right ? C.hand[right] : C.ink;
     if (n.slurredFrom) {
       const from = t.notes[index - n.slurredFrom]!, row = layout.rows[r]!;
       const p = from.beat >= row.from - 1e-6 ? layout.x(from.beat, r) : row.left;
@@ -192,7 +195,7 @@ export class Painter {
     // The thumb is square and the fingers round, so the hand reads without the colour.
     const shape = (inset: number) => {
       g.beginPath();
-      if (n.finger === 'p') g.roundRect(x - size + inset, y - size + inset, 2 * (size - inset), 2 * (size - inset), 1.5);
+      if (right === 'p') g.roundRect(x - size + inset, y - size + inset, 2 * (size - inset), 2 * (size - inset), 1.5);
       else g.arc(x, y, size - inset, 0, 7);
     };
     const print = size * (n.text.length > 1 ? 1.15 : 1.4);
@@ -207,6 +210,8 @@ export class Painter {
       if (!n.same) this.text(n.text, x, y + print * 0.35, print, 800, C.on);
       g.globalAlpha = 1;
     }
+    // The finger that holds it, small beside the fret: bold where the score writes it, light where it is a guess.
+    if (s.hands.left && n.left && !n.same) this.text(n.left, x + size + 2, y + size + 3, 12, n.guessed.left ? 500 : 800, n.guessed.left ? C.soft : C.ink, 'left');
     // Named until it is drawn: a bend shown as a plain note would be a wrong note.
     if (n.techniques.length) this.text(n.techniques.join(', '), x + size + 2, y - size * 0.55, 11, 600, C.ink, 'left');
   }
