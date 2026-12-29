@@ -7,6 +7,8 @@
 //   #/                 the library (tag-filtered browse); its view rides along as
 //                      #/?tag=list:80s&sort=title&q=words, so a way back returns to it
 //   #/piece/<id>       one piece, viewer + player filling the viewport
+//   #/play             play along with a passage or a file (docs/play-along.md)
+//   #/play/<id>        play along with a piece
 //   #/new              make a piece (roadmap/complete/studio-piece-create.md)
 //   #/deleted          what was deleted, restorable (roadmap/complete/studio-piece-lifecycle.md)
 //   #/not-permitted    Access admitted the address, D1 did not
@@ -28,6 +30,7 @@ import './DeletedPage.ts';
 export type Route =
   | { page: 'library' }
   | { page: 'piece'; id: string }
+  | { page: 'play'; id: string | null }
   | { page: 'aliases' }
   | { page: 'new' }
   | { page: 'deleted' }
@@ -36,6 +39,8 @@ export type Route =
 export function parseHash(hash: string): Route {
   const piece = /^#\/piece\/([^/?#]+)$/.exec(hash);
   if (piece) return { page: 'piece', id: decodeURIComponent(piece[1]) };
+  const play = /^#\/play(?:\/([^/?#]+))?$/.exec(hash);
+  if (play) return { page: 'play', id: play[1] ? decodeURIComponent(play[1]) : null };
   if (hash === '#/not-permitted') return { page: 'not-permitted' };
   if (hash === '#/aliases') return { page: 'aliases' };
   if (hash === '#/new') return { page: 'new' };
@@ -50,6 +55,8 @@ export const deletedHref = '#/deleted';
 /** A piece deleted a moment ago, for the library's one-tap undo; this tab only. */
 export const JUST_DELETED_KEY = 'mnx-studio.just-deleted';
 export const pieceHref = (id: string): string => `#/piece/${encodeURIComponent(id)}`;
+/** Play along with a piece, or without one with the built-in passages. */
+export const playHref = (id?: string): string => (id ? `#/play/${encodeURIComponent(id)}` : '#/play');
 
 /** What the library's URL carries: enough to put the same list back. */
 export interface LibraryView {
@@ -87,6 +94,7 @@ export function returnToLibrary(event: MouseEvent) {
 
 // The header's glyphs, drawn like the theme ring: on a phone they stand alone.
 const PLUS = html`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"></path></svg>`;
+const PLAY = html`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16M14 4v16"></path></svg>`;
 const EXIT = html`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4H6v16h8M10 12h10M16.5 8.5 20 12l-3.5 3.5"></path></svg>`;
 
 @customElement('mnx-studio')
@@ -265,7 +273,8 @@ export class StudioApp extends LitElement {
 
   render() {
     const email = this.session?.kind === 'signed-in' ? this.session.email : '';
-    const onPiece = this.route.page === 'piece' && this.session?.kind === 'signed-in';
+    // These pages bring their own header.
+    const onPiece = (this.route.page === 'piece' || this.route.page === 'play') && this.session?.kind === 'signed-in';
     const themeSentence = `Theme: ${this.theme}${this.theme === 'auto' ? ` (now ${resolvedTheme(this.theme)})` : ''} — click for ${nextTheme(this.theme)}`;
     return html`
       ${onPiece
@@ -280,6 +289,7 @@ export class StudioApp extends LitElement {
             <span class="title"></span>
             ${this.route.page === 'aliases' || this.route.page === 'new' || this.route.page === 'deleted' ? html`<a class="button" href=${libraryReturnHref()} @click=${returnToLibrary}>Library</a>` : nothing}
             ${this.route.page === 'library' && email ? html`<a class="button" href=${newPieceHref} aria-label="New piece" title="New piece">${PLUS}<span class="word">New piece</span></a>` : nothing}
+            ${this.route.page === 'library' && email ? html`<a class="button" href=${playHref()} aria-label="Play along" title="Play along">${PLAY}<span class="word">Play along</span></a>` : nothing}
             <button class="theme" title=${themeSentence} aria-label=${themeSentence} @click=${this.cycleTheme}>${themeGlyph(this.theme)}<span class="word">${this.theme}</span></button>
             ${email ? html`<span class="who">${email}</span>` : nothing}
             ${email || this.session?.kind === 'not-permitted'
@@ -317,6 +327,11 @@ export class StudioApp extends LitElement {
         .pieceId=${this.route.id}
         .newerCommit=${this.newerCommit}
       ></mnx-studio-piece>`;
+    if (this.route.page === 'play') {
+      // Its canvas and its players load when first asked for.
+      void import('./PlayPage.ts');
+      return html`<mnx-studio-play .client=${this.client} .pieceId=${this.route.id}></mnx-studio-play>`;
+    }
     if (this.route.page === 'aliases') return html`<mnx-studio-aliases .client=${this.client}></mnx-studio-aliases>`;
     if (this.route.page === 'new') return html`<mnx-studio-new-piece .client=${this.client}></mnx-studio-new-piece>`;
     if (this.route.page === 'deleted') return html`<mnx-studio-deleted .client=${this.client}></mnx-studio-deleted>`;

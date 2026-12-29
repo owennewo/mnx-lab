@@ -160,7 +160,7 @@ harness/             every way the evidence is exercised — conformance/, verif
                      (check-scenarios + verify-scenarios are the ONLY status writers),
                      render/ (PNG engravings; needs a Chrome-family browser), helpers/
 src/                 the apparatus — capability layers (order below)
-  model/  engine/  audio/  edit/  corpus/  storage/  importers/  assist/  elements/  workbench/  entries/
+  model/  engine/  audio/  follow/  playalong/  edit/  corpus/  storage/  importers/  assist/  elements/  workbench/  entries/
 worker/              Hono. The assist DEMO for visitors with no key of their own; studio's
                      LIBRARY API (api/library.ts + library/, over D1 + R2, behind Cloudflare
                      Access — pieces, renditions, recordings, tags; migrations/ is its schema);
@@ -179,8 +179,11 @@ roadmap/ docs/ research/ vendor/mnx    unchanged at root
 model                                      (floor — imports nothing internal)
 model → engine · audio · edit · corpus · storage · importers   (peers over the model;
                                             importers also reach converters/)
+model · audio → follow                     (what a follower is told, and says back)
+engine · audio · follow · model → playalong   (the play-along view: canvas, not engraving —
+                                            docs/play-along.md)
 edit  → assist                             (assist carries ops; edit owns them)
-engine · audio · edit · model → elements   (the embeddable surface; the viewer and player
+engine · audio · edit · playalong · model → elements   (the embeddable surface; the viewer and player
                                             import no edit/ — only the editor's host binding)
 elements → workbench                       (workbench shell — leaf)
 workbench · elements → entries             (build faces)

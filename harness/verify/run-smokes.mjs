@@ -45,6 +45,8 @@ const SMOKES = {
   'player': { build: 'build:site', covers: WORKBENCH, jobs: [[{ file: verify('performance-review.mjs') }, { file: verify('player-workbench-smoke.mjs') }]] }, // 13
   'piece-lifecycle': one('piece-lifecycle-smoke.mjs', STUDIO_LIBRARY), // 13
   'play-only': one('studio-play-only-smoke.mjs', STUDIO_LIBRARY), // 11
+  // The play-along page: Keep up on the synth, the simulated player, a file and a library piece (docs/play-along.md).
+  'play-along': one('play-along-smoke.mjs', STUDIO_LIBRARY), // ~20
   'studio-export': one('studio-export-smoke.mjs', STUDIO), // 11
   'recording-management': one('recording-management-smoke.mjs', STUDIO_LIBRARY), // 11
   // A press near the end of a reloaded score stays there (the owner, 2026-11-08).

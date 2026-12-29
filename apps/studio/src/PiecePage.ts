@@ -80,7 +80,7 @@ import './MixSheet.ts';
 import './SaveSheet.ts';
 import { BUILD, COMMIT } from './build.ts';
 import { pieceFilename } from '../../../src/storage/pieceSaveContext.ts';
-import { JUST_DELETED_KEY, libraryHref, pieceHref } from './StudioApp.ts';
+import { JUST_DELETED_KEY, libraryHref, pieceHref, playHref } from './StudioApp.ts';
 import type { EditPieceSnapshot } from './EditPieceSheet.ts';
 import type { MixPart } from './MixSheet.ts';
 import { hostSetup } from '../../../src/audio/hostSetup.ts';
@@ -94,6 +94,7 @@ import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACIN
 const back = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"></path></svg>`;
 /** Instruments: three faders, each knob at its own level. */
 const keysGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"></path></svg>`;
+const playAlongGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M14 4v16"></path></svg>`;
 const saveGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>`;
 /** Cut and copied selections, for this tab: a bar copied in one piece can be pasted into the next. */
 const selectionClipboard = new MemorySelectionClipboardStore();
@@ -426,6 +427,25 @@ export class PiecePage extends LitElement {
       }
       a[slot='back'] .word,
       button.save span {
+        display: none;
+      }
+    }
+    a.play-along[slot='actions'] {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 6px;
+      border-radius: 3px;
+      font-size: 14px;
+      text-decoration: none;
+      white-space: nowrap;
+      color: var(--ink-3, var(--ink-dim));
+    }
+    a.play-along[slot='actions']:hover {
+      color: var(--ink);
+    }
+    @container (max-width: 820px) {
+      a.play-along .word {
         display: none;
       }
     }
@@ -1384,6 +1404,7 @@ export class PiecePage extends LitElement {
         ${this.doc
           ? html`<button slot="title-action" class="edit-piece" type="button" aria-label="Edit piece"
               aria-expanded=${this.editOpen} @click=${() => this.openPanel(this.editOpen ? null : 'edit')}>${pencilGlyph}</button>
+            <a slot="actions" class="play-along" href=${playHref(this.pieceId)} aria-label="Play along" title="Play along: a few bars at a time, with a moving cursor">${playAlongGlyph}<span class="word">Play along</span></a>
             ${this.save && !this.playOnly
               ? html`<span slot="actions" class="rule" aria-hidden="true"></span>
                 <button slot="actions" class="icon keys" type="button" aria-label="Keys" title="Keys" aria-pressed=${this.keysOpen} @click=${() => this.openPanel(this.keysOpen ? null : 'keys')}>
