@@ -5,7 +5,7 @@
 import type { Beat, Estimate } from '../follow/contract.ts';
 import { RowsLayout, StripLayout, type Layout } from './layout.ts';
 import { CursorMotion } from './motion.ts';
-import { Painter, type Palette } from './painter.ts';
+import { Painter, type Hands, type Palette } from './painter.ts';
 import type { Timeline } from './timeline.ts';
 
 /** `rows`: still bars and a moving cursor. `strip`: a still cursor and moving bars. */
@@ -19,6 +19,7 @@ export class PlayAlongView {
   calm = false;
   prompt: string | null = null;
   truth: Beat | null = null;
+  hands: Hands = { left: true, right: true };
   private readonly painter: Painter;
   private readonly marks = new Map<string, number | 'missed'>();
   private layout: Layout | null = null;
@@ -94,7 +95,7 @@ export class PlayAlongView {
     if (!this.layout || !this.palette) return;
     const camera = this.layout.camera(this.cursor.beat);
     this.painter.paint(this.layout, {
-      cursor: this.cursor, marks: this.marks, now: this.now, palette: this.palette, calm: this.calm, prompt: this.prompt, truth: this.truth,
+      cursor: this.cursor, marks: this.marks, now: this.now, palette: this.palette, calm: this.calm, prompt: this.prompt, truth: this.truth, hands: this.hands,
       camera: [camera[0] + this.offset[0], camera[1] + this.offset[1]],
     });
   }

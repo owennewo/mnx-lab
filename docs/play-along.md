@@ -17,6 +17,7 @@ golden covers it.
 |---|---|
 | `src/follow/contract.ts` | What a follower is told (`Start`) and says back (`Estimate`) |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
+| `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
 | `src/playalong/layout.ts` | Where each beat sits: `RowsLayout` (still bars) and `StripLayout` (scrolling) |
 | `src/playalong/motion.ts` | Estimates that jump about → one smooth cursor |
 | `src/playalong/painter.ts`, `view.ts` | One frame; the canvas, its marks and its camera |
@@ -56,8 +57,32 @@ For judging the feel of doubt, stops and jumps before a microphone is involved. 
 player speeds up, hesitates, plays wrong notes, stops and goes back; `StandInTracker` hears only
 its pitches and times. It is small and plausible, **not** the follower to ship.
 
+## Fingers
+
+The right hand is the note's colour and shape (the thumb square, the fingers round); the left is the
+small number beside the fret, bold where the score writes it and light where it is a guess. Each hand
+can be hidden, and the line under the music says whether what it shows is the score's or guessed.
+
+`guessFingers` finds the cheapest way through the piece for each hand separately, one onset at a time.
+The left hand pays for shifting, stretching, laying a finger flat, and taking a finger off a note
+that should still ring or that it has only just left, which is what makes it hold a chord while its
+notes come one by one. The right hand pays for reaching away from its usual string and for the same
+finger twice in quick succession. Five strings or more at once is a strum, and gets no fingers.
+
+- A finger the score writes is a fact: it is kept, and the guess for the notes around it fits it.
+- A guess is made when the page opens and lives only in the timeline. **Nothing writes one into the
+  document**, so it cannot be saved or mistaken for the arranger's.
+- An MNX note holds one hand's finger, so a score often writes one hand and leaves the other to guess.
+- The thumb over the neck is never guessed. A shape no hand reaches gets no finger.
+
+On the four built-in passages, whose fingers were set by hand, it agrees on 174 of 186 held notes and
+258 of 288 plucked ones, counting both passes. The costs were tuned on those same passages, so this
+says it is sensible, not how it does on other music. Most left-hand differences are
+the third finger where the hand-set one is the fourth; the right-hand ones are mostly strict alternation
+on a melody run.
+
 ## Not drawn yet
 
 Bends, slides, vibrato, harmonics and palm mutes are named beside the note. Notes with no
-right-hand finger in the document are drawn in the ink colour, round. Only the first part with
+right-hand finger, slurred ones included, are drawn in the ink colour, round. Only the first part with
 declared strings is shown.
