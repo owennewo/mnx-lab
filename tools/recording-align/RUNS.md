@@ -753,3 +753,33 @@ to do — each is a gap to close.
 - **Lesson**: a bar weak on **every** pass of a repeat, with the same notes missed each time, is the page
   (or the reading), not the transcriber — list the heard notes against the written ones there first.
   Here it found a misprint.
+
+## Comparison — 2026-12-29 — JIT-MPE against MuScriptor as the transcriber
+
+Not a sync run: the owner asked whether [JIT-MPE](https://github.com/Frieve-A/jit-mpe) (MIT, 86k parameters,
+causal, at `08bbd5a`) could replace MuScriptor medium here. **It should not; MuScriptor stays.** JIT-MPE is fast
+enough to run live, so it became the listener for [the performance follower](../../experiments/performance-follower/README.md).
+
+- **Speed** (GTX 1060 Max-Q / i7-8750H): MuScriptor 3.0–3.1× real time on the GPU, about 0.7× on the CPU;
+  JIT-MPE 162–186× and 14–23×. MuScriptor works in 5 s chunks, so it cannot run live.
+- **Notes against the written score**, pitch right and within 100 ms, six recordings (runs' pieces: Jansch, Little
+  Drummer Boy, Imagine, With Or Without You, Blackwaterside, While My Guitar Gently Weeps):
+
+  | | MuScriptor | JIT-MPE |
+  |---|---|---|
+  | F1 | .829 | .751 |
+  | Found / correct | .852 / .811 | .732 / .781 |
+  | F1 within 50 / 150 ms | .790 / .853 | .677 / .781 |
+  | Repeated notes / chords / bass, found | .820 / .804 / .874 | .517 / .575 / .568 |
+
+  By piece: .857/.811, .776/.657, .782/.690, .851/.641, .745/.795, .966/.909. Time-shifted controls score .07–.09.
+  JIT-MPE's thresholds were chosen for each piece on the other five.
+- **The sync search** on each one's notes (`align.py structure`): the right bar order in 6 of 6 pieces with both;
+  weak bars 31 against 104, bar lines more than 100 ms off 13 against 33, of 466. JIT-MPE's worst was Little
+  Drummer Boy bars 31–34, up to 3.07 s early.
+- **Variants and settings**: the team publishes seven designs of 84–96k parameters and no larger one; the main one
+  is the best (.738–.751 over three seeds). Listening delay: 160 ms .751, 80 ms .739, 40 ms .703, 20 ms .684.
+  Of 24 settings (gain, levelling, pitch range, note rules, slowed audio, averaged seeds) none gained more than
+  about a point, which is noise.
+- **Caveats**: most reference bar times came from syncs made with MuScriptor's own notes, which favours it. The
+  model scored is the published research one, not the browser variant in `@effetune/dsp`.
