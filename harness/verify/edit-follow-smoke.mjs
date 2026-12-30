@@ -204,7 +204,7 @@ try {
   assert.equal(await c.evaluate(`${page}.editor`), null);
   await c.evaluate(`${mode('Follow')}.click()`);
   await wait(following);
-  for (let bar = 1; bar <= 12; bar++) { await c.evaluate(`${follow}.renderRoot.querySelector('.next').click()`); await wait(`${follow}.bar === ${bar}`); }
+  for (let bar = 1; bar <= 12; bar++) { await c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`); await wait(`${follow}.bar === ${bar}`); }
   await shot('edit-follow-phone');
   assert.equal(await c.evaluate(`document.documentElement.scrollWidth > innerWidth || ${follow}.scrollWidth > innerWidth`), false, 'the page overflows a phone sideways');
   await c.evaluate(`${mode('Score')}.click()`);

@@ -47,6 +47,8 @@ export interface Scene {
   truth: Beat | null;
   /** The tempo play is set to, at the score's opening one. */
   bpm: number;
+  /** Whose fingers these are, a line for each hand. */
+  source: readonly string[];
   show: Show;
 }
 
@@ -123,6 +125,7 @@ export class Painter {
     }
     for (const y of lineOf.values()) this.line(Math.max(0, x0), y, Math.min(layout.right, x1), y, C.line, 1);
     this.bars(layout, s, bottom, x0, x1);
+    this.legend(layout, s, bottom);
     this.timing(layout, s, bottom + 50, x0, x1);
     if (layout.box) for (const box of t.hand.boxes) if (X(box.beat) < x1 && X(box.beat + box.room) > x0) this.box(layout, box, s);
     if (s.show.tracks) this.tracks(layout, lineOf, s, x0, x1);
@@ -266,6 +269,41 @@ export class Painter {
       }
     }
     if (layout.right < x1) this.line(layout.right, top, layout.right, bottom, C.ink, 3);
+  }
+
+  /** Before the first bar, level with the chord boxes: the left hand as its owner sees it, each fingertip in the colour of its notes. */
+  private legend(layout: Layout, s: Scene, bottom: number) {
+    const { g } = this, C = s.palette, room = -layout.camera(0) - 16;
+    if (s.camera > 0 || room < 40 || !(s.show.colour || s.source.length)) return;
+    const size = clamp((room - 6) / 76, 0.7, 1.25), wide = 76 * size, x = -12 - Math.max(wide, Math.min(room, 160)) / 2;
+    const lines: string[] = [];
+    g.font = `500 12px ${FONT}`;
+    for (const sentence of s.source) {
+      let line = '';
+      for (const word of sentence.split(' ')) {
+        const longer = line ? `${line} ${word}` : word;
+        if (line && g.measureText(longer).width > Math.min(room, 160)) { lines.push(line); line = word; } else line = longer;
+      }
+      lines.push(line);
+    }
+    const high = (s.show.colour ? 62 * size + 6 : 0) + lines.length * 15;
+    const top = Math.max(6, layout.box ? layout.top - layout.box - 8 : (layout.top + bottom - high) / 2);
+    lines.forEach((line, i) => this.text(line, x, top + high - (lines.length - i) * 15 + 12, 12, 500, C.soft));
+    if (!s.show.colour) return;
+    g.save();
+    g.translate(x - wide / 2, top); g.scale(size, size); g.lineCap = 'round';
+    // The thumb over the neck is never guessed: it has a colour only where the score asks for it.
+    const thumb = layout.timeline.notes.some(n => n.left === 'T'), fingers = new Path2D('M13 38V20M27 34V11M41 34V9M55 35V13M61 50L68 42'), palm = new Path2D('M7.5 36h53v12a13 13 0 0 1-13 13H20.5a13 13 0 0 1-13-13z');
+    g.strokeStyle = C.soft; g.lineWidth = 12; g.stroke(fingers);
+    g.strokeStyle = C.paper; g.lineWidth = 9.4; g.stroke(fingers);
+    g.fillStyle = C.paper; g.fill(palm); g.strokeStyle = C.soft; g.lineWidth = 1.3; g.stroke(palm);
+    g.fillRect(9, 34, 50, 5);
+    for (const [finger, u, v] of [['4', 13, 20], ['3', 27, 11], ['2', 41, 9], ['1', 55, 13], ...(thumb ? [['T', 68, 42] as const] : [])] as const) {
+      g.fillStyle = C.finger[finger]; g.beginPath(); g.arc(u, v, 7.5, 0, 7); g.fill();
+      this.text(finger, u, v + 4, 11, 800, C.on);
+    }
+    if (!thumb) this.text('T', 69, 45, 9, 700, C.soft);
+    g.restore();
   }
 
   /** Under the count: the time signature and the tempo where they change, and which time through a repeat this is. */

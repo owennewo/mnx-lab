@@ -18,11 +18,11 @@
  * tempo, one loop and one mix whichever view is showing. This element tells it who is playing
  * (`Player.follow`) and reads where the music is back from it.
  *
- * The canvas is given estimates and nothing else. The bar buttons, the tray's bars and dragging the
+ * The canvas is given estimates and nothing else. The arrow keys, the tray's bars and dragging the
  * music all move whoever plays, never the follower. With the microphone, where that is you, it is a
  * new start.
  */
-import { LitElement, css, html, nothing, svg, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { compilePerformance } from '../audio/performance.ts';
 import { Plucker } from '../audio/native/pluck.ts';
@@ -72,21 +72,6 @@ const UNHEARD = -65;
 /** Seconds of playing before saying so, or that no notes are recognised. */
 const HEARING_TAKES = 3;
 
-const PREVIOUS = html`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M5 5h2.6v14H5zM19 5.4v13.2L9.4 12z"></path></svg>`;
-const NEXT = html`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M16.4 5H19v14h-2.6zM5 5.4v13.2l9.6-6.6z"></path></svg>`;
-
-/** The left hand as its owner sees it, each fingertip in the colour of its notes. */
-const HAND = html`<svg class="hand" viewBox="0 0 76 62" width="76" height="62" role="img" aria-label="Left hand: 1 index, red; 2 middle, blue; 3 ring, green; 4 little, orange. Open strings are grey.">
-  <g fill="none" stroke="var(--soft)" stroke-linecap="round">
-    <path stroke-width="12" d="M13 38V20M27 34V11M41 34V9M55 35V13M61 50L68 42"></path>
-    <path stroke-width="9.4" stroke="var(--paper)" d="M13 38V20M27 34V11M41 34V9M55 35V13M61 50L68 42"></path>
-  </g>
-  <path d="M7.5 36h53v12a13 13 0 0 1-13 13H20.5a13 13 0 0 1-13-13z" fill="var(--paper)" stroke="var(--soft)" stroke-width="1.3"></path>
-  <path d="M9 34h50v5H9z" fill="var(--paper)"></path>
-  <text x="69" y="45" text-anchor="middle" font-size="9" font-weight="700" fill="var(--soft)">T</text>
-  ${([['4', 13, 20], ['3', 27, 11], ['2', 41, 9], ['1', 55, 13]] as const).map(([finger, x, y]) => svg`<circle cx=${x} cy=${y} r="7.5" fill=${`var(--finger-${finger})`}></circle><text x=${x} y=${y + 4} text-anchor="middle" font-size="11" font-weight="800" fill="var(--on)">${finger}</text>`)}
-</svg>`;
-
 @customElement('mnx-play-along')
 export class PlayAlong extends LitElement {
   @property({ attribute: false }) document: MnxStructure | null = null;
@@ -99,6 +84,8 @@ export class PlayAlong extends LitElement {
   @state() private loading = false;
   @state() private counting: { beat: number; of: number } | null = null;
   @state() private status = '';
+  /** The status says more than which bar it is. */
+  @state() private remark = false;
   @state() private halted = false;
   @state() private auto = true;
   /** Loopback: how loud the microphone is, in dB, while it is listening. */
@@ -184,12 +171,12 @@ export class PlayAlong extends LitElement {
     .level meter { flex: 1 1 60px; max-width: 220px; height: 16px; }
     .level span { min-width: 3.6em; }
     .problem { margin: auto; max-width: 34rem; padding: 24px; }
-    .words, .notice, .bar { flex: none; }
-    .words { display: flex; align-items: center; gap: 0 12px; min-height: 34px; padding: 4px 16px; border-top: 1px solid var(--line); }
-    .words p { margin: 0; flex: 1 0 30%; }
-    .words button { min-width: 44px; padding: 0; border-color: transparent; }
-    .key { display: flex; align-items: center; gap: 12px; color: var(--soft); }
-    .key svg { flex: none; }
+    .notice, .bar { flex: none; }
+    .status { margin: 0; }
+    .acts .status { flex: 1 1 320px; font-weight: 600; }
+    .said { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 6px 14px; border-radius: 16px; background: #f4b93a; color: #151515; font-weight: 600; text-align: center; pointer-events: none; }
+    /* Which bar it is stands under the strings already: said only to who cannot see them. */
+    .said.plain { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
     .top, .acts { background: #f4b93a; color: #151515; }
     button {
@@ -213,7 +200,6 @@ export class PlayAlong extends LitElement {
     @media (max-height: 480px) {
       .stage { min-height: 120px; }
       .bar { padding-block: 4px; }
-      .words { display: none; }
     }
   `;
 
@@ -264,7 +250,7 @@ export class PlayAlong extends LitElement {
     const before = changed.get('settings') as PlayAlongSettings | undefined;
     // The tray is ahead of the cursor by up to a frame, and it is the one the keys move.
     if (before?.mode !== this.settings.mode) { this.build(before?.mode === 'keep-up' ? this.player?.scorePosition?.ordinal : undefined); return; }
-    if (SHOWN.some(key => before[key] !== this.settings[key])) this.view?.show(this.timeline, this.settings);
+    if (SHOWN.some(key => before[key] !== this.settings[key])) this.display();
     this.wake();
   }
 
@@ -388,7 +374,7 @@ export class PlayAlong extends LitElement {
   /** Make what drives the cursor in this mode, standing at a bar: the one it is in, unless told. */
   private build(bar = this.bar) {
     this.drop();
-    this.view?.show(this.timeline, this.settings);
+    this.display();
     const bars = this.timeline?.bars ?? [];
     bar = clamp(bar, 0, Math.max(0, bars.length - 1));
     this.view?.place(this.from = bars[bar]?.from ?? 0);
@@ -490,6 +476,7 @@ export class PlayAlong extends LitElement {
     this.follow();
   }
   /** Whoever plays goes back or on a bar. */
+  /** To the bar before or after (← →). */
   private step(bars: 1 | -1) {
     if (this.calibration || !this.timeline) return;
     if (this.rehearsal) { this.rehearsal.step(bars); this.follow(); return; }
@@ -670,6 +657,7 @@ export class PlayAlong extends LitElement {
     if (this.tray || (this.playing && !this.opening)) view.frame(time, dt);
     else view.slide(dt);
     this.status = this.describe(view);
+    this.remark = !/^(Bar|Counting) /.test(this.status);
     this.offer();
     if (this.playing || this.microphone || view.moving || now < this.drawUntil) this.request = requestAnimationFrame(this.onFrame);
   };
@@ -713,15 +701,20 @@ export class PlayAlong extends LitElement {
   }
 
   /** Which colour is which finger, on the hand it belongs to; and whether the fingers are the score's own or a guess. */
-  private key() {
+  private display() {
+    if (!this.view) return;
+    this.view.source = this.source();
+    this.view.show(this.timeline, this.settings);
+  }
+  /** What the drawn hand says: whose fingers these are. */
+  private source(): string[] {
     const { colour, right, tracks, boxes } = this.settings;
     const source = (hand: 'left' | 'right') => {
       const known = this.timeline?.notes.filter(n => n[hand]) ?? [], guesses = known.filter(n => n.guessed[hand]).length;
       return !known.length ? '' : guesses === known.length ? 'guessed' : guesses ? 'partly guessed' : 'from the score';
     };
     const plucks = right ? source('right') : '', holds = colour || tracks || boxes ? source('left') : '';
-    const words = plucks && plucks === holds ? `Both hands ${holds}` : [plucks && `Right hand ${plucks}`, holds && `Left hand ${holds}`].filter(Boolean).join('. ');
-    return html`<span class="source">${words}</span>${colour ? HAND : nothing}`;
+    return plucks && plucks === holds ? [`Both hands ${holds}`] : [plucks && `Right hand ${plucks}`, holds && `Left hand ${holds}`].filter((line): line is string => !!line);
   }
 
   // ── the controls ────────────────────────────────────────────────────────
@@ -733,7 +726,9 @@ export class PlayAlong extends LitElement {
   }
   render() {
     const simulated = this.settings.mode === 'simulated', loopback = this.settings.mode === 'loopback', microphone = this.settings.mode === 'microphone', ready = this.timeline !== null && !this.calibration, lag = microphone ? this.settings.micLag : this.settings.lag;
-    const title = this.timeline ? `${this.timeline.title}: tab for ${this.timeline.bars.length} bars, with a cursor showing the place` : 'No score';
+    const title = this.timeline ? [`${this.timeline.title}: tab for ${this.timeline.bars.length} bars, with a cursor showing the place`, ...this.source(),
+      ...(this.settings.colour ? ['Left hand colours: 1 index, red; 2 middle, blue; 3 ring, green; 4 little, orange; T thumb, purple; open strings, grey'] : [])].join('. ') : 'No score';
+    const status = html`<p class="status">${this.status}</p>`;
     return html`
       <span class="probe" hidden></span>
       <div class="bar top">
@@ -743,21 +738,18 @@ export class PlayAlong extends LitElement {
       <div class=${`stage${ready ? ' ready' : ''}${this.dragging ? ' dragging' : ''}`}>
         <canvas role="img" aria-label=${title} @pointerdown=${this.onDown} @pointermove=${this.onMove} @pointerup=${this.onUp} @pointercancel=${this.onUp}></canvas>
         ${this.counting ? html`<div class="count"><b>${this.counting.beat}</b></div>` : nothing}
+        ${loopback || microphone || simulated ? nothing : html`<p class=${`status said${this.dragging || this.remark ? '' : ' plain'}`}>${this.status}</p>`}
         ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       </div>
-      <div class="words">
-        <button type="button" class="previous" ?disabled=${!ready} aria-label="Previous bar" title="Previous bar" @click=${() => this.step(-1)}>${PREVIOUS}</button>
-        <button type="button" class="next" ?disabled=${!ready} aria-label="Next bar" title="Next bar" @click=${() => this.step(1)}>${NEXT}</button>
-        <p class="status">${this.status}</p><div class="key">${this.key()}</div></div>
       ${this.notice ? html`<p class="notice" role="alert">${this.notice}</p>` : nothing}
-      ${loopback || microphone ? html`<div class="bar acts">
+      ${loopback || microphone ? html`<div class="bar acts">${status}
         <label class="level">Microphone <meter min="-80" max="0" low="-65" high="-50" optimum="-20" .value=${this.level ?? -80}></meter> <span>${this.level === null ? 'off' : `${Math.round(this.level)} dB`}</span></label>
         ${microphone ? nothing : html`<button type="button" ?disabled=${this.level === null || this.calibration !== null} @click=${() => { this.pause(); this.stopListening(); this.wake(); }}>Stop listening</button>`}
         <button type="button" ?disabled=${!this.timeline} title=${microphone ? 'Measure how late the microphone hears you, and allow for it' : 'Measure how late the microphone hears the synth, and allow for it'}
           @click=${() => { if (this.calibration) { this.stopListening(); this.follow(); } else void this.calibrate(); }}>${this.calibration ? 'Cancel' : lag === null ? 'Calibrate' : `Calibrate (${lag.toFixed(2)} s)`}</button>
         ${microphone ? nothing : this.option('truth', 'Show true place')}
       </div>` : nothing}
-      ${simulated ? html`<div class="bar acts" role="group" aria-label="Make the simulated player do something">
+      ${simulated ? html`<div class="bar acts" role="group" aria-label="Make the simulated player do something">${status}
         <button type="button" ?disabled=${!ready} aria-pressed=${this.auto} @click=${() => { if (this.auto) this.act('steady'); else { this.rehearsal?.demo(this.clock); void this.play(); } }}>Demo</button>
         ${ACTIONS.map(([action, label]) => html`<button type="button" ?disabled=${!ready} @click=${() => this.act(action)}>${label}</button>`)}
         <button type="button" ?disabled=${!ready} @click=${() => this.act(this.halted ? 'carry' : 'stop')}>${this.halted ? 'Carry on' : 'Stop playing'}</button>

@@ -18,6 +18,8 @@ export class PlayAlongView {
   prompt: string | null = null;
   truth: Beat | null = null;
   bpm = 120;
+  /** Said under the hand before the first bar. */
+  source: readonly string[] = [];
   private readonly painter: Painter;
   private readonly marks = new Map<string, number | 'missed'>();
   private layout: Layout | null = null;
@@ -123,7 +125,7 @@ export class PlayAlongView {
     if (!this.layout || !this.palette) return;
     const { cursor, prompt } = this.held ?? this;
     this.painter.paint(this.layout, {
-      cursor, marks: this.marks, now: this.now, palette: this.palette, calm: this.calm, prompt, truth: this.truth, bpm: this.bpm, show: this.options,
+      cursor, marks: this.marks, now: this.now, palette: this.palette, calm: this.calm, prompt, truth: this.truth, bpm: this.bpm, source: this.source, show: this.options,
       camera: this.layout.camera(cursor.beat) + (this.held ? 0 : this.offset),
     });
   }
