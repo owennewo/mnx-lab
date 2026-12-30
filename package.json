@@ -48,6 +48,7 @@
     "smoke:reload-click": "node harness/verify/run-smokes.mjs reload-click",
     "smoke:play-along": "node harness/verify/run-smokes.mjs play-along",
     "smoke:loopback": "node harness/verify/run-smokes.mjs loopback",
+    "smoke:microphone": "node harness/verify/run-smokes.mjs microphone",
     "smoke:play-only": "node harness/verify/run-smokes.mjs play-only",
     "smoke:workbench-editor": "node harness/verify/run-smokes.mjs workbench-editor",
     "dev:embed-app": "npm run build:embed && node harness/verify/serve-embed-app.mjs",

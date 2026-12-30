@@ -49,6 +49,7 @@ const SMOKES = {
   'play-along': one('play-along-smoke.mjs', STUDIO_LIBRARY), // ~20
   // Loopback: the synth into the real listener and follower, over a wire instead of a room.
   'loopback': one('loopback-smoke.mjs', STUDIO_LIBRARY), // ~30
+  'microphone': one('microphone-smoke.mjs', STUDIO_LIBRARY), // ~30
   'studio-export': one('studio-export-smoke.mjs', STUDIO), // 11
   'recording-management': one('recording-management-smoke.mjs', STUDIO_LIBRARY), // 11
   // A press near the end of a reloaded score stays there (the owner, 2026-11-08).

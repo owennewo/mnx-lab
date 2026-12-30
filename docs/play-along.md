@@ -3,7 +3,7 @@
 `<mnx-play-along>` ([src/elements/PlayAlong.ts](../src/elements/PlayAlong.ts)) is the second
 renderer: a few bars of tab at a time and a moving cursor, for someone with the instrument in
 their hands. Studio shows it on a page of its own, `#/play/<piece id>` for a piece and `#/play`
-for four built-in passages or a file from the device
+for the built-in passages or a file from the device
 ([apps/studio/src/PlayPage.ts](../apps/studio/src/PlayPage.ts)). The engraved score, and
 everything that edits, stays with `<mnx-document-viewer>`; the two share the document and the
 compiled performance and nothing else.
@@ -21,7 +21,7 @@ golden covers it.
 | `src/follow/scoreFollower.ts` | The two together, behind the contract |
 | `src/follow/followerLink.ts`, `follower.worker.ts` | The same in a worker, which is how the page runs it |
 | `src/elements/microphoneFollower.ts`, `src/follow/listener.worker.ts` | The follower with a microphone for ears |
-| `src/elements/calibration.ts`, `src/follow/lag.ts` | How late the synth is heard, measured |
+| `src/elements/calibration.ts`, `src/follow/lag.ts`, `src/audio/tapOnsets.ts` | How late the synth is heard, or a tap, measured |
 | `src/audio/noteOnsets.ts`, `clockMatch.ts` | Pitch strengths → notes that began; one clock read by another |
 | `src/audio/native/microphone.ts`, `capture.worklet.js` | The microphone, as blocks of samples |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
@@ -86,6 +86,18 @@ is in [experiments/performance-follower](../experiments/performance-follower/REA
 
 It runs in a worker (`FollowerLink`), so a long score never costs the picture a frame.
 
+## Microphone
+
+You play, and the follower finds you. **Listen** opens the microphone and tells the follower the score, the bar
+and the tempo; the cursor waits there for the first note. There is no count-in and no click, which the
+microphone would hear. How it listens is under Loopback, below.
+
+- A bar button, or another tempo, is a **new start**: a new follower at that bar, waiting for its first note,
+  with the microphone still open. It is not news given to the one that is following.
+- **Stop** closes the microphone, as does leaving the page or the mode. The next start is from the bar it had reached.
+- Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
+  ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
+
 ## Loopback
 
 The synth plays aloud, the microphone hears it, and the follower chases it by ear. It is a test of the
@@ -125,8 +137,10 @@ the view carries all of it forward: the cursor and both ends of the band. The ba
 a steady lag is not doubt. It is never adjusted while playing, which would hide the follower's own errors.
 The follower gets one fixed number about the equipment, not where the synth is.
 
-The number includes the speakers' delay as well as the microphone's. Someone playing an instrument has no
-speakers in the way, so a mode that listens to them must not use it as it is.
+That number includes the speakers' delay as well as the microphone's. Someone playing an instrument has no
+speakers in the way, so Microphone mode has its own **Calibrate**: tap any key ten times. The browser says when
+each key went down and `TapDetector` when it was heard, which leaves the microphone's delay, and the
+few milliseconds a keyboard takes. The two numbers are kept apart.
 
 ## The simulated player
 
