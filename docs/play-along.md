@@ -211,7 +211,7 @@ the next note, with no track over them, were tried on 2026-12-30 and taken out a
 
 - **Colour**: notes, ringing and tracks by left-hand finger, with open strings grey; otherwise everything is ink.
   The key is a small hand before the first bar, which scrolls away with it and says which fingers are guessed. Its
-  thumb is coloured only where the score asks for the thumb over the neck.
+  thumb is purple, the colour of a note the score asks the thumb to hold over the neck; no guess ever does.
 - **Right fingers**: a small number above left of the note for the finger that plucks it, 1 for the index
   finger and T for the thumb; bold where the score writes it, light where guessed. The left hand has no
   numbers there, because the colours and chord boxes already show it.

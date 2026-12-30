@@ -62,6 +62,13 @@ export const bendLabel = (up: number) => {
   return quarters === 4 ? 'full' : `${whole || ''}${['', '¼', '½', '¾'][quarters % 4]}`;
 };
 const HARMONICS: Readonly<Record<NonNullable<Technique['harmonic']>, string>> = { natural: '', artificial: 'A.H.', pinch: 'P.H.', tap: 'T.H.', semi: 'S.H.', feedback: 'fdbk.' };
+/** The radius of a finger in a chord box, and of a fingertip in the key. */
+const DOT = 7.5;
+/** The left hand from behind, fingers spread: each from its knuckle to its tip. */
+const HAND = {
+  wide: 68, high: 58, palm: 'M23 38L45 38L43 53Q34 56 26 53Z',
+  fingers: [['4', 24, 40, 8, 25], ['3', 30, 37, 24, 10], ['2', 37, 37, 42, 8], ['1', 44, 39, 57, 19], ['T', 41, 49, 60, 41]] as const,
+};
 /** SMuFL rests by the longest value that fits, in quarter notes. */
 const RESTS: readonly (readonly [number, string])[] = [[4, '\uE4E3'], [2, '\uE4E4'], [1, '\uE4E5'], [0.5, '\uE4E6'], [0.25, '\uE4E7'], [0, '\uE4E8']];
 
@@ -275,7 +282,7 @@ export class Painter {
   private legend(layout: Layout, s: Scene, bottom: number) {
     const { g } = this, C = s.palette, room = -layout.camera(0) - 16;
     if (s.camera > 0 || room < 40 || !(s.show.colour || s.source.length)) return;
-    const size = clamp((room - 6) / 76, 0.7, 1.25), wide = 76 * size, x = -12 - Math.max(wide, Math.min(room, 160)) / 2;
+    const x = Math.max(-12 - Math.min(room, 160) / 2, layout.camera(0) + HAND.wide / 2 + 3);
     const lines: string[] = [];
     g.font = `500 12px ${FONT}`;
     for (const sentence of s.source) {
@@ -286,23 +293,23 @@ export class Painter {
       }
       lines.push(line);
     }
-    const high = (s.show.colour ? 62 * size + 6 : 0) + lines.length * 15;
+    const high = (s.show.colour ? HAND.high + 8 : 0) + lines.length * 15;
     const top = Math.max(6, layout.box ? layout.top - layout.box - 8 : (layout.top + bottom - high) / 2);
     lines.forEach((line, i) => this.text(line, x, top + high - (lines.length - i) * 15 + 12, 12, 500, C.soft));
     if (!s.show.colour) return;
     g.save();
-    g.translate(x - wide / 2, top); g.scale(size, size); g.lineCap = 'round';
-    // The thumb over the neck is never guessed: it has a colour only where the score asks for it.
-    const thumb = layout.timeline.notes.some(n => n.left === 'T'), fingers = new Path2D('M13 38V20M27 34V11M41 34V9M55 35V13M61 50L68 42'), palm = new Path2D('M7.5 36h53v12a13 13 0 0 1-13 13H20.5a13 13 0 0 1-13-13z');
-    g.strokeStyle = C.soft; g.lineWidth = 12; g.stroke(fingers);
-    g.strokeStyle = C.paper; g.lineWidth = 9.4; g.stroke(fingers);
-    g.fillStyle = C.paper; g.fill(palm); g.strokeStyle = C.soft; g.lineWidth = 1.3; g.stroke(palm);
-    g.fillRect(9, 34, 50, 5);
-    for (const [finger, u, v] of [['4', 13, 20], ['3', 27, 11], ['2', 41, 9], ['1', 55, 13], ...(thumb ? [['T', 68, 42] as const] : [])] as const) {
-      g.fillStyle = C.finger[finger]; g.beginPath(); g.arc(u, v, 7.5, 0, 7); g.fill();
-      this.text(finger, u, v + 4, 11, 800, C.on);
+    g.translate(x - HAND.wide / 2, top); g.lineCap = g.lineJoin = 'round';
+    // Drawn twice, the second time a little thinner, so that one line runs round the whole hand.
+    const palm = new Path2D(HAND.palm);
+    for (const [colour, extra] of [[C.soft, 1.3], [C.paper, 0]] as const) {
+      g.strokeStyle = g.fillStyle = colour;
+      g.lineWidth = 6 + 2 * extra; g.stroke(palm); g.fill(palm);
+      for (const [, u, v, tip, end] of HAND.fingers) this.line(u, v, tip, end, colour, 9 + 2 * extra);
     }
-    if (!thumb) this.text('T', 69, 45, 9, 700, C.soft);
+    for (const [finger, , , u, v] of HAND.fingers) {
+      g.fillStyle = C.finger[finger]; g.beginPath(); g.arc(u, v, DOT, 0, 7); g.fill();
+      this.text(finger, u, v + 4.3, 12, 700, C.on);
+    }
     g.restore();
   }
 
@@ -358,7 +365,7 @@ export class Painter {
   private box(layout: Layout, box: ChordBox, s: Scene) {
     const { g } = this, C = s.palette, { strings } = layout.timeline, left = layout.x(box.beat) + 8, top = layout.top - layout.box + 2;
     // Chords that change every beat get narrower boxes, not overlapping ones.
-    const wide = clamp((layout.x(box.beat + box.room) - left - 34) / box.frets, 11, 22), size = Math.min(7.5, wide / 2 + 1);
+    const wide = clamp((layout.x(box.beat + box.room) - left - 34) / box.frets, 11, 22), size = Math.min(DOT, wide / 2 + 1);
     const Y = (string: number) => top + strings.indexOf(string) * BOX_GAP, X = (fret: number) => left + (fret - box.at + 0.5) * wide;
     const last = Y(strings.at(-1)!);
     for (const string of strings) this.line(left, Y(string), left + box.frets * wide, Y(string), C.line, 1);
