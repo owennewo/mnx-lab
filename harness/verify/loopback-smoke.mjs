@@ -36,6 +36,8 @@ try {
   const player = `${page}?.querySelector('mnx-play-along')`;
   const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
+  /** To the bar before or after, by the arrow keys. */
+  const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
   const beat = `${player}.view.cursor.beat`;
 
@@ -79,7 +81,7 @@ try {
 
   // ── the follower keeps with the synth ─────────────────────────────────────
   await c.evaluate('window.__refuse = false');
-  await click('Next bar');
+  await turn('Right');
   await wait(`${player}.view.cursor.beat === 4`);
   await click('Play');
   await wait(`!!${button('Pause')} && ${player}.view.marks.size > 6`);
@@ -99,7 +101,7 @@ try {
   // ── the synth moves, and nobody tells the follower ────────────────────────
   // Early in a bar, so that the next one is far enough away to tell.
   await wait(`Number(${player}.player.position.num) / Number(${player}.player.position.den) * 4 % 4 < 1`);
-  await click('Next bar');
+  await turn('Right');
   await wait(`Math.abs(${off}) > 0.8`);
   await wait(`Math.abs(${off}) < 0.3 && /with the synth|0\\.[12] s/.test(${status})`);
   await click('Pause');
@@ -126,6 +128,6 @@ try {
   assert.ok(Math.abs(allowed.middle) < 0.06 && allowed.worst < 0.3, `calibrated, the cursor was still ${allowed.middle} s from the synth, ${allowed.worst} s at worst`);
   await click('Stop listening');
 
-  console.log('Loopback smoke passed: a refusal is explained; the cursor kept with the synth by ear, found it again after a bar button, saw it stop; the microphone was let go; a hidden delay was calibrated away.');
+  console.log('Loopback smoke passed: a refusal is explained; the cursor kept with the synth by ear, found it again after a jump of a bar, saw it stop; the microphone was let go; a hidden delay was calibrated away.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }

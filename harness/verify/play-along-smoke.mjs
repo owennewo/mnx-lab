@@ -1,8 +1,8 @@
 // The play-along page (docs/play-along.md): #/play and #/play/<piece>.
 //
-// Keep up counts in and then moves the cursor with the synth; the bar buttons count in again from
+// Keep up counts in and then moves the cursor with the synth; the arrow keys count in again from
 // their bar; pausing stands still. Each thing to show can be hidden, a guess is
-// called one, and a bar button starts nobody who is paused or stopped. The simulated player is chased and its stop is seen. A file from
+// called one, and an arrow key starts nobody who is paused or stopped. The simulated player is chased and its stop is seen. A file from
 // the device and a piece of the library both open, no editor is loaded, the choices are remembered
 // and a phone does not scroll sideways. Its own private library. Usage: npm run smoke:play-along
 import { chromeBin, TEST_BROWSER_FLAGS } from './chromeBin.mjs';
@@ -39,6 +39,8 @@ try {
   const player = `${page}?.querySelector('mnx-play-along')`;
   const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
+  /** To the bar before or after, by the arrow keys. */
+  const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
   const beat = `${player}.view.cursor.beat`;
   /** How many different colours the canvas holds: a blank one holds one. */
@@ -54,8 +56,8 @@ try {
   assert.equal(await c.evaluate(beat), 0);
 
   // ── what to show ──────────────────────────────────────────────────────────
-  const key = `${player}.renderRoot.querySelector('.source').textContent`;
-  assert.equal(await c.evaluate(key), 'Right hand from the score. Left hand guessed');
+  const key = `${player}.renderRoot.querySelector('canvas').getAttribute('aria-label')`;
+  assert.match(await c.evaluate(key), /Right hand from the score. Left hand guessed. Left hand colours/);
   /** The canvas as it stands, to tell whether a choice changed it. */
   const picture = `${player}.renderRoot.querySelector('canvas').toDataURL()`;
   for (const choice of ['Right fingers', 'Finger tracks', 'Chord boxes', 'Colour']) {
@@ -63,9 +65,9 @@ try {
     await click(choice);
     await wait(`${button(choice)}.getAttribute('aria-pressed') === 'false' && ${picture} !== window.__before`);
   }
-  assert.equal(await c.evaluate(`!!${player}.renderRoot.querySelector('.hand')`), false, 'the hand is a key to colours that are not shown');
+  assert.doesNotMatch(await c.evaluate(key), /colours/, 'a key to colours that are not shown');
   for (const choice of ['Finger tracks', 'Chord boxes', 'Colour']) await click(choice);
-  await wait(`!!${player}.renderRoot.querySelector('.hand')`);
+  await wait(`/colours/.test(${key})`);
 
   // ── Keep up ───────────────────────────────────────────────────────────────
   // The tray's rate is the tempo, and says so.
@@ -81,7 +83,7 @@ try {
   const [from, to, seconds] = await c.evaluate(`(async () => { const a = ${beat}, t = performance.now(); await new Promise(r => setTimeout(r, 1000)); return [a, ${beat}, (performance.now() - t) / 1000]; })()`);
   assert.ok(Math.abs((to - from) / seconds - pace) < 0.25, `the cursor moved ${(to - from) / seconds} beats a second, not ${pace}`);
   assert.equal(await c.evaluate(`${player}.view.marks.size`), 0, 'Keep up marked notes it never listened for');
-  await click('Next bar');
+  await turn('Right');
   await wait(`!!${player}.renderRoot.querySelector('.count') && ${beat} % 4 === 0 && ${beat} > 0`);
   await wait(`${beat} % 4 > 0.5`);
   await click('Pause');
@@ -90,10 +92,10 @@ try {
   const stood = await c.evaluate(beat);
   await new Promise(r => setTimeout(r, 400));
   assert.equal(await c.evaluate(beat), stood, 'the cursor moved while paused');
-  await click('Previous bar');
+  await turn('Left');
   await wait(`${beat} === (Math.floor(${stood} / 4) - 1) * 4`);
   await new Promise(r => setTimeout(r, 300));
-  assert.ok(await c.evaluate(`!!${button('Play')} && !${player}.renderRoot.querySelector('.count')`), 'a bar button started a paused player');
+  assert.ok(await c.evaluate(`!!${button('Play')} && !${player}.renderRoot.querySelector('.count')`), 'an arrow key started a paused player');
 
   // ── the music is dragged, and the tray goes with it ───────────────────────
   const drag = async (dx, during = '') => {
@@ -115,6 +117,8 @@ try {
   await wait(`${player}.playing && !${player}.counting`);
   await drag(1100, `${player}.player.playback.wantsPlayback === false`);
   await wait(`${player}.counting && ${trayBar} === 0`);
+  // The bar stands under the strings, so it is not laid over them as well.
+  await wait(`${player}.renderRoot.querySelector('.said').offsetWidth <= 1`);
   await click('Stop');
   await wait(`!${player}.playing && ${beat} === 0`);
   if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/play-along.png`, Buffer.from(s.result.data, 'base64')); }
@@ -124,7 +128,7 @@ try {
   await c.send('DOM.setFileInputFiles', { files: [fixture], objectId: input.result.result.objectId });
   await wait(`${player}?.timeline?.bars.length === 49`);
   await wait(`${colours} > 4`);
-  assert.equal(await c.evaluate(key), 'Left hand guessed');
+  assert.match(await c.evaluate(key), /place. Left hand guessed/);
 
   // ── the simulated player ──────────────────────────────────────────────────
   await click('Simulated');
@@ -134,11 +138,11 @@ try {
   await click('Stop playing');
   await wait(`/waiting for you/.test(${status})`);
   assert.ok(await c.evaluate(`!!${button('Carry on')}`));
-  await click('Next bar');
+  await turn('Right');
   await new Promise(r => setTimeout(r, 300));
-  assert.ok(await c.evaluate(`!!${button('Carry on')} && !!${button('Pause')}`), 'a bar button started a player who had stopped');
+  assert.ok(await c.evaluate(`!!${button('Carry on')} && !!${button('Pause')}`), 'an arrow key started a player who had stopped');
   await click('Pause');
-  await click('Next bar');
+  await turn('Right');
   await wait(`/will start from bar/.test(${status}) && !!${button('Play')}`);
 
   // ── a phone, and what is remembered ───────────────────────────────────────

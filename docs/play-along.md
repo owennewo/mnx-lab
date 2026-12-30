@@ -41,12 +41,15 @@ only plays). The last one used opens the next piece, whichever piece it is, on t
 | Synth | on or off | off: it would be heard as you | on or off | the simulated player's notes |
 | Click | on or off | off: it would be heard | off: it would be heard as notes | off |
 
+Which bar it is stands under the strings, so it is not said again. A simulated player or a microphone is described in the
+bar with its buttons; anything else worth saying is laid over the music while it is so.
+
 What is off keeps its place, says why, and is as it was on going back to Keep up. The sync bar is not offered.
 `#/play` has a footer of its own, with no recordings and no mix panel.
 
 ### Moving
 
-The bars in the footer, the previous-bar and next-bar buttons (← →), Home, and dragging the music all go to the
+The bars in the footer, ← and → (a bar back or on), Home, and dragging the music all go to the
 start of a bar. While it is dragged the footer is quiet and the bar it would start from is named; letting go
 starts there, playing or not as before. The follower is never told, except with the microphone, where the
 player is you and it is a new start.
@@ -149,7 +152,7 @@ microphone would hear. How it listens is under Loopback, below.
 The synth plays aloud, the microphone hears it, and the follower chases it by ear. It is a test of the
 listening: the page knows where the synth is, so it can say how far off the follower is, and mark the true
 place. That goes to the screen only. The follower gets the score, the bar and the tempo when listening
-starts, and nothing after, so the bar buttons, a pause or another tempo are things it has to notice.
+starts, and nothing after, so another bar, a pause or another tempo are things it has to notice.
 
 The sound is the footer's, not counted in, because a click would be heard as a note.
 Listening starts with Play and goes on through a pause. It ends with **Stop listening**, at the end of the
@@ -206,8 +209,9 @@ A note's **trail** is as long as the note is written, so it can stop before the 
 track can start over the end of it, in its own colour: that finger is going down early. Trails that rang on until
 the next note, with no track over them, were tried on 2026-12-30 and taken out again: the written lengths are the right ones to show.
 
-- **Colour**: notes, ringing and tracks by left-hand finger, with open strings grey and a small hand as
-  the key; otherwise everything is ink.
+- **Colour**: notes, ringing and tracks by left-hand finger, with open strings grey; otherwise everything is ink.
+  The key is a small hand before the first bar, which scrolls away with it and says which fingers are guessed. Its
+  thumb is coloured only where the score asks for the thumb over the neck.
 - **Right fingers**: a small number above left of the note for the finger that plucks it, 1 for the index
   finger and T for the thumb; bold where the score writes it, light where guessed. The left hand has no
   numbers there, because the colours and chord boxes already show it.

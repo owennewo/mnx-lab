@@ -35,6 +35,8 @@ try {
   const player = `${page}?.querySelector('mnx-play-along')`;
   const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
+  /** To the bar before or after, by the arrow keys. */
+  const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
   const beat = `${player}.view.cursor.beat`;
   const notice = `${player}.renderRoot.querySelector('.notice')?.textContent ?? ''`;
@@ -107,11 +109,11 @@ try {
   await against(0, 4.5);
   await wait(`/waiting for you/.test(${status})`);
 
-  // ── a bar button is a new start, and the microphone stays open ────────────
-  await click('Next bar');
+  // ── another bar is a new start, and the microphone stays open ────────────
+  await turn('Right');
   const from = await c.evaluate(beat);
   assert.ok(from % 4 === 0 && from >= 4, `the next start is at beat ${from}`);
-  assert.ok(await c.evaluate(`!!${button('Stop listening')}`), 'the bar button stopped the listening');
+  assert.ok(await c.evaluate(`!!${button('Stop listening')}`), 'the arrow key stopped the listening');
   await wait(`/Listening. Start from bar/.test(${status})`);
   await c.evaluate(`window.__play(${from / BPS}, 4)`);
   await against(from / 4, 3.5);
@@ -135,6 +137,6 @@ try {
   await click('Stop listening');
   await wait(`!!${button('Listen')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 
-  console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; a bar button was a new start with the microphone still open; a loop took the cursor back each time it was played; it was let go.');
+  console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; another bar was a new start with the microphone still open; a loop took the cursor back each time it was played; it was let go.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }
