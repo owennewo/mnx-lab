@@ -14,8 +14,7 @@ import type { PlayNote, PlayRest } from './timeline.ts';
 export interface Show {
   /** Colour by left-hand finger; otherwise plain ink. */
   readonly colour: boolean;
-  /** The number of the finger that holds each note, below it, and of the one that plucks it, above. */
-  readonly left: boolean;
+  /** The number of the finger that plucks each note, beside it. */
   readonly right: boolean;
   /** Where each finger rests and travels. */
   readonly tracks: boolean;
@@ -268,7 +267,7 @@ export class Painter {
       if (!n.same) this.text(n.text, x, y + print * 0.35, print, 800, C.on);
       g.globalAlpha = 1;
     }
-    // Its fingers, small beside it, the plucking hand above and the holding hand below: bold where the score writes them, light where guessed.
+    // The finger that plucks it, small beside it: bold where the score writes it, light where guessed.
     if (s.show.right && n.right) {
       const weight = n.guessed.right ? 500 : 800, u = x - size - 2, v = y - size + 5;
       // Kept readable where it falls on a bar line.
@@ -276,7 +275,6 @@ export class Painter {
       g.strokeText(PLUCKS[n.right], u, v);
       this.text(PLUCKS[n.right], u, v, 12, weight, n.guessed.right ? C.soft : C.ink, 'right');
     }
-    if (s.show.left && n.left && !n.same) this.text(n.left, x + size + 2, y + size + 3, 12, n.guessed.left ? 500 : 800, n.guessed.left ? C.soft : C.ink, 'left');
     // Named until it is drawn: a bend shown as a plain note would be a wrong note.
     if (n.techniques.length) this.text(n.techniques.join(', '), x + size + 2, y - size * 0.55, 11, 600, C.ink, 'left');
   }

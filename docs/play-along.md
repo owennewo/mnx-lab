@@ -66,8 +66,9 @@ with no number. These are fixed; the rest the player can switch off, and the cho
 
 - **Colour**: notes, ringing and tracks by left-hand finger, with open strings grey and a small hand as
   the key; otherwise everything is ink.
-- **Left fingers, right fingers**: small numbers below and above the note, 1 for the index finger and
-  T for the thumb on both hands; bold where the score writes them, light where guessed.
+- **Right fingers**: a small number above left of the note for the finger that plucks it, 1 for the index
+  finger and T for the thumb; bold where the score writes it, light where guessed. The left hand has no
+  numbers there, because the colours and chord boxes already show it.
 - **Finger tracks**: a pale line where a finger is down and its string silent, a diagonal where it
   changes string, a pale block for a barre.
 - **Chord boxes**: the shape under each chord name, above its bar. A dashed finger joins later. It is

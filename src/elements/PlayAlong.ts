@@ -38,10 +38,10 @@ export interface PlayAlongSettings extends Show {
   /** Show where the simulated player truly is. */
   truth: boolean;
 }
-export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', sound: true, click: false, truth: false, colour: true, left: true, right: true, tracks: true, boxes: true });
+export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', sound: true, click: false, truth: false, colour: true, right: true, tracks: true, boxes: true });
 
 const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
-const SHOWN = ['colour', 'left', 'right', 'tracks', 'boxes'] as const;
+const SHOWN = ['colour', 'right', 'tracks', 'boxes'] as const;
 const ACTIONS: readonly (readonly [PlayerAction, string])[] = [['faster', 'Speed up'], ['slower', 'Slow down'], ['hesitate', 'Hesitate'], ['wrong', 'Wrong notes']];
 const TEMPO_STEP = 4;
 const lower = (label: string) => label[0]!.toLowerCase() + label.slice(1);
@@ -388,14 +388,14 @@ export class PlayAlong extends LitElement {
 
   /** Which colour is which finger, on the hand it belongs to; and whether the fingers are the score's own or a guess. */
   private key() {
-    const { colour, left, right, tracks, boxes } = this.settings;
+    const { colour, right, tracks, boxes } = this.settings;
     const source = (hand: 'left' | 'right') => {
       const known = this.timeline?.notes.filter(n => n[hand]) ?? [], guesses = known.filter(n => n.guessed[hand]).length;
       return !known.length ? '' : guesses === known.length ? 'guessed' : guesses ? 'partly guessed' : 'from the score';
     };
-    const plucks = right ? source('right') : '', holds = left || colour || tracks || boxes ? source('left') : '';
+    const plucks = right ? source('right') : '', holds = colour || tracks || boxes ? source('left') : '';
     const words = plucks && plucks === holds ? `Both hands ${holds}` : [plucks && `Right hand ${plucks}`, holds && `Left hand ${holds}`].filter(Boolean).join('. ');
-    return html`<span class="source">${left && plucks && holds ? 'Right fingers above, left below. ' : ''}${words}</span>${colour ? HAND : nothing}`;
+    return html`<span class="source">${words}</span>${colour ? HAND : nothing}`;
   }
 
   // ── the controls ────────────────────────────────────────────────────────
@@ -413,7 +413,7 @@ export class PlayAlong extends LitElement {
       <span class="probe" hidden></span>
       <div class="bar top">
         <div class="seg" role="group" aria-label="What to follow">${this.choice('keep-up', 'Keep up')}${this.choice('simulated', 'Simulated player')}</div>
-        <span class="group show" role="group" aria-label="What to show">${this.option('colour', 'Colour')}${this.option('left', 'Left fingers')}${this.option('right', 'Right fingers')}${this.option('tracks', 'Finger tracks')}${this.option('boxes', 'Chord boxes')}</span>
+        <span class="group show" role="group" aria-label="What to show">${this.option('colour', 'Colour')}${this.option('right', 'Right fingers')}${this.option('tracks', 'Finger tracks')}${this.option('boxes', 'Chord boxes')}</span>
       </div>
       <div class="stage">
         <canvas role="img" aria-label=${title}></canvas>

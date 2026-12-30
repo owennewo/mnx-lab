@@ -21,7 +21,7 @@ export class PlayAlongView {
   private readonly marks = new Map<string, number | 'missed'>();
   private layout: Layout | null = null;
   private timeline: Timeline | null = null;
-  private options: Show = { colour: true, left: true, right: true, tracks: true, boxes: true };
+  private options: Show = { colour: true, right: true, tracks: true, boxes: true };
   private now = 0;
   private goal: number | null = null;
   /** How far the camera still has to slide after a jump, and how fast it is going. */
