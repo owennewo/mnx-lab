@@ -116,8 +116,9 @@ piece, with another mode or score, or when the page is out of sight.
    about 8 MB, fetched when listening starts and not before. It is not in the audio worklet, where it would
    hold up the synth.
 3. `OnsetDetector` turns that into notes. It decides about 0.1 s after a note begins.
-4. `ClockMatch` puts the microphone's clock on the page's: a block can arrive late but never early, so the
-   least late one shows the difference. What the browser says of the microphone's own delay is taken off.
+4. `ClockMatch` puts the microphone's clock on the page's, from when blocks arrive. It takes the usual
+   difference over a few seconds, not the least: an audio thread that was held up catches up in a burst, and its
+   clock is then briefly ahead of the truth. What the browser says of the microphone's own delay is taken off.
    A delay it does not know of shows as a steady lag, which is what calibration is for.
 
 On seven scores rendered by the synth, the detector finds 96% of notes in time and pitch, and 94% of what it

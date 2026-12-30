@@ -110,12 +110,15 @@ describe('hearing taps', () => {
 });
 
 describe('matching two clocks', () => {
-  it('believes the least late message, and follows a slow drift', () => {
-    const match = new ClockMatch(5);
+  it('goes by the usual lateness, through a burst that runs ahead, and follows a slow drift', () => {
+    const match = new ClockMatch(4), send = (i: number, ahead: number) => match.observe(i * 0.01, ahead + i * 0.01 + (i % 10) * 0.004);
     let offset = 0;
-    for (let i = 0; i < 100; i++) offset = match.observe(i * 0.01, 7 + i * 0.01 + (i % 10) * 0.004);
-    expect(offset).toBeCloseTo(7, 6);
-    for (let i = 100; i < 3000; i++) offset = match.observe(i * 0.01, 7.05 + i * 0.01 + (i % 10) * 0.004);
-    expect(offset).toBeCloseTo(7.05, 6);
+    for (let i = 0; i < 500; i++) offset = send(i, 7);
+    expect(offset).toBeCloseTo(7.02, 2);
+    // Held up, then catching up: a few blocks come far sooner than their clock says they should.
+    for (let i = 500; i < 520; i++) offset = send(i, 6.8);
+    expect(offset).toBeCloseTo(7.02, 2);
+    for (let i = 520; i < 1500; i++) offset = send(i, 7.05);
+    expect(offset).toBeCloseTo(7.07, 2);
   });
 });
