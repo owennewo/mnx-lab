@@ -1,5 +1,5 @@
 /** Runs the follower over a take and measures the zone against where the player truly was. */
-import { Follower, type FollowerOptions, type Interval } from './follower.ts';
+import { Follower, type FollowerOptions, type Interval } from '../../src/follow/follower.ts';
 import type { Piece, Take } from './scenarios.ts';
 
 export interface Sample { time: number; truth: number | null; playing: boolean; zone: readonly Interval[]; best: number; width: number; paused: number; view: number }

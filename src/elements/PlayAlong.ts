@@ -5,8 +5,8 @@
  * this is for the instrument in your hands. Two ways to drive it so far:
  *
  *   - **Keep up** (src/playalong/keepUp.ts): the synth plays at your tempo and you follow it.
- *   - **Simulated player** (src/playalong/simulation.ts): someone else plays, badly, and a
- *     stand-in follower chases them — to judge how doubt, stops and jumps feel on screen.
+ *   - **Simulated player** (src/playalong/simulation.ts): someone else plays, badly, and the
+ *     follower (src/follow/) chases them by ear — to judge it, and how doubt, stops and jumps feel.
  *
  * Either way the canvas is given estimates and nothing else. There is no scrubbing: with a
  * listener, a place dragged to would be something it was told rather than something it heard.
@@ -18,7 +18,8 @@ import { NativeHostPort } from '../audio/native/hostPort.ts';
 import { Plucker } from '../audio/native/pluck.ts';
 import type { Performance } from '../audio/performanceTypes.ts';
 import type { MnxStructure } from '../model/mnx.ts';
-import { barAt } from '../follow/contract.ts';
+import { barAt, type Start } from '../follow/contract.ts';
+import { FollowerLink } from '../follow/followerLink.ts';
 import { KeepUp, tempoRange } from '../playalong/keepUp.ts';
 import { clamp } from '../playalong/layout.ts';
 import type { Palette, Show } from '../playalong/painter.ts';
@@ -83,6 +84,7 @@ export class PlayAlong extends LitElement {
   private performance: Performance | null = null;
   private keepUp: KeepUp | null = null;
   private rehearsal: Rehearsal | null = null;
+  private follower: FollowerLink | null = null;
   /** The simulated player's own time, which stands still while it is paused. */
   private clock = 0;
   private readonly plucker = new Plucker();
@@ -247,6 +249,8 @@ export class PlayAlong extends LitElement {
     this.keepUp?.dispose();
     this.keepUp = null;
     this.rehearsal = null;
+    this.follower?.dispose();
+    this.follower = null;
     this.plucker.hush();
     this.playing = this.loading = false;
     this.counting = null;
@@ -260,6 +264,7 @@ export class PlayAlong extends LitElement {
     if (this.view) this.view.truth = null;
     this.status = '';
     if (!this.timeline || !this.performance || !this.document) return;
+    this.problem = '';
     if (this.settings.mode === 'keep-up') {
       const keepUp: KeepUp = new KeepUp(this.performance, this.document, this.timeline,
         new NativeHostPort({ onError: message => { this.status = message; } }), this.bpm, () => { if (this.keepUp === keepUp) this.follow(); });
@@ -270,7 +275,10 @@ export class PlayAlong extends LitElement {
   }
   private rehearse() {
     this.clock = 0;
-    this.rehearsal = new Rehearsal({ score: this.timeline!, from: 0, bpm: this.bpm });
+    this.follower?.dispose();
+    const start: Start = { score: this.timeline!, from: 0, bpm: this.bpm };
+    this.follower = new FollowerLink(start, estimate => this.view?.receive(estimate), message => { this.pause(); this.problem = `The follower stopped: ${message}`; });
+    this.rehearsal = new Rehearsal(start, this.follower);
     this.auto = true;
     this.halted = false;
   }
@@ -279,7 +287,7 @@ export class PlayAlong extends LitElement {
   private async play() {
     if (this.playing || !this.timeline) return;
     if (this.keepUp) { await this.guard(this.keepUp.play()); return; }
-    if (this.rehearsal?.player.finished) { this.rehearse(); this.view?.place(0); }
+    if (this.rehearsal?.over) { this.rehearse(); this.view?.place(0); }
     this.playing = true;
     this.wake();
     // A page that may not make a sound still shows the player.
@@ -362,10 +370,10 @@ export class PlayAlong extends LitElement {
       const { player } = this.rehearsal;
       if (this.playing) this.rehearsal.tick(time, 0.06 + this.plucker.latency, pluck => {
         if (this.settings.sound) for (const n of pluck.notes) this.plucker.pluck(n.midi, pluck.time - time, n.seconds, n.loud);
-      }, estimate => view.receive(estimate));
+      });
       view.truth = this.settings.truth ? player.at(time) : null;
       view.prompt = 'Start again here';
-      if (player.finished) this.playing = false;
+      if (this.rehearsal.over) this.playing = false;
       if (this.halted !== player.halted) this.halted = player.halted;
       if (this.auto !== this.rehearsal.auto) this.auto = this.rehearsal.auto;
     }

@@ -11,7 +11,7 @@ import { clamp } from './layout.ts';
 export interface Ghost { beat: Beat; alpha: number }
 const toward = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
 /** An estimate older than this is not carried any further forward. */
-const LONGEST_PREDICTION = 0.4;
+const LONGEST_PREDICTION = 0.6;
 
 export class CursorMotion {
   beat: Beat = 0;
@@ -66,9 +66,11 @@ export class CursorMotion {
     if (!e || !e.places.length) return;
     this.waiting = e.phase === 'waiting';
     const age = clamp(now - e.audioTime, 0, LONGEST_PREDICTION);
-    const places = e.places.map(p => ({ ...p, now: p.beat + p.beatsPerSecond * age * (1 - e.stopped) }));
+    // There is always a little doubt that they have stopped, and heeding it would leave the cursor behind.
+    const going = 1 - clamp((e.stopped - 0.1) / 0.8, 0, 1);
+    const places = e.places.map(p => ({ ...p, now: p.beat + p.beatsPerSecond * age * going }));
     this.stopped += (e.stopped - this.stopped) * toward(dt, 0.12);
-    this.stoppedFor = this.stopped > 0.6 && !this.waiting ? this.stoppedFor + dt : 0;
+    this.stoppedFor = this.stopped > 0.5 && !this.waiting ? this.stoppedFor + dt : 0;
     const best = places[0]!;
 
     if (places.length === 1 && best.probability >= 1 && best.to - best.from <= 0) {
@@ -98,7 +100,7 @@ export class CursorMotion {
     if (main) {
       const error = main.now - this.beat, halt = this.stopped > 0.5;
       // It moves backwards only to settle on the last note after a stop.
-      const want = halt ? (this.stoppedFor > 0.7 || error > 0 ? error * 4 : 0) : main.beatsPerSecond * (1 - this.stopped) + error * 3;
+      const want = halt ? (this.stoppedFor > 0.7 || error > 0 ? error * 4 : 0) : main.beatsPerSecond * going + error * 3;
       this.speed += (clamp(want, halt ? -3 : 0, main.beatsPerSecond * 1.9 + 0.3) - this.speed) * toward(dt, 0.09);
       const k = toward(dt, 0.2);
       this.back += (Math.max(0, main.now - main.from - (e.stopped < 0.5 ? main.beatsPerSecond * age : 0)) - this.back) * k;

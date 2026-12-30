@@ -1,6 +1,6 @@
 // The performance follower's behaviour on a made-up tune; its measurements on recordings are in experiments/performance-follower/.
 import { describe, expect, it } from 'vitest';
-import { Follower, type HeardNote } from '../../experiments/performance-follower/follower.ts';
+import { Follower, type HeardNote } from '../../src/follow/follower.ts';
 
 const BEAT = 0.6, bars = Array.from({ length: 13 }, (_, i) => i * 4);
 const notes = Array.from({ length: 48 }, (_, i) => ({ beat: i, midi: 45 + (i * 7 + Math.floor(i / 4) * 3) % 23 }));

@@ -9,10 +9,14 @@
  * the zone stretches; a rest costs nothing, because nothing was due.
  *
  * Pure and DOM-free. Positions are in quarter-note beats from the start of the performed score.
+ * `ScoreFollower` (./scoreFollower.ts) is what a page uses; this is the model inside it. Its
+ * measurements on recordings are in experiments/performance-follower/.
  */
+import { tempoScaleAt, type FollowScore, type HeardNote, type Place } from './contract.ts';
+
+export type { HeardNote };
 export interface ScoreNote { readonly beat: number; readonly midi: number }
-export interface FollowerScore { readonly notes: readonly ScoreNote[]; /** Bar starts, then the end. */ readonly bars: readonly number[] }
-export interface HeardNote { readonly time: number; readonly midi: number }
+export interface FollowerScore { readonly notes: readonly ScoreNote[]; /** Bar starts, then the end. */ readonly bars: readonly number[]; /** Written tempo changes, relative to the opening. */ readonly tempo?: FollowScore['tempo'] }
 export interface Interval { readonly from: number; readonly to: number; readonly weight: number }
 export interface Belief {
   /** The smallest set of stretches holding `zoneMass` of the probability, in score order. */
@@ -42,16 +46,25 @@ export const DEFAULTS = {
   /** A due chord of n notes going wholly unheard counts as n ** chord single notes doing so. */
   chord: 0.4,
   /** Per second: stopping; starting again after a stop; going back without stopping; going anywhere. */
-  stop: 0.04, resume: 0.7, goBack: 0.01, anywhere: 0.0005, /** Setting off before the first note. */ begin: 0.2,
+  stop: 0.04, resume: 0.4, goBack: 0.01, anywhere: 0.0005, /** Setting off before the first note. */ begin: 0.2,
+  /** Share of those who set off from some other bar than the one they said. */
+  elsewhere: 0.03,
+  /** Share of moves that go on to the next bar: after a stop, and without one. */
+  skip: 0.08, skipPlaying: 0.15,
   zoneMass: 0.95,
 };
 export type FollowerOptions = typeof DEFAULTS;
+
+/** Bars back, and the share that goes there. */
+const AFTER_STOP = [[0, 0.2], [-1, 0.15], [-2, 0.06], [-3, 0.04]] as const, WITHOUT_STOP = [[0, 0.4], [-1, 0.4], [-2, 0.12], [-3, 0.08]] as const;
 
 export class Follower {
   readonly options: FollowerOptions;
   readonly score: FollowerScore;
   private readonly cells: number;
-  private readonly speeds: Float64Array;             // cells per step, by tempo
+  private readonly speeds: Float64Array;             // cells per step, by tempo, at the opening tempo
+  private readonly pace: Float64Array;               // [cell] the written tempo there, relative to the opening one
+  private readonly from: number;                     // cell play is to start from
   private readonly startTempo: Float64Array;
   private playing: Float64Array;                     // [tempo][cell]
   private scratch: Float64Array;
@@ -65,19 +78,24 @@ export class Follower {
   private readonly barOf: Int32Array;
   private readonly barCell: number[];
   private readonly beatsPerSecond: number;
-  private started = false;
+  /** Something has been played. */
+  started = false;
   private readonly entering: Float64Array;
   private readonly leaving: Float64Array;
   private readonly mass: Float64Array;
+  /** Heard, but after the last whole step. */
+  private early: HeardNote[] = [];
   /** Audio time the belief describes. */
   time = 0;
 
-  constructor(score: FollowerScore, targetBpm: number, options: Partial<FollowerOptions> = {}) {
+  constructor(score: FollowerScore, targetBpm: number, options: Partial<FollowerOptions> = {}, from = 0) {
     const o = this.options = { ...DEFAULTS, ...options }, C = o.cellsPerBeat;
     this.score = score;
     const end = score.bars[score.bars.length - 1]!;
     this.cells = Math.ceil(end * C) + 1;
     this.beatsPerSecond = targetBpm / 60;
+    this.from = Math.min(this.cells - 1, Math.max(0, Math.round(from * C)));
+    this.pace = Float64Array.from({ length: this.cells }, (_, c) => score.tempo ? tempoScaleAt({ tempo: score.tempo }, c / C) : 1);
     this.speeds = Float64Array.from({ length: o.tempi }, (_, i) => Math.exp((i - (o.tempi - 1) / 2) * o.tempoStep) * this.beatsPerSecond * o.step * C);
     const spread = Array.from(this.speeds, (_, i) => Math.exp(-0.5 * (((i - (o.tempi - 1) / 2) * o.tempoStep) / o.startSpread) ** 2));
     const total = spread.reduce((a, b) => a + b);
@@ -85,18 +103,19 @@ export class Follower {
     this.playing = new Float64Array(this.cells * o.tempi);
     this.scratch = new Float64Array(this.cells * o.tempi);
     this.paused = new Float64Array(this.cells);
-    this.paused[0] = 1;
+    this.paused[this.from] = 1;
     this.entering = new Float64Array(this.cells); this.leaving = new Float64Array(this.cells);
-    this.blocks = Math.ceil(this.cells / C); this.active = new Uint8Array(this.blocks); this.active[0] = 1; this.mass = new Float64Array(this.blocks);
+    this.blocks = Math.ceil(this.cells / C); this.active = new Uint8Array(this.blocks); this.active[Math.floor(this.from / C)] = 1; this.mass = new Float64Array(this.blocks);
     const missed = new Float64Array(this.cells), together = new Map<number, number>();
     for (const n of score.notes) { const at = Math.round(n.beat * C); together.set(at, (together.get(at) ?? 0) + 1); }
     const lastStruck = new Map<number, number>();
-    const s1 = Math.max(o.spread * this.beatsPerSecond, 1.5 / C), s2 = Math.max(o.tailSpread * this.beatsPerSecond, 3 / C);
     const bell = (d: number, s: number) => Math.exp(-0.5 * (d / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
     const onsets = new Set<number>();
     for (const n of [...score.notes].sort((a, b) => a.beat - b.beat)) {
       const heard = n.beat - (lastStruck.get(n.midi) ?? -9) <= 1 ? o.heardAgain : o.heard; lastStruck.set(n.midi, n.beat);
-      const row = this.row(this.duePitch, n.midi, Float64Array), at = Math.round(n.beat * C), reach = Math.ceil(4 * s2 * C), share = -Math.log(1 - heard) * together.get(at)! ** (o.chord - 1);
+      const row = this.row(this.duePitch, n.midi, Float64Array), at = Math.round(n.beat * C);
+      const rate = this.beatsPerSecond * this.pace[Math.min(this.cells - 1, at)]!, s1 = Math.max(o.spread * rate, 1.5 / C), s2 = Math.max(o.tailSpread * rate, 3 / C);
+      const reach = Math.ceil(4 * s2 * C), share = -Math.log(1 - heard) * together.get(at)! ** (o.chord - 1);
       onsets.add(at);
       for (let c = Math.max(0, at - reach); c <= Math.min(this.cells - 1, at + reach); c++) {
         const d = c / C - n.beat, k = (1 - o.tail) * bell(d, s1) + o.tail * bell(d, s2);
@@ -110,7 +129,7 @@ export class Follower {
       }
     }
     this.silence = new Float64Array(this.cells * o.tempi);
-    for (let t = 0; t < o.tempi; t++) for (let c = 0; c < this.cells; c++) this.silence[t * this.cells + c] = Math.exp(-missed[c]! * this.speeds[t]! / C);
+    for (let t = 0; t < o.tempi; t++) for (let c = 0; c < this.cells; c++) this.silence[t * this.cells + c] = Math.exp(-missed[c]! * this.speeds[t]! * this.pace[c]! / C);
     this.nextOnset = new Int32Array(this.cells);
     for (let c = this.cells - 1, next = this.cells - 1; c >= 0; c--) { if (onsets.has(c)) next = c; this.nextOnset[c] = next; }
     this.barCell = score.bars.slice(0, -1).map(b => Math.round(b * C));
@@ -122,25 +141,37 @@ export class Follower {
     let r = map.get(midi); if (!r) map.set(midi, r = new make(this.cells)); return r;
   }
 
-  /** Where a paused player may start again: mostly here, else the start of this bar or a recent one. */
+  /** The first note of a bar `by` bars from the one a cell is in. */
+  private barNote(from: number, by: number): number {
+    return this.nextOnset[this.barCell[Math.min(this.barCell.length - 1, Math.max(0, this.barOf[from]! + by))]!]!;
+  }
+  private send(from: number, mass: number, to: Float64Array, bars: readonly (readonly [number, number])[], skip: number): void {
+    for (const [by, w] of bars) { const c = this.barNote(from, by); to[c] = to[c]! + mass * (1 - skip) * w; }
+    const next = this.barNote(from, 1); to[next] = to[next]! + mass * skip;
+  }
+  /** Where a paused player may start again: mostly here, else the start of this bar, a recent one or the next. */
   private restart(from: number, mass: number, to: Float64Array): void {
-    const b = this.barOf[from]!, put = (cell: number, m: number) => { to[cell] = to[cell]! + m; };
-    put(this.nextOnset[from]!, mass * 0.55);
-    put(this.nextOnset[this.barCell[b]!]!, mass * 0.2);
-    put(this.nextOnset[this.barCell[Math.max(0, b - 1)]!]!, mass * 0.15);
-    put(this.nextOnset[this.barCell[Math.max(0, b - 2)]!]!, mass * 0.06);
-    put(this.nextOnset[this.barCell[Math.max(0, b - 3)]!]!, mass * 0.04);
+    const here = this.nextOnset[from]!; to[here] = to[here]! + mass * (1 - this.options.skip) * 0.55;
+    this.send(from, mass, to, AFTER_STOP, this.options.skip);
+  }
+  /** Where a player who breaks off without stopping goes. */
+  private restartPlaying(from: number, mass: number, to: Float64Array): void { this.send(from, mass, to, WITHOUT_STOP, this.options.skipPlaying); }
+  /** Setting off: from the bar they said, or now and then another. */
+  private begin(mass: number, to: Float64Array): void {
+    const c = this.nextOnset[this.from]!, { elsewhere } = this.options; to[c] = to[c]! + mass * (1 - elsewhere);
+    for (const b of this.barCell) { const at = this.nextOnset[b]!; to[at] = to[at]! + mass * elsewhere / this.barCell.length; }
   }
 
   /** Advance to `time`, given every note heard since the last call. */
   advance(time: number, heard: readonly HeardNote[]): void {
-    const queue = [...heard].sort((a, b) => a.time - b.time); let q = 0;
+    const queue = [...this.early, ...heard].sort((a, b) => a.time - b.time); let q = 0;
     while (this.time + this.options.step <= time + 1e-9) {
       const now: number[] = [], until = this.time + this.options.step;
       while (q < queue.length && queue[q]!.time < until) now.push(queue[q++]!.midi);
       this.tick(now);
       this.time = until;
     }
+    this.early = queue.slice(q);
   }
 
   private tick(heard: readonly number[]): void {
@@ -152,11 +183,12 @@ export class Follower {
       if (!on[block]) continue;
       const from = block * B, to = Math.min(N, from + B);
       for (let t = 0; t < T; t++) {
-        const v = this.speeds[t]!, whole = Math.floor(v), part = v - whole, base = t * N;
+        const speed = this.speeds[t]!, base = t * N;
         const up = t + 1 < T ? N : 0, down = t > 0 ? -N : 0;
         for (let c = from; c < to; c++) {
           const m = P[base + c]!; if (m === 0) continue;
           P[base + c] = 0;
+          const v = speed * this.pace[c]!, whole = Math.floor(v), part = v - whole;
           H[c]! += m * stop; this.leaving[c]! += m * back;
           const a = base + Math.min(N - 1, c + whole), b = base + Math.min(N - 1, c + whole + 1), stay = m * (1 - stop - back);
           const near = stay * (1 - part), far = stay * part, side = near * drift, wide = far * drift;
@@ -168,7 +200,7 @@ export class Follower {
       for (let c = from; c < to; c++) {
         if (this.leaving[c]) { this.restartPlaying(c, this.leaving[c]!, entering); this.leaving[c] = 0; }
         const m = H[c]!; if (m === 0) continue;
-        if (this.started) this.restart(c, m * resume, entering); else entering[this.nextOnset[0]!]! += m * resume;
+        if (this.started) this.restart(c, m * resume, entering); else this.begin(m * resume, entering);
         H[c] = m * (1 - resume);
       }
     }
@@ -191,7 +223,7 @@ export class Follower {
         H[c]! *= (o.strayPaused / o.stray) ** o.trust;
         // Off every due note the tempo says nothing, and one factor does for all.
         if (due < 1e-6) { const k = (plain / o.stray) ** o.trust; if (k !== 1) for (let t = 0; t < T; t++) Q[t * N + c]! *= k; }
-        else for (let t = 0; t < T; t++) { const i = t * N + c; if (Q[i]) Q[i]! *= ((plain + due * this.speeds[t]! / B / o.step) / o.stray) ** o.trust; }
+        else for (let t = 0; t < T; t++) { const i = t * N + c; if (Q[i]) Q[i]! *= ((plain + due * this.speeds[t]! * this.pace[c]! / B / o.step) / o.stray) ** o.trust; }
       }
       for (let c = from; c < to; c++) here += H[c]!;
       for (let t = 0; t < T; t++) for (let i = t * N + from, end = t * N + to; i < end; i++) here += Q[i]!;
@@ -209,11 +241,6 @@ export class Follower {
     this.playing = Q; this.scratch = P;
   }
 
-  private restartPlaying(from: number, mass: number, to: Float64Array): void {
-    const b = this.barOf[from]!;
-    for (const [i, w] of [[0, 0.4], [1, 0.4], [2, 0.12], [3, 0.08]] as const) { const c = this.nextOnset[this.barCell[Math.max(0, b - i)]!]!; to[c] = to[c]! + mass * w; }
-  }
-
   /** The belief `ahead` seconds after the audio it has heard: a listener's delay, taken up by the tempo. */
   belief(ahead = 0): Belief {
     const o = this.options, C = o.cellsPerBeat, N = this.cells, at = new Float64Array(N);
@@ -221,8 +248,8 @@ export class Follower {
     for (let c = 0; c < N; c++) { at[c] = this.paused[c]!; paused += this.paused[c]!; }
     const held = []; for (let b = 0; b < this.blocks; b++) if (this.active[b]) held.push([b * C, Math.min(N, b * C + C)] as const);
     for (let t = 0; t < o.tempi; t++) {
-      const shift = Math.round(this.speeds[t]! / o.step * ahead);
-      for (const [from, to] of held) for (let c = from; c < to; c++) { const m = this.playing[t * N + c]!; if (m > 1e-12) { const d = Math.min(N - 1, c + shift); at[d] = at[d]! + m; } }
+      const speed = this.speeds[t]! / o.step * ahead;
+      for (const [from, to] of held) for (let c = from; c < to; c++) { const m = this.playing[t * N + c]!; if (m > 1e-12) { const d = Math.min(N - 1, c + Math.round(speed * this.pace[c]!)); at[d] = at[d]! + m; } }
     }
     // Eighth-of-a-beat bins: fine enough to draw, coarse enough not to be speckled.
     const per = C / 8, bins = new Float64Array(Math.ceil(N / per)), bars = new Float64Array(this.barCell.length);
@@ -237,5 +264,42 @@ export class Follower {
     let best = 0, top = -1;
     for (let i = 0; i < bins.length; i++) { const m = (bins[i - 1] ?? 0) + bins[i]! * 2 + (bins[i + 1] ?? 0); if (m > top) { top = m; best = (i + 0.5) / 8; } }
     return { zone, width: zone.reduce((a, z) => a + z.to - z.from, 0), best, paused, bars };
+  }
+
+  /** The probability that they have stopped. */
+  get stopped(): number { let sum = 0; for (let b = 0; b < this.blocks; b++) if (this.active[b]) for (let c = b * this.options.cellsPerBeat, end = Math.min(this.cells, c + this.options.cellsPerBeat); c < end; c++) sum += this.paused[c]!; return sum; }
+
+  /** The separate places they may be at `time`, likeliest first, and how fast they are moving through each. */
+  places(): Place[] {
+    const o = this.options, C = o.cellsPerBeat, N = this.cells, at = new Float64Array(N), moving = new Float64Array(N), speed = new Float64Array(N);
+    let most = 0;
+    for (let b = 0; b < this.blocks; b++) if (this.active[b]) for (let c = b * C, end = Math.min(N, c + C); c < end; c++) {
+      for (let t = 0; t < o.tempi; t++) { const m = this.playing[t * N + c]!; moving[c]! += m; speed[c]! += m * this.speeds[t]!; }
+      at[c] = moving[c]! + this.paused[c]!; most = Math.max(most, at[c]!);
+    }
+    const found: Place[] = [];
+    let first = -1, last = -1;
+    const close = () => {
+      let probability = 0, mean = 0, going = 0, rate = 0;
+      for (let c = first; c <= last; c++) { probability += at[c]!; mean += at[c]! * c; going += moving[c]!; rate += speed[c]!; }
+      if (probability > 0.04) {
+        // Eight tenths of it: the rest is a long faint tail that would only blur the picture.
+        let sum = 0, from = first, to = last;
+        for (let c = first; c <= last; c++) {
+          const next = sum + at[c]!;
+          if (sum < probability * 0.1 && next >= probability * 0.1) from = c;
+          if (sum < probability * 0.9 && next >= probability * 0.9) to = c;
+          sum = next;
+        }
+        const middle = mean / probability, beatsPerSecond = (going > 1e-6 ? rate / going / o.step / C : this.beatsPerSecond) * this.pace[Math.round(middle)]!;
+        // A note is weighed at the end of the step it fell in: on average half a step late.
+        const late = beatsPerSecond * o.step / 2 * (going / probability), beat = Math.min(middle / C + late, (N - 1) / C);
+        found.push({ beat, from: Math.min(from / C + late, beat), to: Math.max(to / C + late, beat), probability, beatsPerSecond });
+      }
+      first = -1;
+    };
+    for (let c = 0; c < N; c++) if (at[c]! > most * 0.03) { if (first >= 0 && c - last > C / 4) close(); if (first < 0) first = c; last = c; }
+    if (first >= 0) close();
+    return found.sort((a, b) => b.probability - a.probability).slice(0, 4);
   }
 }
