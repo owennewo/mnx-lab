@@ -25,6 +25,19 @@ describe('performance follower', () => {
     const again = play(8, 14, stopped + 4); f.advance(stopped + 4 + 5.5 * BEAT, again);
     expect(Math.abs(f.belief().best - 13.5)).toBeLessThan(1);
   });
+  it('follows a player who reaches the end and plays it again', () => {
+    const f = new Follower({ notes, bars }, 100), again = 1 + 48 * BEAT + 1.5; f.advance(again, play(0, 48, 1));
+    f.advance(again + 3.5 * BEAT, play(0, 4, again)); expect(Math.abs(f.belief().best - 3.5)).toBeLessThan(1);
+  });
+  it('does not wait at the end while notes from elsewhere are played', () => {
+    // Half the speed, then nothing that is written: neither may send it to the last bar to stay.
+    const slow = new Follower({ notes, bars }, 200), at = (i: number) => 1 + i * BEAT; let atEnd = 0;
+    for (let i = 0; i < 30; i++) { slow.advance(at(i) + 0.5, [{ time: at(i), midi: notes[i]!.midi }]); if (slow.belief().best > 46) atEnd++; }
+    expect(atEnd).toBeLessThan(4);
+    const lost = new Follower({ notes, bars }, 100); lost.advance(at(24), play(0, 24, 1)); atEnd = 0;
+    for (let i = 0; i < 24; i++) { lost.advance(at(24) + (i + 1) * 0.35, [{ time: at(24) + i * 0.35 + 0.1, midi: 45 + (i * 11) % 23 }]); if (lost.belief().best > 46) atEnd++; }
+    expect(atEnd).toBeLessThan(4);
+  });
   it('adapts to a player slower than the target', () => {
     const f = new Follower({ notes, bars }, 120); f.advance(1 + 23.5 * BEAT, play(0, 24, 1));
     expect(Math.abs(f.belief().best - 23.5)).toBeLessThan(1);

@@ -74,6 +74,11 @@ is in [experiments/performance-follower](../experiments/performance-follower/REA
   enough. By the time it is known, the player is ahead by the listening delay: the cursor hurries to them for
   half a second instead of easing, as it does after a stop. While it waits, the band already reaches as far ahead as they could
   have got unheard. The price is that a stray wrong note before playing sets it off early about one time in nine.
+- **The end** is where the piece is over, not where a player who can't be placed is put. Nobody plays on past it,
+  so belief that runs off it is belief that they have stopped, and from there the top is the likeliest next place.
+  Without that, playing it again, trying other notes or playing at half speed could send the cursor to the last bar,
+  where no written note is left to count against it, and leave it there. Going back to the top from the middle is
+  followed too, but it can take a few bars.
 - **The band** is where the player may be, not a margin round the cursor, and it widens a little with the
   age of what was last heard.
 - **Heard and missed** come from `NoteJudge`. A heard note is matched to the written one of its pitch near
