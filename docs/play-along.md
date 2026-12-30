@@ -202,17 +202,16 @@ A note's **shape** is its voice, by the document's own order: circle, square, pe
 fifth voice would share the hexagon). A fret struck again on the same string in a bar is a small mark
 with no number. These are fixed; the rest the player can switch off, and the choices are remembered.
 
-A note's **trail** is how long its string can ring, which is often longer than the note is written: tab writes a
-picked pattern in short notes and means them to ring on. It fades until the string is played again, the finger
-on it lifts, the chord or the bar ends, or a rest is written; a palm-muted, dead or staccato note stops as written. It is for the
-eye: the synth and the follower still go by the written lengths.
+A note's **trail** is as long as the note is written, so it can stop before the string is played again. The next finger's
+track can start over the end of it, in its own colour: that finger is going down early. Trails that rang on until
+the next note, with no track over them, were tried on 2026-12-30 and taken out again: the written lengths are the right ones to show.
 
 - **Colour**: notes, ringing and tracks by left-hand finger, with open strings grey and a small hand as
   the key; otherwise everything is ink.
 - **Right fingers**: a small number above left of the note for the finger that plucks it, 1 for the index
   finger and T for the thumb; bold where the score writes it, light where guessed. The left hand has no
   numbers there, because the colours and chord boxes already show it.
-- **Finger tracks**: a pale line where a finger is down and nothing else sounds on its string, a diagonal where it
+- **Finger tracks**: a pale line where a finger is down and its string silent, a diagonal where it
   changes string, a pale block for a barre.
 - **Chord boxes**: the shape under each chord name, above its bar. A dashed finger joins later. It is
   worked out from the notes played, so it can be less than the full chord. A view too low to hold the
