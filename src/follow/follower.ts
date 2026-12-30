@@ -53,6 +53,8 @@ export const DEFAULTS = {
   elsewhere: 0.03,
   /** Share of moves that go on to the next bar: after a stop, and without one. */
   skip: 0.08, skipPlaying: 0.15,
+  /** Share of those starting again after a stop who go back to the top: anywhere, and from the end of the piece. */
+  top: 0.05, topFromEnd: 0.6,
   zoneMass: 0.95,
 };
 export type FollowerOptions = typeof DEFAULTS;
@@ -78,6 +80,8 @@ export class Follower {
   private readonly ring = new Map<number, Uint8Array>();
   private readonly nextOnset: Int32Array;
   private readonly barOf: Int32Array;
+  /** The cell of the last note. */
+  private readonly lastOnset: number;
   private readonly barCell: number[];
   private readonly beatsPerSecond: number;
   /** Something has been played. */
@@ -134,6 +138,7 @@ export class Follower {
     for (let t = 0; t < o.tempi; t++) for (let c = 0; c < this.cells; c++) this.silence[t * this.cells + c] = Math.exp(-missed[c]! * this.speeds[t]! * this.pace[c]! / C);
     this.nextOnset = new Int32Array(this.cells);
     for (let c = this.cells - 1, next = this.cells - 1; c >= 0; c--) { if (onsets.has(c)) next = c; this.nextOnset[c] = next; }
+    this.lastOnset = Math.max(0, ...onsets);
     this.barCell = score.bars.slice(0, -1).map(b => Math.round(b * C));
     this.barOf = new Int32Array(this.cells);
     for (let c = 0, b = 0; c < this.cells; c++) { while (b + 1 < this.barCell.length && this.barCell[b + 1]! <= c) b++; this.barOf[c] = b; }
@@ -153,8 +158,11 @@ export class Follower {
   }
   /** Where a paused player may start again: mostly here, else the start of this bar, a recent one or the next. */
   private restart(from: number, mass: number, to: Float64Array): void {
-    const here = this.nextOnset[from]!; to[here] = to[here]! + mass * (1 - this.options.skip) * 0.55;
-    this.send(from, mass, to, AFTER_STOP, this.options.skip);
+    // Past the last note there is nothing left to go on to.
+    const over = from > this.lastOnset, { skip } = this.options, top = over ? this.options.topFromEnd : this.options.top, rest = mass * (1 - top);
+    for (const c of [this.nextOnset[this.from]!, this.nextOnset[0]!]) to[c] = to[c]! + mass * top / 2;
+    const here = this.nextOnset[over ? this.barCell[this.barOf[from]!]! : from]!; to[here] = to[here]! + rest * (1 - skip) * 0.55;
+    this.send(from, rest, to, AFTER_STOP, skip);
   }
   /** Where a player who breaks off without stopping goes. */
   private restartPlaying(from: number, mass: number, to: Float64Array): void { this.send(from, mass, to, WITHOUT_STOP, this.options.skipPlaying); }
@@ -211,6 +219,8 @@ export class Follower {
       for (let t = 0; t < T; t++) Q[t * N + c]! += entering[c]! * this.startTempo[t]!;
       entering[c] = 0; on[Math.floor(c / B)] = 1;
     }
+    // Nobody plays on past the end: without this belief would gather there, where no note is ever due to count against it.
+    for (let t = 0; t < T; t++) { const i = t * N + N - 1; H[N - 1]! += Q[i]!; Q[i] = 0; }
     // Belief can have crossed into the next beat.
     for (let block = this.blocks - 1; block > 0; block--) if (on[block - 1]) on[block] = 1;
     // What was heard, and what was due and was not.
