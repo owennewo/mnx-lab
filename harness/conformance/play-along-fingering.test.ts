@@ -22,7 +22,7 @@ function timelineOf(document: MnxStructure) {
 /** `string/fret` at a beat, ringing for a beat unless told otherwise. */
 const at = (beat: number, place: string, extra: Partial<FingerNote> = {}): FingerNote => {
   const [string, fret] = place.split('/').map(Number) as [number, number];
-  return { beat, duration: 1, string, fret, left: null, right: null, ...extra };
+  return { beat, duration: 1, string, fret, grip: 0, left: null, right: null, ...extra };
 };
 const left = (...notes: FingerNote[]) => guessFingers(notes, 0.6).map(f => f.left ?? '-').join('');
 const right = (...notes: FingerNote[]) => guessFingers(notes, 0.6).map(f => f.right ?? '-').join('');
@@ -35,6 +35,26 @@ describe('the left hand', () => {
   });
   it('holds the same shape when its notes come one by one', () => {
     expect(left(at(0, '4/2', { duration: 3 }), at(0.5, '3/2', { duration: 2.5 }), at(1, '2/1', { duration: 2 }))).toBe('231');
+  });
+  // Low string to high. Where there are several, each is a common way to hold it.
+  const CHORDS: [string, string, string[]][] = [
+    ['C', 'x32010', ['x32010']], ['Am', 'x02210', ['x02310']], ['E', '022100', ['023100']], ['Em', '022000', ['023000', '012000']],
+    ['A', 'x02220', ['x01230', 'x02340', 'x01110', 'x02130']], ['D', 'xx0232', ['xx0132']], ['Dm', 'xx0231', ['xx0231', 'xx0241']],
+    ['G', '320003', ['320004', '210003', '210004']], ['G7', '320001', ['320001']], ['C7', 'x32310', ['x32410']], ['A7', 'x02020', ['x02030', 'x01020']],
+    ['Am7', 'x02010', ['x02010']], ['E7', '020100', ['020100']], ['D7', 'xx0212', ['xx0213']], ['Fmaj7', 'xx3210', ['xx3210']],
+    ['F', '133211', ['134211']], ['Fm', '133111', ['134111']], ['Bm', 'x24432', ['x13421']], ['B flat', 'x13331', ['x12341', 'x13331']],
+  ];
+  const ORDERS: [string, number[], number][] = [
+    ['struck together', [1, 2, 3, 4, 5, 6], 0], ['upwards', [6, 5, 4, 3, 2, 1], 0.5], ['downwards', [1, 2, 3, 4, 5, 6], 0.5],
+    ['thumb then fingers', [6, 4, 3, 2, 1, 5], 0.5], ['alternating', [5, 3, 4, 2, 6, 1], 0.5],
+  ];
+  it.each(ORDERS)('holds a common chord the same usual way %s, whether or not its notes ring', (_, order, step) => {
+    for (const ring of [true, false]) for (const [name, frets, usual] of CHORDS) {
+      const notes = order.filter(s => frets[6 - s] !== 'x').map((s, i) => at(i * step, `${s}/${frets[6 - s]}`, { duration: ring ? 4 - i * step : 0.5 }));
+      const shape = [...frets];
+      guessFingers(notes, 0.6).forEach((f, i) => { shape[6 - notes[i]!.string] = f.left ?? '0'; });
+      expect(usual, name).toContain(shape.join(''));
+    }
   });
   it('lays one finger flat only where nothing under it is open', () => {
     expect(left(at(0, '1/5'), at(0, '2/5'), at(0, '3/5'), at(0, '4/7'))).toBe('1113');
@@ -91,9 +111,19 @@ describe('the guess for a score', () => {
         if (plucks.right && !plucks.guessed.right) { plucked++; if (n.right === plucks.right) pluckedRight++; }
       });
     }
-    // 94% and 90% when written.
-    expect(heldRight / held).toBeGreaterThan(0.88);
+    // 96% and 90% when written.
+    expect(heldRight / held).toBeGreaterThan(0.92);
     expect(pluckedRight / plucked).toBeGreaterThan(0.85);
+  });
+  /** The left hand in the first bar with this label. */
+  const hold = (document: MnxStructure, label: string) => {
+    const { bars, notes } = timelineOf(document), bar = bars.find(b => b.label === label)!;
+    return notes.filter(n => n.beat >= bar.from && n.beat < bar.to && n.left).map(n => `${n.string}/${n.text}:${n.left}`);
+  };
+  it('holds the A minor shape through a broken chord, whatever the next bar asks', async () => {
+    const moving = await PASSAGES.find(p => p.id === 'moving-hand')!.load();
+    expect(hold(moving, 'Bar 1')).toEqual(['4/2:2', '3/2:3', '1/3:4', '2/1:1']);
+    expect(hold(fixture('House-of-the-Rising-Sun'), 'Bar 2').slice(0, 2)).toEqual(['3/2:3', '4/2:2']);
   });
   it("keeps the score's own fingers, marks the rest as guesses, and leaves the document alone", async () => {
     const document = structuredClone(await PASSAGES[0]!.load()), before = JSON.stringify(document);

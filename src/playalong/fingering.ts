@@ -18,6 +18,8 @@ export interface FingerNote {
   readonly string: number;
   /** The fret the left hand holds; null when it holds none (a dead note). 0 is the open string. */
   readonly fret: number | null;
+  /** Notes with the same number belong to one chord, or to one bar where no chord is named. */
+  readonly grip: number;
   /** Fingers the score writes. */
   readonly left: LeftFinger | null;
   readonly right: RightFinger | null;
@@ -34,7 +36,7 @@ const STRUM = 5;
 const L = {
   stretch: 1.2, squeeze: 0.4, little: 0.35, ring: 0.1, barre: 0.6, shift: 1.2, perFret: 0.2, height: 0.02,
   /** The finger is wanted elsewhere while its note should still ring, or just after. */
-  cut: 2.2, hop: 1.6, carried: 0.4, hopFades: 2.5, swap: 1.5, cross: 2, sameSlur: 3, slideSwap: 3,
+  cut: 2.2, again: 0.3, hop: 1, grip: 3, carried: 0.4, hopFades: 2.5, swap: 1.5, cross: 2, sameSlur: 3, slideSwap: 3,
   /** Fingers 2, 3 and 4 do not open past a fret apart as finger 1 does. */
   splay: 1.5,
 };
@@ -78,7 +80,7 @@ function follow<S>(ways: readonly Way<S>[]): Map<number, string> {
 
 // ── the left hand ─────────────────────────────────────────────────────────
 /** What a finger last pressed: from `low` (the lower-pitched, higher-numbered string) up to `high`. */
-interface Press { readonly low: number; readonly high: number; readonly fret: number; readonly at: number; readonly until: number }
+interface Press { readonly low: number; readonly high: number; readonly fret: number; readonly at: number; readonly until: number; readonly grip: number }
 interface Hand {
   /** The fret under finger 1; 0 before anything is held. */
   readonly at: number;
@@ -100,10 +102,10 @@ function shapes(held: readonly FingerNote[], open: readonly number[]): Shape[] {
         const shared = f === 1 && last === 1 && held[i - 1]!.fret === n.fret && !open.some(s => s > n.string && s < held[0]!.string);
         if (f <= last && !shared) continue;
         const off = n.fret! - (at + f - 1);
-        if (Math.abs(off) > 1) continue;
+        if (off > 1 || off < (f === 4 ? -2 : -1)) continue;
         // Fingers bunch up more easily than they spread, and the frets get closer together up the neck.
         const outward = f === 1 ? off < 0 : off > 0;
-        const reach = !off ? 0 : outward ? L.stretch * (at >= 7 ? 0.7 : 1) : L.squeeze;
+        const reach = !off ? 0 : outward ? L.stretch * (at >= 7 ? 0.7 : 1) : off * off * L.squeeze;
         place(i + 1, [...fingers, f], cost + reach + (shared ? L.barre : f === 4 ? L.little : f === 3 ? L.ring : 0));
       }
     };
@@ -147,7 +149,12 @@ function uncover(way: Way<Hand>, open: readonly number[], time: number): Way<Han
 
 /** What it costs a hand to take this shape now, and the hand it leaves. */
 function reach(hand: Hand, shape: Shape, held: readonly number[], notes: readonly FingerNote[], time: number, secondsPerBeat: number) {
-  let cost = shape.cost + shape.at * L.height;
+  // Striking again what is already held asks little more of the hand.
+  const again = shape.fingers.every((f, k) => {
+    const p = hand.fingers[f - 1], n = notes[held[k]!]!;
+    return p && p.fret === n.fret && p.low >= n.string && p.high <= n.string;
+  });
+  let cost = shape.cost * (again ? L.again : 1) + shape.at * L.height;
   const moves = hand.at !== 0 && hand.at !== shape.at;
   if (moves) cost += L.shift + L.perFret * Math.abs(hand.at - shape.at);
   const fingers = [...hand.fingers], used = new Set(shape.fingers);
@@ -155,14 +162,14 @@ function reach(hand: Hand, shape: Shape, held: readonly number[], notes: readonl
     const n = notes[held[k]!]!, fret = n.fret!, until = time + n.duration * secondsPerBeat, was = hand.fingers[f - 1];
     const now = fingers[f - 1];
     if (now && now.at === time) { fingers[f - 1] = { ...now, high: n.string, until: Math.max(now.until, until) }; return; }
-    let press: Press = { low: n.string, high: n.string, fret, at: time, until };
+    let press: Press = { low: n.string, high: n.string, fret, at: time, until, grip: n.grip };
     if (was) {
-      if (was.fret === fret && n.string <= was.low && n.string >= was.high) press = { ...was, at: time, until: Math.max(was.until, until) };
-      else if (f === 1 && was.fret === fret && was.until > time) {
+      if (was.fret === fret && n.string <= was.low && n.string >= was.high) press = { ...was, at: time, grip: n.grip, until: Math.max(was.until, until) };
+      else if (f === 1 && was.fret === fret && (was.until > time || was.grip === n.grip)) {
         // Laid flat to take the next string as well.
-        cost += L.barre;
-        press = { ...press, low: Math.max(was.low, n.string), high: Math.min(was.high, n.string) };
-      } else if (n.from?.by !== 'slide') cost += was.until > time + 1e-6 && was.high !== n.string ? L.cut : L.hop * (moves ? L.carried : 1) * Math.exp((was.at - time) / L.hopFades);
+        if (was.low === was.high) cost += L.barre;
+        press = { ...press, low: Math.max(was.low, n.string), high: Math.min(was.high, n.string), until: Math.max(was.until, until) };
+      } else if (n.from?.by !== 'slide') cost += was.grip === n.grip && was.high !== n.string ? L.grip : was.until > time + 1e-6 && was.high !== n.string ? L.cut : L.hop * (moves || was.grip !== n.grip ? L.carried : 1) * Math.exp((was.at - time) / L.hopFades);
     }
     fingers[f - 1] = press;
     if (n.from) {
@@ -172,15 +179,17 @@ function reach(hand: Hand, shape: Shape, held: readonly number[], notes: readonl
     }
   });
   // The fingers this shape leaves where they were.
+  const { grip } = notes[held[0]!]!;
   hand.fingers.forEach((p, i) => {
     if (!p || used.has(i + 1)) return;
-    const recent = Math.exp((p.at - time) / L.hopFades), rings = p.until > time + 1e-6;
+    // Once the chord has changed, a finger that is not sounding anything has nothing to stay for.
+    const fades = Math.exp((p.at - time) / L.hopFades), recent = p.grip === grip ? fades : 0, rings = p.until > time + 1e-6;
     let lifted = false;
     held.forEach((index, k) => {
       const n = notes[index]!, f = shape.fingers[k]!, fret = n.fret!;
-      if (p.fret === fret && p.low >= n.string && p.high <= n.string) { cost += L.swap * recent; lifted = true; return; }
+      if (p.fret === fret && p.low >= n.string && p.high <= n.string) { cost += L.swap * fades; lifted = true; return; }
       const above = f > i + 1;
-      const crossed = above ? fret < p.fret || (fret === p.fret && n.string > p.low) : fret > p.fret || (fret === p.fret && n.string < p.high && f !== 1);
+      const crossed = above ? fret < p.fret || (fret === p.fret && n.string > p.low) : fret > p.fret || (fret === p.fret && n.string < p.high);
       if (crossed) { cost += L.cross * (rings ? 1 : recent); lifted = true; }
     });
     if (rings && !lifted && Math.abs(p.fret - (shape.at + i)) > 1) { cost += L.cut; lifted = true; }

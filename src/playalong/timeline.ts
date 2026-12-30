@@ -188,9 +188,12 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
 
   const tempo = createTempoMap(performance.tempo).changes;
   const opening = tempo[0] ? Number(tempo[0].quarterBpm.num) / Number(tempo[0].quarterBpm.den) : 120;
+  // One chord, one shape for the hand: a chord lasts until the next is named, and a bar starts one either way.
+  const grips = bars.flatMap(b => [b.from, ...b.chords.map(c => c.beat)]).sort((a, b) => a - b).map(from => ({ from }));
+  const gripAt = (beat: Beat) => { let g = 0; while (g + 1 < grips.length && grips[g + 1]!.from <= beat + 1e-6) g++; return g; };
   const fingers = guessFingers(notes.map((n, i) => {
     const back = n.slurredFrom || n.slidFrom;
-    return { beat: n.beat, duration: n.duration, string: n.string, fret: n.fret, left: n.left, right: n.right,
+    return { beat: n.beat, duration: n.duration, string: n.string, fret: n.fret, grip: gripAt(n.beat), left: n.left, right: n.right,
       ...(back ? { from: { index: i - back, by: n.slurredFrom ? 'slur' as const : 'slide' as const } } : {}) };
   }), 60 / opening);
   const scales: { beat: Beat; scale: number }[] = [];
