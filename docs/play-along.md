@@ -2,14 +2,30 @@
 
 `<mnx-play-along>` ([src/elements/PlayAlong.ts](../src/elements/PlayAlong.ts)) is the second
 renderer: a few bars of tab at a time and a moving cursor, for someone with the instrument in
-their hands. Studio shows it on a page of its own, `#/play/<piece id>` for a piece and `#/play`
-for the built-in passages or a file from the device
-([apps/studio/src/PlayPage.ts](../apps/studio/src/PlayPage.ts)). The engraved score, and
+their hands. Studio shows it as **Follow** on the piece page (below), and on a page of its own:
+`#/play` for the built-in passages or a file from the device, and `#/play/<piece id>` for a piece
+as it was last saved ([apps/studio/src/PlayPage.ts](../apps/studio/src/PlayPage.ts)). The engraved score, and
 everything that edits, stays with `<mnx-document-viewer>`; the two share the document and the
 compiled performance and nothing else.
 
 It is not engraving: it draws on a 2D canvas, in its own look, at the screen's frame rate. No
 golden covers it.
+
+## Edit and Follow
+
+The piece page has a switch between the two renderers (**Score** and **Follow** on a device that
+only plays). The last one used opens the next piece, whichever piece it is, on that browser
+(`mnx-studio.mode`).
+
+- **Follow lies over the score** (`mnx-score-frame`'s `cover` slot). The score, the editor and the
+  player stay as they were underneath, paused and out of reach of keys and pointers.
+- It is given **the page's own document**, so edits not saved yet are in it.
+- **The bar goes both ways**, as a place in the performance: on the second playing of a repeat,
+  Follow opens on the second playing. Coming back from the bar it opened at leaves the cursor on its
+  note; from another, the cursor goes to that bar's first note.
+- Changing how you follow keeps the bar too.
+- Follow plays the synth or listens. It does not play a piece's recordings.
+- A panel (Edit piece, Keys, Save) belongs to the score, so opening Save from Follow goes to Edit.
 
 ## The parts
 

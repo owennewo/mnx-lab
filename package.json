@@ -46,6 +46,7 @@
     "smoke:piece-lifecycle": "node harness/verify/run-smokes.mjs piece-lifecycle",
     "smoke:studio-editor": "node harness/verify/run-smokes.mjs studio-editor",
     "smoke:reload-click": "node harness/verify/run-smokes.mjs reload-click",
+    "smoke:edit-follow": "node harness/verify/run-smokes.mjs edit-follow",
     "smoke:play-along": "node harness/verify/run-smokes.mjs play-along",
     "smoke:loopback": "node harness/verify/run-smokes.mjs loopback",
     "smoke:microphone": "node harness/verify/run-smokes.mjs microphone",

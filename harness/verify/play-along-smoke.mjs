@@ -124,16 +124,17 @@ try {
   assert.deepEqual(requested.filter(url => /editorHost/.test(url)), [], 'the play-along page loaded the editor');
   await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 
-  // ── a piece of the library, from its own page ─────────────────────────────
+  // ── a piece of the library, by its address ─────────────────────────────
   const title = `Play along smoke ${Date.now()}`, form = `${app}?.querySelector('mnx-studio-new-piece')?.shadowRoot`;
   await c.evaluate(`location.hash = '#/new'`);
   await wait(`!!${form}?.querySelector('form')`);
   await c.evaluate(`{ const i = ${form}.querySelector('label input'); i.value = ${JSON.stringify(title)}; i.dispatchEvent(new Event('input')); ${form}.querySelector('form').requestSubmit(); }`);
-  const link = `${app}?.querySelector('mnx-studio-piece')?.shadowRoot?.querySelector('a.play-along')`;
-  await wait(`!!${link}`);
-  await c.evaluate(`${link}.click()`);
+  await wait(`/^#\\/piece\\/[0-9a-f]{16}$/.test(location.hash)`);
+  await c.evaluate(`localStorage.setItem('mnx-studio.mode', 'follow'); location.hash = location.hash.replace('piece', 'play')`);
   await wait(`${page}?.querySelector('h1')?.textContent === ${JSON.stringify(title)} && !!${player}?.timeline`);
-  assert.match(await c.evaluate('location.hash'), /^#\/play\/[0-9a-f]{16}$/);
+  // Its way to the score is to the score, whatever mode pieces were last open in.
+  await c.evaluate(`[...${page}.querySelectorAll('header a')].find(a => a.textContent === 'Score').click()`);
+  await wait(`${app}?.querySelector('mnx-studio-piece')?.mode === 'edit'`);
 
   console.log('Play-along smoke passed: counted in, kept the tempo, stepped by bars, stood still paused; followed a simulated player to a stop; opened a file and a library piece; remembered its settings; no editor loaded.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));

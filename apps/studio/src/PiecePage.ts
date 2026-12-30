@@ -35,6 +35,9 @@
 // put away is the owner's choice per piece, kept with the piece's preferences; until
 // they choose, a piece with lyrics opens with them. Terms and privacy went to the
 // library page, and Close video to the Mix panel's recording toggle, which it repeated.
+// 2026-12-30: the Edit / Follow switch. Follow lays the play-along view (docs/play-along.md) over
+// the score, on this page's own document, unsaved edits included, and the bar goes with the reader
+// both ways. The score and the editor stay as they were underneath.
 // Every document change arrives through ONE door, `showDocument`, from the
 // editor binding's `onChange`; previews (an older version, the lyric editor's
 // scratch) set `this.doc` directly and are never told to the save session.
@@ -64,12 +67,14 @@ import { openLocalFile } from '../../../src/importers/localFile.ts';
 import { bindPlayback } from '../../../src/elements/playbackHost.ts';
 import { normalizeDisplayPreferences } from '../../../src/elements/displayDefaults.ts';
 import { documentLyricLineCount } from '../../../src/engine/layout/lyricRuns.ts';
+import type { PlayAlong, PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
 import type { RecordingSource } from '../../../src/audio/playbackBackend.ts';
 import type { MixLayers, Player, SyncEdit } from '../../../src/elements/Player.ts';
 import { isImportedSync, storedScoreShape, storedSyncSegments, storedTuningCents } from '../../../src/model/recordingAttachment.ts';
 import { performedShape } from '../../../src/audio/scoreShape.ts';
 import { SYNC_SEGMENTS_FORMAT, type StudioSyncPayload } from '../../../src/model/syncSegments.ts';
+import type { ScoreFrame } from '../../../src/elements/ScoreFrame.ts';
 import type { ZoomPadChange } from '../../../src/elements/ZoomPad.ts';
 import { libraryReturnHref, returnToLibrary } from './StudioApp.ts';
 import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
@@ -80,7 +85,7 @@ import './MixSheet.ts';
 import './SaveSheet.ts';
 import { BUILD, COMMIT } from './build.ts';
 import { pieceFilename } from '../../../src/storage/pieceSaveContext.ts';
-import { JUST_DELETED_KEY, libraryHref, pieceHref, playHref } from './StudioApp.ts';
+import { JUST_DELETED_KEY, libraryHref, pieceHref } from './StudioApp.ts';
 import type { EditPieceSnapshot } from './EditPieceSheet.ts';
 import type { MixPart } from './MixSheet.ts';
 import { hostSetup } from '../../../src/audio/hostSetup.ts';
@@ -89,12 +94,11 @@ import { loadFactoryDesigns } from '../../../src/audio/native/hostPort.ts';
 import { playbackNotes, playbackNotice } from './playbackNotes.ts';
 import { activityWakeLock, type ActivityWakeLock } from '../../../src/elements/screenWakeLock.ts';
 
-import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACING_MODE_KEY, FOCUSED_KEY, SOUND_KEY, AUDITION_KEY, write, readSound, readAuditionNotes, soundRate, readView, readDisplay, readUnrolled, readSpacingMode, readStaffSp, readSpaceSp, readFocused, readParts, writeParts, normalizePiecePrefs, canonicalJson, DEFAULT_LAYERS, type PiecePreferences } from './scorePreferences.ts';
+import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACING_MODE_KEY, FOCUSED_KEY, SOUND_KEY, AUDITION_KEY, write, readSound, readAuditionNotes, soundRate, readView, readDisplay, readUnrolled, readSpacingMode, readStaffSp, readSpaceSp, readFocused, readMode, writeMode, type PieceMode, readParts, writeParts, normalizePiecePrefs, canonicalJson, DEFAULT_LAYERS, type PiecePreferences } from './scorePreferences.ts';
 
 const back = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"></path></svg>`;
 /** Instruments: three faders, each knob at its own level. */
 const keysGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"></path></svg>`;
-const playAlongGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16M14 4v16"></path></svg>`;
 const saveGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>`;
 /** Cut and copied selections, for this tab: a bar copied in one piece can be pasted into the next. */
 const selectionClipboard = new MemorySelectionClipboardStore();
@@ -214,6 +218,13 @@ export class PiecePage extends LitElement {
   @state() private effectiveStaffSp = 1;
   /** Whether the reader left the score focused (the frame's strips hidden) — a per-browser preference. */
   @state() private focused = readFocused();
+  /** To edit, or to follow: the last one used on any piece. */
+  @state() private mode: PieceMode = readMode();
+  /** The play-along view's settings; null until its code has loaded. */
+  @state() private followSettings: PlayAlongSettings | null = null;
+  /** The bar Follow opened at, by its place in the performance. */
+  private followFrom = 0;
+  @query('mnx-play-along') private playAlong!: PlayAlong | null;
   @query('mnx-document-viewer') private viewer!: DocumentViewer;
 
   /**
@@ -244,6 +255,7 @@ export class PiecePage extends LitElement {
     if (offered.join() !== this.offeredViews.join()) this.offeredViews = offered;
   }
   @query('mnx-player') private player!: Player;
+  @query('mnx-score-frame') private frame!: ScoreFrame;
   private binding: ReturnType<typeof bindPlayback> | null = null;
   /** Counts the lyric previews, so a late "put it away" cannot undo a newer one. */
   private previewGeneration = 0;
@@ -430,24 +442,34 @@ export class PiecePage extends LitElement {
         display: none;
       }
     }
-    a.play-along[slot='actions'] {
+    .mode[slot='actions'] {
       display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 6px;
+      flex: none;
+      height: 32px;
+      border: 1px solid var(--line);
       border-radius: 3px;
-      font-size: 14px;
-      text-decoration: none;
-      white-space: nowrap;
-      color: var(--ink-3, var(--ink-dim));
+      overflow: hidden;
     }
-    a.play-along[slot='actions']:hover {
+    .mode button {
+      padding: 0 10px;
+      border: 0;
+      background: transparent;
+      color: var(--ink-3, var(--ink-dim));
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .mode button:hover {
       color: var(--ink);
     }
-    @container (max-width: 820px) {
-      a.play-along .word {
-        display: none;
-      }
+    .mode button[aria-pressed='true'] {
+      background: var(--ink);
+      color: var(--frame-ground, var(--bar));
+    }
+    .mode button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: -2px;
     }
     /* Keys, after a rule at the end of the frame's tools. What plays and how it
        sounds moved to the tray's Mix field and its panel (2026-10-16). */
@@ -572,6 +594,7 @@ export class PiecePage extends LitElement {
     this.ticker = setInterval(() => { if (this.save) this.now = Date.now(); }, 30_000);
     // The player holds the screen while it sounds; this holds it between takes
     // too, for as long as the reader keeps touching or playing.
+    if (this.mode === 'follow') void this.loadFollow();
     this.awake = activityWakeLock(document, PiecePage.AWAKE_IDLE_MS);
     this.addEventListener('playback-state-changed', this.onPlaybackActivity);
   }
@@ -632,6 +655,7 @@ export class PiecePage extends LitElement {
     this.doc = null;
     this.error = '';
     this.playbackNoticeSaid = '';
+    this.followFrom = 0;
     this.loading = true;
     this.editOpen = false; this.recordingsOpen = false; this.mixOpen = false; this.saveOpen = false; this.keysOpen = false; this.selectedRecordingId = null; this.editingRecordingId = null; this.addingRecording = false;
     this.layers = DEFAULT_LAYERS; this.chosenRecordingId = null;
@@ -1106,9 +1130,56 @@ export class PiecePage extends LitElement {
   }
   private readonly densitySteps = () => this.viewer?.densitySteps() ?? null;
 
+  // ── Edit / Follow ───────────────────────────────────────────────────────
+
+  private async loadFollow() {
+    try {
+      const { readPlayAlongSettings } = await import('./playAlongSettings.ts');
+      this.followSettings ??= readPlayAlongSettings();
+    } catch (error) {
+      this.error = `Follow could not be opened: ${error instanceof Error ? error.message : String(error)}`;
+      this.setMode('edit');
+    }
+  }
+  private async changeFollow(settings: PlayAlongSettings) {
+    this.followSettings = settings;
+    (await import('./playAlongSettings.ts')).writePlayAlongSettings(settings);
+  }
+  /** The bar the reader is at: the playhead while it plays, else where Play would start from the cursor. */
+  private get barNow(): number {
+    const cursor = this.binding?.cursor;
+    return (cursor?.playing ? undefined : this.editor?.session.playStart?.ordinal) ?? cursor?.playhead?.ordinal ?? 0;
+  }
+  private setMode(mode: PieceMode) {
+    if (mode === this.mode) return;
+    if (mode === 'follow') {
+      // A half-typed fret is an edit the reader has made: Follow shows it.
+      this.editor?.refresh();
+      this.editor?.closeInspector();
+      this.followFrom = this.barNow;
+      this.player?.pause();
+      void this.loadFollow();
+    } else {
+      // Still in the bar it came from, the cursor keeps its note.
+      const bar = this.playAlong?.bar ?? this.followFrom;
+      if (bar !== this.followFrom) this.goToBar(bar);
+      // The score was out of reach until the frame is uncovered.
+      void this.updateComplete.then(() => this.frame?.updateComplete).then(() => { if (this.mode === 'edit' && !this.playOnly) this.viewer?.focus({ preventScroll: true }); });
+    }
+    this.mode = mode;
+    writeMode(mode);
+  }
+  private goToBar(ordinal: number) {
+    // The editor's cursor takes the player with it; without an editor the playhead is all there is.
+    if (this.editor) this.editor.handleIntent({ type: 'goToPerformed', ordinal, onset: [0, 1] });
+    else this.binding?.cursor.seek({ ordinal, offset: rational(0n, 1n) });
+  }
+
   // ── the side panels: one at a time ──────────────────────────────────────
 
   private openPanel(which: 'edit' | 'mix' | 'recording' | 'save' | 'keys' | null) {
+    // The panels are beside the score.
+    if (which) this.setMode('edit');
     // The inspector gives way to a side panel; the lyrics are in the left column, and stay.
     this.editor?.closeInspector();
     this.keysOpen = which === 'keys';
@@ -1367,6 +1438,7 @@ export class PiecePage extends LitElement {
     const artist = this.doc ? (fromDocument ? documentArtist(this.doc.mnxJson) ?? sidecar('artist') : this.tag('artist') ?? documentArtist(this.doc.mnxJson)) ?? '' : '';
     const chip = this.save ? saveChip(this.save, this.now) : null;
     const routing = this.mixOpen && this.doc ? this.hostRouting(this.doc) : null;
+    const following = this.mode === 'follow' && !!this.doc;
     const activeId = this.selectedRecordingId ?? 'synth';
     const activeRecording = this.snapshot?.recordings.find(r => r.id === this.selectedRecordingId);
     // What the tray's Mix field names: what plays.
@@ -1386,7 +1458,8 @@ export class PiecePage extends LitElement {
         .spacingMode=${this.spacingMode}
         .effectiveStaffSp=${this.effectiveStaffSp}
         .densitySteps=${this.densitySteps}
-        .pads=${!!this.doc}
+        .pads=${!!this.doc && !following}
+        .covered=${following}
         .staffView=${false}
         .focused=${this.focused}
         .videoDividerPercent=${this.videoDividerPercent}
@@ -1402,10 +1475,13 @@ export class PiecePage extends LitElement {
       >
         <a slot="back" aria-label="Library" href=${libraryReturnHref()} @click=${returnToLibrary}>${back}<span class="word">Library</span><span class="crumb" aria-hidden="true">/</span></a>
         ${this.doc
-          ? html`<button slot="title-action" class="edit-piece" type="button" aria-label="Edit piece"
-              aria-expanded=${this.editOpen} @click=${() => this.openPanel(this.editOpen ? null : 'edit')}>${pencilGlyph}</button>
-            <a slot="actions" class="play-along" href=${playHref(this.pieceId)} aria-label="Play along" title="Play along: a few bars at a time, with a moving cursor">${playAlongGlyph}<span class="word">Play along</span></a>
-            ${this.save && !this.playOnly
+          ? html`${following ? nothing : html`<button slot="title-action" class="edit-piece" type="button" aria-label="Edit piece"
+              aria-expanded=${this.editOpen} @click=${() => this.openPanel(this.editOpen ? null : 'edit')}>${pencilGlyph}</button>`}
+            <span slot="actions" class="mode" role="group" aria-label="Mode">
+              ${([['edit', this.playOnly ? 'Score' : 'Edit', this.playOnly ? 'The whole score' : 'The whole score, to read and edit'], ['follow', 'Follow', 'A few bars at a time, with a moving cursor']] as const).map(([mode, word, title]) =>
+                html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
+            </span>
+            ${this.save && !this.playOnly && !following
               ? html`<span slot="actions" class="rule" aria-hidden="true"></span>
                 <button slot="actions" class="icon keys" type="button" aria-label="Keys" title="Keys" aria-pressed=${this.keysOpen} @click=${() => this.openPanel(this.keysOpen ? null : 'keys')}>
                   ${keysGlyph}
@@ -1424,7 +1500,7 @@ export class PiecePage extends LitElement {
                        phone the title is what the head row has room for. -->
                   <button type="button" class=${`save ${chip!.tone}`} data-save=${this.save.status} aria-pressed=${this.saveOpen}
                     aria-label=${this.playOnly ? 'Play only on this device' : nothing} title=${this.playOnly ? 'Play only on this device' : nothing}
-                    @click=${() => this.openPanel(this.saveOpen ? null : 'save')}>
+                    @click=${() => this.openPanel(this.saveOpen && !following ? null : 'save')}>
                     ${saveGlyph}${this.playOnly ? nothing : html`<span>${this.readOnly ? 'Open in another tab · read only' : chip!.text}</span>`}
                   </button>`
                 : nothing}
@@ -1452,6 +1528,10 @@ export class PiecePage extends LitElement {
             <button type="button" ?disabled=${this.versionBusy} @click=${() => { this.versionTitle = null; }}>Cancel</button>
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
+        ${following && this.followSettings
+          ? html`<mnx-play-along slot="cover" .startBar=${this.followFrom} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
+              @settings-change=${(e: CustomEvent<PlayAlongSettings>) => void this.changeFollow(e.detail)}></mnx-play-along>`
+          : nothing}
         <div class="editor-overlay"></div>
         <mnx-document-viewer
           ?hidden=${!this.doc}

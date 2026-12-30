@@ -87,6 +87,8 @@ const HAND = html`<svg class="hand" viewBox="0 0 76 62" width="76" height="62" r
 export class PlayAlong extends LitElement {
   @property({ attribute: false }) document: MnxStructure | null = null;
   @property({ attribute: false }) settings: PlayAlongSettings = { ...DEFAULT_PLAY_ALONG };
+  /** The bar a score opens at, by its place in the performance (a repeated bar is two). Read when `document` is set. */
+  @property({ attribute: false }) startBar = 0;
   @state() private bpm = 0;
   @state() private problem = '';
   @state() private playing = false;
@@ -287,7 +289,7 @@ export class PlayAlong extends LitElement {
         this.bpm = Math.round(made.timeline.bpm);
       } else if (!made.ok) this.problem = made.message;
     }
-    this.build();
+    this.build(this.startBar);
   }
   private drop() {
     this.stopListening();
@@ -302,11 +304,13 @@ export class PlayAlong extends LitElement {
     this.counting = null;
     this.wakeLock?.want(false);
   }
-  /** Make what drives the cursor in this mode, standing at the start. */
-  private build() {
+  /** Make what drives the cursor in this mode, standing at a bar: the one it is in, unless told. */
+  private build(bar = this.bar) {
     this.drop();
     this.view?.show(this.timeline, this.settings);
-    this.view?.place(this.from = 0);
+    const bars = this.timeline?.bars ?? [];
+    bar = clamp(bar, 0, Math.max(0, bars.length - 1));
+    this.view?.place(this.from = bars[bar]?.from ?? 0);
     if (this.view) { this.view.truth = null; this.view.prompt = 'Start again here'; }
     this.status = '';
     if (!this.timeline || !this.performance || !this.document) return;
@@ -318,9 +322,11 @@ export class PlayAlong extends LitElement {
         // Nothing but the music: a click or a count would be heard as notes.
         {}, !loopback);
       this.keepUp = keepUp;
+      // It is made standing at the first bar.
+      if (bar) void this.guard(keepUp.step(bar));
       keepUp.onEnd = () => { if (loopback) { this.stopListening(); this.view?.place(0); } };
       this.setSound();
-    } else if (this.settings.mode === 'simulated') this.rehearse();
+    } else if (this.settings.mode === 'simulated') this.rehearse(this.from);
     this.follow();
   }
   private setSound() {
@@ -376,10 +382,10 @@ export class PlayAlong extends LitElement {
     this.microphone = null;
     this.level = null;
   }
-  private rehearse() {
+  private rehearse(from: Beat) {
     this.clock = 0;
     this.follower?.dispose();
-    const start: Start = { score: this.timeline!, from: 0, bpm: this.bpm };
+    const start: Start = { score: this.timeline!, from, bpm: this.bpm };
     this.follower = new FollowerLink(start, estimate => this.view?.receive(estimate), message => { this.pause(); this.problem = `The follower stopped: ${message}`; });
     this.rehearsal = new Rehearsal(start, this.follower);
     this.auto = true;
@@ -402,7 +408,7 @@ export class PlayAlong extends LitElement {
       this.follow();
       return;
     }
-    if (this.rehearsal?.over) { this.rehearse(); this.view?.place(0); }
+    if (this.rehearsal?.over) { this.rehearse(0); this.view?.place(0); }
     this.playing = true;
     this.wake();
     // A page that may not make a sound still shows the player.
@@ -426,6 +432,8 @@ export class PlayAlong extends LitElement {
     this.rehearsal?.step(bars);
     this.follow();
   }
+  /** The bar the cursor is in, by its place in the performance. */
+  get bar(): number { return this.timeline ? barAt(this.timeline.bars, this.barStart) : 0; }
   /** The start of the bar the cursor is in. */
   private get barStart(): Beat {
     const { timeline, view } = this;
