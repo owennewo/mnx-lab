@@ -11,7 +11,7 @@
  * Either way the canvas is given estimates and nothing else. There is no scrubbing: with a
  * listener, a place dragged to would be something it was told rather than something it heard.
  */
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, svg, type PropertyValues } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { compilePerformance } from '../audio/performance.ts';
 import { NativeHostPort } from '../audio/native/hostPort.ts';
@@ -21,37 +21,47 @@ import type { MnxStructure } from '../model/mnx.ts';
 import { barAt } from '../follow/contract.ts';
 import { KeepUp, tempoRange } from '../playalong/keepUp.ts';
 import { clamp } from '../playalong/layout.ts';
-import type { Palette } from '../playalong/painter.ts';
+import type { Palette, Show } from '../playalong/painter.ts';
 import { Rehearsal, type PlayerAction } from '../playalong/simulation.ts';
 import { makeTimeline, type Timeline } from '../playalong/timeline.ts';
-import { PlayAlongView, type LayoutMode } from '../playalong/view.ts';
+import { PlayAlongView } from '../playalong/view.ts';
 import { keyIsOurs } from './keyScope.ts';
 import { screenWakeLock } from './screenWakeLock.ts';
 
 export type PlayAlongMode = 'keep-up' | 'simulated';
-export interface PlayAlongSettings {
+export interface PlayAlongSettings extends Show {
   mode: PlayAlongMode;
-  layout: LayoutMode;
   /** The synth's notes, or the simulated player's. */
   sound: boolean;
   /** A click on every beat (the count-in always clicks). */
   click: boolean;
   /** Show where the simulated player truly is. */
   truth: boolean;
-  /** Show which finger holds each note, and which plucks it: the score's own, or a guess. */
-  left: boolean;
-  right: boolean;
 }
-export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', layout: 'rows', sound: true, click: false, truth: false, left: true, right: true });
+export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', sound: true, click: false, truth: false, colour: true, left: true, right: true, tracks: true, boxes: true });
 
-const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'hand-p', 'hand-i', 'hand-m', 'hand-a', 'hand-c'] as const;
+const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
+const SHOWN = ['colour', 'left', 'right', 'tracks', 'boxes'] as const;
 const ACTIONS: readonly (readonly [PlayerAction, string])[] = [['faster', 'Speed up'], ['slower', 'Slow down'], ['hesitate', 'Hesitate'], ['wrong', 'Wrong notes']];
 const TEMPO_STEP = 4;
+const lower = (label: string) => label[0]!.toLowerCase() + label.slice(1);
 /** Seconds the last frames of a fade are drawn for after everything has stopped. */
 const LINGER = 2;
 
 const PREVIOUS = html`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M5 5h2.6v14H5zM19 5.4v13.2L9.4 12z"></path></svg>`;
 const NEXT = html`<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="currentColor"><path d="M16.4 5H19v14h-2.6zM5 5.4v13.2l9.6-6.6z"></path></svg>`;
+
+/** The left hand as its owner sees it, each fingertip in the colour of its notes. */
+const HAND = html`<svg class="hand" viewBox="0 0 76 62" width="76" height="62" role="img" aria-label="Left hand: 1 index, red; 2 middle, blue; 3 ring, green; 4 little, orange. Open strings are grey.">
+  <g fill="none" stroke="var(--soft)" stroke-linecap="round">
+    <path stroke-width="12" d="M13 38V20M27 34V11M41 34V9M55 35V13M61 50L68 42"></path>
+    <path stroke-width="9.4" stroke="var(--paper)" d="M13 38V20M27 34V11M41 34V9M55 35V13M61 50L68 42"></path>
+  </g>
+  <path d="M7.5 36h53v12a13 13 0 0 1-13 13H20.5a13 13 0 0 1-13-13z" fill="var(--paper)" stroke="var(--soft)" stroke-width="1.3"></path>
+  <path d="M9 34h50v5H9z" fill="var(--paper)"></path>
+  <text x="69" y="45" text-anchor="middle" font-size="9" font-weight="700" fill="var(--soft)">T</text>
+  ${([['4', 13, 20], ['3', 27, 11], ['2', 41, 9], ['1', 55, 13]] as const).map(([finger, x, y]) => svg`<circle cx=${x} cy=${y} r="7.5" fill=${`var(--finger-${finger})`}></circle><text x=${x} y=${y + 4} text-anchor="middle" font-size="11" font-weight="800" fill="var(--on)">${finger}</text>`)}
+</svg>`;
 
 @customElement('mnx-play-along')
 export class PlayAlong extends LitElement {
@@ -96,11 +106,12 @@ export class PlayAlong extends LitElement {
       --gold: light-dark(#f4b93a, #c48d14);
       --cursor: light-dark(#151515, #ffd366);
       --truth: light-dark(#d6006c, #ff6fb0);
-      --hand-p: light-dark(#7b2cbf, #d0a0ff);
-      --hand-i: light-dark(#cc1f36, #ff8590);
-      --hand-m: light-dark(#1a62c4, #83b6ff);
-      --hand-a: light-dark(#00756a, #57d3c4);
-      --hand-c: light-dark(#8a4b00, #f0b070);
+      --finger-0: light-dark(#4a4a4a, #d0cec8);
+      --finger-1: light-dark(#cc1f36, #ff8590);
+      --finger-2: light-dark(#1a62c4, #83b6ff);
+      --finger-3: light-dark(#00756a, #57d3c4);
+      --finger-4: light-dark(#a04e00, #ffb35c);
+      --finger-t: light-dark(#7b2cbf, #d0a0ff);
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -117,9 +128,10 @@ export class PlayAlong extends LitElement {
       font-size: clamp(32px, 9vh, 72px); font-weight: 700; line-height: 1; text-align: center; font-variant-numeric: tabular-nums;
     }
     .problem { margin: auto; max-width: 34rem; padding: 24px; }
-    .words { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 24px; min-height: 34px; padding: 6px 16px; border-top: 1px solid var(--line); }
-    .words p { margin: 0; }
-    .fingers { color: var(--soft); }
+    .words { display: flex; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 34px; padding: 4px 16px; border-top: 1px solid var(--line); }
+    .words p { margin: 0; flex: 1 0 30%; }
+    .key { display: flex; align-items: center; gap: 12px; color: var(--soft); }
+    .key svg { flex: none; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
     .top, .acts { background: #f4b93a; color: #151515; }
     .foot { background: #151515; color: #fff; justify-content: center; }
@@ -137,6 +149,7 @@ export class PlayAlong extends LitElement {
     .seg button { flex: 1; min-height: 40px; border: 0; border-radius: 0; white-space: nowrap; }
     .seg button:focus-visible { outline-offset: -4px; }
     .acts button { flex: 1 1 auto; padding: 0 10px; }
+    .show { flex-wrap: wrap; }
     .group { display: inline-flex; align-items: center; gap: 6px; }
     .tempo input {
       width: 3.4em; min-height: 40px; border: 2px solid #777; border-radius: 8px; background: transparent; color: inherit; text-align: center;
@@ -183,7 +196,6 @@ export class PlayAlong extends LitElement {
   }
   protected firstUpdated() {
     this.view = new PlayAlongView(this.canvas);
-    this.view.hands = this.settings;
     this.sizes.observe(this.canvas);
     this.paint();
     // Drawn text does not redraw itself when its font arrives.
@@ -193,12 +205,11 @@ export class PlayAlong extends LitElement {
   protected updated(changed: PropertyValues<this>) {
     if (changed.has('document')) { this.read(); return; }
     if (!changed.has('settings')) return;
-    if (this.view) this.view.hands = this.settings;
     const before = changed.get('settings') as PlayAlongSettings | undefined;
     if (before?.mode !== this.settings.mode) { this.build(); return; }
     this.keepUp?.setSound(this.settings.sound, this.settings.click);
     if (!this.settings.sound) this.plucker.hush();
-    if (before.layout !== this.settings.layout) this.view?.show(this.timeline, this.settings.layout);
+    if (SHOWN.some(key => before[key] !== this.settings[key])) this.view?.show(this.timeline, this.settings);
     this.wake();
   }
 
@@ -210,7 +221,7 @@ export class PlayAlong extends LitElement {
     })) as Record<(typeof COLOURS)[number], string>;
     const { paper, ink, soft, line, beat, on, gold, cursor, truth } = colour;
     const palette: Palette = { paper, ink, soft, line, beat, on, gold, cursor, truth,
-      hand: { p: colour['hand-p'], i: colour['hand-i'], m: colour['hand-m'], a: colour['hand-a'], c: colour['hand-c'] } };
+      finger: { open: colour['finger-0'], 1: colour['finger-1'], 2: colour['finger-2'], 3: colour['finger-3'], 4: colour['finger-4'], T: colour['finger-t'] } };
     this.view.palette = palette;
     this.view.calm = this.still.matches;
     this.view.draw();
@@ -244,7 +255,7 @@ export class PlayAlong extends LitElement {
   /** Make what drives the cursor in this mode, standing at the start. */
   private build() {
     this.drop();
-    this.view?.show(this.timeline, this.settings.layout);
+    this.view?.show(this.timeline, this.settings);
     this.view?.place(0);
     if (this.view) this.view.truth = null;
     this.status = '';
@@ -282,7 +293,8 @@ export class PlayAlong extends LitElement {
   private readonly toggle = () => { if (this.playing) this.pause(); else void this.play(); };
   private step(bars: 1 | -1) {
     if (this.keepUp) { void this.guard(this.keepUp.step(bars)); return; }
-    this.act(bars < 0 ? 'back' : 'on');
+    this.rehearsal?.step(bars);
+    this.follow();
   }
   private async guard(work: Promise<void>) {
     try { await work; }
@@ -366,31 +378,31 @@ export class PlayAlong extends LitElement {
   private describe(view: PlayAlongView): string {
     const timeline = this.timeline!, { cursor } = view;
     const bar = timeline.bars[barAt(timeline.bars, cursor.beat + 0.03)]!.label;
-    if (this.keepUp) return this.loading ? 'Getting the sound ready…' : this.counting ? `Counting in to ${bar[0]!.toLowerCase()}${bar.slice(1)}` : bar;
+    if (this.keepUp) return this.loading ? 'Getting the sound ready…' : this.counting ? `Counting in to ${lower(bar)}` : bar;
     const { player } = this.rehearsal!;
-    if (!this.playing) return player.finished ? 'Finished' : this.clock ? 'Paused' : 'Press Play to watch a simulated player';
+    if (!this.playing) return player.finished ? 'Finished' : player.heading !== null ? `The player will start from ${lower(timeline.bars[player.heading]!.label)}` : this.clock ? 'Paused' : 'Press Play to watch a simulated player';
     const sure = cursor.waiting ? 'waiting for the first note' : cursor.stoppedFor > 0 ? 'waiting for you' : cursor.doubt > 0.5 ? 'not sure'
       : cursor.ghosts.some(g => g.alpha > 0.2) ? 'two possible places' : cursor.doubt > 0.22 ? 'less sure' : 'following';
     return `Player: ${player.doing}. Cursor: ${sure}.`;
   }
 
-  /** Where the fingers on show come from: a guess is never passed off as the score's. */
-  private fingers(): string {
-    const notes = this.timeline?.notes ?? [];
-    const words = (['left', 'right'] as const).flatMap(hand => {
-      const known = this.settings[hand] ? notes.filter(n => n[hand]) : [];
-      if (!known.length) return [];
-      const guesses = known.filter(n => n.guessed[hand]).length;
-      return [`${hand} hand ${guesses === known.length ? 'guessed' : guesses ? 'partly guessed' : 'from the score'}`];
-    });
-    return words.length ? `Fingers: ${words.join(', ')}` : '';
+  /** Which colour is which finger, on the hand it belongs to; and whether the fingers are the score's own or a guess. */
+  private key() {
+    const { colour, left, right, tracks, boxes } = this.settings;
+    const source = (hand: 'left' | 'right') => {
+      const known = this.timeline?.notes.filter(n => n[hand]) ?? [], guesses = known.filter(n => n.guessed[hand]).length;
+      return !known.length ? '' : guesses === known.length ? 'guessed' : guesses ? 'partly guessed' : 'from the score';
+    };
+    const plucks = right ? source('right') : '', holds = left || colour || tracks || boxes ? source('left') : '';
+    const words = plucks && plucks === holds ? `Both hands ${holds}` : [plucks && `Right hand ${plucks}`, holds && `Left hand ${holds}`].filter(Boolean).join('. ');
+    return html`<span class="source">${left && plucks && holds ? 'Right fingers above, left below. ' : ''}${words}</span>${colour ? HAND : nothing}`;
   }
 
   // ── the controls ────────────────────────────────────────────────────────
-  private choice<K extends 'mode' | 'layout'>(key: K, value: PlayAlongSettings[K], label: string) {
-    return html`<button type="button" aria-pressed=${this.settings[key] === value} @click=${() => this.change({ [key]: value })}>${label}</button>`;
+  private choice(value: PlayAlongMode, label: string) {
+    return html`<button type="button" aria-pressed=${this.settings.mode === value} @click=${() => this.change({ mode: value })}>${label}</button>`;
   }
-  private option(key: 'sound' | 'click' | 'truth' | 'left' | 'right', label: string) {
+  private option(key: 'sound' | 'click' | 'truth' | (typeof SHOWN)[number], label: string) {
     return html`<button type="button" aria-pressed=${this.settings[key]} @click=${() => this.change({ [key]: !this.settings[key] })}>${label}</button>`;
   }
   render() {
@@ -400,16 +412,15 @@ export class PlayAlong extends LitElement {
     return html`
       <span class="probe" hidden></span>
       <div class="bar top">
-        <div class="seg" role="group" aria-label="What to follow">${this.choice('mode', 'keep-up', 'Keep up')}${this.choice('mode', 'simulated', 'Simulated player')}</div>
-        <div class="seg" role="group" aria-label="Movement">${this.choice('layout', 'rows', 'Still bars')}${this.choice('layout', 'strip', 'Scrolling')}</div>
-        <span class="group" role="group" aria-label="Fingers to show">${this.option('left', 'Left hand')}${this.option('right', 'Right hand')}</span>
+        <div class="seg" role="group" aria-label="What to follow">${this.choice('keep-up', 'Keep up')}${this.choice('simulated', 'Simulated player')}</div>
+        <span class="group show" role="group" aria-label="What to show">${this.option('colour', 'Colour')}${this.option('left', 'Left fingers')}${this.option('right', 'Right fingers')}${this.option('tracks', 'Finger tracks')}${this.option('boxes', 'Chord boxes')}</span>
       </div>
       <div class="stage">
         <canvas role="img" aria-label=${title}></canvas>
         ${this.counting ? html`<div class="count"><b>${this.counting.beat}</b></div>` : nothing}
         ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       </div>
-      <div class="words"><p class="status">${this.status}</p><p class="fingers">${this.fingers()}</p></div>
+      <div class="words"><p class="status">${this.status}</p><div class="key">${this.key()}</div></div>
       ${simulated ? html`<div class="bar acts" role="group" aria-label="Make the simulated player do something">
         <button type="button" ?disabled=${!ready} aria-pressed=${this.auto} @click=${() => { if (this.auto) this.act('steady'); else { this.rehearsal?.demo(this.clock); void this.play(); } }}>Demo</button>
         ${ACTIONS.map(([action, label]) => html`<button type="button" ?disabled=${!ready} @click=${() => this.act(action)}>${label}</button>`)}

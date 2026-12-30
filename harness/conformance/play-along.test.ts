@@ -9,7 +9,8 @@ import { compilePerformance } from '../../src/audio/performance.ts';
 import { barAt, type Estimate, type Place } from '../../src/follow/contract.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
 import { KeepUp, countInBeats, tempoRange } from '../../src/playalong/keepUp.ts';
-import { RowsLayout, StripLayout } from '../../src/playalong/layout.ts';
+import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
+import { Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
 import { Rehearsal, SimulatedPlayer, StandInTracker, type Pluck } from '../../src/playalong/simulation.ts';
@@ -98,24 +99,68 @@ describe('the built-in passages', () => {
 });
 
 const songs = ['House-of-the-Rising-Sun', 'Sun-did-glide', 'Vestapol', 'Triplets-and-graces'];
-describe('the layouts', () => {
-  it.each(songs)('%s: time runs left to right with every beat in its row, at any width', name => {
+describe('the layout', () => {
+  it.each(songs)('%s: a beat is the same width everywhere, at any size', name => {
     const { timeline } = read(fixture(name));
-    for (const [w, h] of [[360, 420], [800, 600], [1600, 900]] as const)
-      for (const layout of [new RowsLayout(timeline, w, h), new StripLayout(timeline, w, h)]) {
-        expect(layout.rows[0]!.from).toBe(0);
-        expect(layout.rows.at(-1)!.to).toBe(timeline.end);
-        layout.rows.forEach((row, r) => {
-          expect(row.from).toBe(r ? layout.rows[r - 1]!.to : 0);
-          let before = -Infinity;
-          for (let b = row.from; b <= row.to; b += 0.125) {
-            const x = layout.x(b, r);
-            expect(x).toBeGreaterThan(before);
-            before = x;
-          }
-          if (layout instanceof RowsLayout && row.to - row.from <= 4) expect(row.right).toBeLessThanOrEqual(w);
-        });
-      }
+    for (const [w, h] of [[360, 420], [800, 600], [1600, 900]] as const) {
+      const layout = new Layout(timeline, w, h, true), beat = layout.x(1) - layout.x(0);
+      expect(beat).toBeGreaterThan(80);
+      expect(layout.x(timeline.end) - layout.x(timeline.end - 1)).toBeCloseTo(beat);
+      expect(layout.x(5) - layout.camera(5)).toBeCloseTo(layout.x(9) - layout.camera(9));
+      expect(layout.top + layout.gap * (timeline.strings.length - 1)).toBeLessThan(h);
+    }
+  });
+  it('makes room for chord boxes above the strings, and leaves them out where there is none', () => {
+    const { timeline } = read(fixture('Vestapol')), without = new Layout(timeline, 800, 500, false), boxed = new Layout(timeline, 800, 500, true);
+    expect(without.box).toBe(0);
+    expect(boxed.box).toBeGreaterThan(80);
+    expect(boxed.top).toBeGreaterThan(without.top);
+    expect(new Layout(timeline, 800, 200, true).box).toBe(0);
+  });
+});
+
+describe('the left hand over time', () => {
+  const held = (beat: number, place: string, left: HeldNote['left'], duration = 0.5): HeldNote => {
+    const [string, fret] = place.split('/').map(Number) as [number, number];
+    return { beat, duration, string, fret, left };
+  };
+  const bar = (from: number, named = true) => ({ from, to: from + 4, named });
+  it('keeps a chord down from its start to its end, however briefly its notes sound', () => {
+    const { presses, moves, boxes } = leftHand([held(0, '5/0', null), held(0.5, '4/2', '2'), held(1, '3/2', '3'), held(1.5, '2/1', '1')], [bar(0)]);
+    expect(presses.map(p => [p.finger, p.high, p.from, p.to])).toEqual([['2', 4, 0, 4], ['3', 3, 0, 4], ['1', 2, 0, 4]]);
+    expect(moves).toEqual([]);
+    expect(boxes).toMatchObject([{ beat: 0, at: 1, open: [5] }]);
+    expect(boxes[0]!.dots.map(d => [d.finger, d.high, d.fret, d.later])).toEqual([['2', 4, 2, false], ['3', 3, 2, false], ['1', 2, 1, false]]);
+  });
+  it('waits for a string to be free, and lifts off one that is played open again', () => {
+    const { presses, boxes } = leftHand([held(0, '1/0', null, 1), held(2, '1/3', '4'), held(3, '1/0', null)], [bar(0)]);
+    expect(presses).toMatchObject([{ finger: '4', from: 1, to: 3 }]);
+    expect(boxes[0]!.dots).toMatchObject([{ finger: '4', later: true }]);
+  });
+  it('lies flat for a barre, and travels from string to string between chords', () => {
+    const { presses, moves, boxes } = leftHand([held(0, '4/2', '2'), held(4, '1/5', '1'), held(4, '5/5', '1'), held(4.5, '2/6', '2')], [bar(0), bar(4)]);
+    expect(presses.find(p => p.finger === '1')).toMatchObject({ high: 1, low: 5, from: 4, to: 8 });
+    expect(moves).toMatchObject([{ finger: '2', fromString: 4, toString: 2, to: 4 }]);
+    expect(moves[0]!.from).toBe(presses[0]!.to);
+    expect(boxes[1]).toMatchObject({ at: 5, frets: 4 });
+  });
+  it('draws no box twice for a bar that only carries the chord on', () => {
+    const notes = [0, 4, 8].flatMap(b => [held(b, '4/2', '2'), held(b + 1, '3/2', '3')]);
+    expect(leftHand(notes, [bar(0), bar(4, false), bar(8)]).boxes.map(b => b.beat)).toEqual([0, 8]);
+  });
+  it.each(songs)('%s: no finger is in two places at once, and every held note has its finger down', name => {
+    const { hand, notes } = read(fixture(name)).timeline;
+    for (const finger of ['1', '2', '3', '4']) {
+      const own = hand.presses.filter(p => p.finger === finger);
+      own.forEach((p, i) => { expect(p.to).toBeGreaterThan(p.from); if (i) expect(p.from).toBeGreaterThanOrEqual(own[i - 1]!.to - 1e-6); });
+    }
+    for (const n of notes) if (n.left && n.fret)
+      expect(hand.presses.some(p => p.finger === n.left && p.fret === n.fret && p.high <= n.string && p.low >= n.string && p.from <= n.beat + 1e-6 && p.to > n.beat), `${n.id} at ${n.beat}`).toBe(true);
+  });
+  it('numbers the voices as the document does', () => {
+    const { notes } = read(fixture('House-of-the-Rising-Sun')).timeline;
+    expect(new Set(notes.map(n => n.voice))).toEqual(new Set([0, 1]));
+    expect(notes.filter(n => n.string === 6).every(n => n.voice === 1)).toBe(true);
   });
 });
 
@@ -217,6 +262,13 @@ describe('Keep up', () => {
     expect(beat()).toBeGreaterThan(0);
     keepUp.dispose();
   });
+  it('moves by bars while paused and stays paused', async () => {
+    const { keepUp, run, beat } = keepUpRig(four());
+    await keepUp.step(1);
+    await run(1);
+    expect([keepUp.playing, keepUp.counting, beat()]).toEqual([false, null, 4]);
+    keepUp.dispose();
+  });
   it('pauses where it is and picks up from the start of that bar', async () => {
     const { keepUp, run, beat } = keepUpRig(four());
     await keepUp.play();
@@ -272,6 +324,23 @@ describe('the simulated player and its stand-in follower', () => {
     const heard = trace.filter(s => s.t < 12).flatMap(s => s.estimate.notes);
     expect(heard.filter(n => n.result === 'heard').length).toBeGreaterThan(20);
     expect(heard.filter(n => n.result === 'missed').length).toBeLessThan(3);
+  });
+  it('goes to another bar without starting a player who has stopped', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load()), player = new SimulatedPlayer({ score: timeline, from: 0, bpm: 90 }, () => 0.5);
+    let plucks = 0;
+    const play = (to: number) => player.advance(to, () => plucks++);
+    play(3);
+    player.act('stop');
+    player.step(1);
+    player.step(1);
+    expect(player.heading).toBe(2);
+    const before = plucks;
+    play(6);
+    expect([player.halted, plucks]).toEqual([true, before]);
+    player.act('carry');
+    play(6.5);
+    expect(plucks).toBeGreaterThan(before);
+    expect(barAt(timeline.bars, player.at(6.5))).toBe(2);
   });
   it('comes to believe a stop, and says wrong notes were missed', async () => {
     const { timeline } = read(await PASSAGES[0]!.load());
