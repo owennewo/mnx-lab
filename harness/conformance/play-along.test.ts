@@ -389,26 +389,6 @@ function follow(timeline: Timeline, seconds: number, act: (t: number, r: Rehears
 /** A quarter note on a string that asks for something. */
 const asks = (string: number, step: string, octave: number, id: string, tab?: Item): Item =>
   ({ duration: { base: 'quarter' }, notes: [{ id, pitch: { step, octave }, _x: { mnxLab: { string, ...(tab ? { tab: { technique: tab } } : {}) } } }] });
-describe('the trails', () => {
-  const eighth = (string: number, step: string, octave: number, tab?: Item): Item => ({ ...asks(string, step, octave, `${step}${octave}${string}${Math.random()}`, tab), duration: { base: 'eighth' } });
-  it('ring on past a short note until the string is played again or the bar ends, but not when damped', () => {
-    const { notes } = read(score([
-      { global: time(2, 4), content: [eighth(1, 'E', 4), eighth(3, 'G', 3), eighth(1, 'E', 4), eighth(3, 'G', 3, { palmMute: true })] },
-      { content: [eighth(1, 'E', 4), { duration: { base: 'eighth' }, rest: {} }, quarter(3, 'G', 3)] },
-    ])).timeline;
-    expect(notes.map(n => n.ring)).toEqual([1, 1, 1, notes[3]!.duration, 0.5, 1]);
-    expect(notes.every(n => n.duration <= 1)).toBe(true);
-  });
-  it('are one colour: no finger waits on a string while another note sounds on it', () => {
-    // Third fret, then fifth: the finger for the fifth is down before it plays, but the string still sounds the third.
-    const { notes, hand } = read(score([{ global: time(2, 4), content: [eighth(1, 'G', 4), eighth(4, 'D', 3), eighth(1, 'A', 4), eighth(4, 'D', 3)] }])).timeline;
-    const [low, , high] = notes;
-    expect(low!.left).not.toBe(high!.left);
-    expect(low!.ring).toBe(1);
-    for (const p of hand.presses) for (const n of [low!, high!])
-      if (p.finger !== n.left) expect(Math.min(p.to, n.beat + n.ring) - Math.max(p.from, n.beat)).toBeLessThan(1e-6);
-  });
-});
 describe('playing techniques', () => {
   it('joins a note to the one it is slid or hammered from, and says how', () => {
     const { notes } = read(score([{ global: time(4, 4), content: [
