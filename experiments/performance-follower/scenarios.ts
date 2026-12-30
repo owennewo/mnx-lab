@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import type { FollowerScore, HeardNote } from './follower.ts';
+import type { FollowerScore, HeardNote } from '../../src/follow/follower.ts';
 
 export const CACHE = join(homedir(), '.cache/mnx-lab-runs/follower');
 export const PIECES = ['jansch', 'little-drummer-boy', 'imagine', 'with-or-without-you', 'blackwaterside', 'wmggw'] as const;

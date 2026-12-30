@@ -45,6 +45,16 @@ export interface Start {
   readonly bpm: number;
 }
 
+/** A note a listener heard: a pitch and when it began, in seconds. It does not say which note of the score. */
+export interface HeardNote {
+  readonly time: number;
+  readonly midi: number;
+}
+/** Anything that follows. It is told what was heard up to a time, silence included, and answers with an `Estimate`. */
+export interface Listening {
+  hear(until: number, notes: readonly HeardNote[]): void;
+}
+
 /** One place the player may be. */
 export interface Place {
   readonly beat: Beat;

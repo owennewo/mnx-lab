@@ -13,7 +13,8 @@ import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
 import { Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
-import { Rehearsal, SimulatedPlayer, StandInTracker, type Pluck } from '../../src/playalong/simulation.ts';
+import { ScoreFollower } from '../../src/follow/scoreFollower.ts';
+import { Rehearsal, SimulatedPlayer } from '../../src/playalong/simulation.ts';
 import { divisionsOf, makeTimeline, type Timeline } from '../../src/playalong/timeline.ts';
 // @ts-expect-error plain mjs
 import { computeExtensionVerdict, createContext } from '../verify/check-scenarios.mjs';
@@ -297,33 +298,86 @@ describe('Keep up', () => {
   });
 });
 
-/** Play, then compare the follower's likeliest place with the truth. */
-function follow(timeline: Timeline, seconds: number, act: (t: number, player: SimulatedPlayer) => void) {
-  const start = { score: timeline, from: 0, bpm: 90 }, player = new SimulatedPlayer(start, () => 0.5), tracker = new StandInTracker(start);
-  const out: { t: number; truth: number; estimate: Estimate }[] = [], dt = 1 / 30;
-  for (let i = 1; i * dt <= seconds; i++) {
-    const t = i * dt, plucks: Pluck[] = [];
-    act(t, player);
-    player.advance(t, p => plucks.push(p));
-    out.push({ t, truth: player.at(t), estimate: tracker.step(t, dt, plucks) });
+const seeded = (a: number) => () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
+/** The simulated player, the follower and the cursor on one clock, as the page runs them. */
+function follow(timeline: Timeline, seconds: number, act: (t: number, r: Rehearsal) => void = () => {}, bpm = timeline.bpm, unheard = 0) {
+  const start = { score: timeline, from: 0, bpm }, follower = new ScoreFollower(start), cursor = new CursorMotion(), told: Estimate[] = [], played: string[] = [];
+  const rehearsal = new Rehearsal(start, { hear: (until, notes) => { const e = follower.hear(until, notes); told.push(e); cursor.receive(e); } }, seeded(7), { delay: 0.4, unheard });
+  rehearsal.act('steady');
+  const out: { t: number; truth: number; beat: number }[] = [];
+  for (let t = 0; t <= seconds; t += 1 / 60) {
+    act(t, rehearsal);
+    rehearsal.tick(t, 0, pluck => played.push(...pluck.notes.map(n => `${n.midi}`)));
+    cursor.frame(t, 1 / 60);
+    out.push({ t, truth: rehearsal.player.at(t), beat: cursor.beat });
   }
-  return out;
+  const error = (from: number, to: number) => {
+    const errors = out.filter(s => s.t > from && s.t < to).map(s => Math.abs(s.beat - s.truth)).sort((a, b) => a - b);
+    return errors[Math.floor(errors.length * 0.9)]!;
+  };
+  return { told, error, played, marks: told.flatMap(e => e.notes) };
 }
-describe('the simulated player and its stand-in follower', () => {
-  it('waits for the first note, follows it, and finds the player again after they go back', async () => {
+/** Do something once, at a time. */
+const once = (at: number, act: (r: Rehearsal) => void) => { let done = false; return (t: number, r: Rehearsal) => { if (t >= at && !done) { done = true; act(r); } }; };
+describe('following the simulated player', () => {
+  it('waits for the first note, then keeps the cursor on the player though it hears them late', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load()), { told, error } = follow(timeline, 14);
+    expect(told[0]).toMatchObject({ phase: 'waiting' });
+    expect(error(3, 14)).toBeLessThan(0.2);
+    // Its speed is the player's: beats a second at the set tempo.
+    expect(told.at(-1)!.places[0]!.beatsPerSecond / (timeline.bpm / 60)).toBeCloseTo(1, 0);
+  });
+  it('says every note was heard when it was, and which were not', async () => {
     const { timeline } = read(await PASSAGES[0]!.load());
-    let acted = false;
-    const trace = follow(timeline, 22, (t, player) => { if (t > 12 && !acted) { acted = true; player.act('back'); } });
-    expect(trace[0]!.estimate.phase).toBe('waiting');
-    const error = (from: number, to: number) => {
-      const errors = trace.filter(s => s.t > from && s.t < to).map(s => Math.abs(s.estimate.places[0]!.beat - s.truth)).sort((a, b) => a - b);
-      return errors[Math.floor(errors.length / 2)]!;
+    const all = follow(timeline, 20).marks, some = follow(timeline, 20, undefined, undefined, 0.15).marks;
+    const missed = (marks: typeof all) => marks.filter(m => m.result === 'missed').length / marks.length;
+    expect(all.length).toBeGreaterThan(40);
+    expect(new Set(all.map(m => m.id)).size).toBe(all.length);
+    expect(missed(all)).toBeLessThan(0.02);
+    expect(Math.abs(missed(some) - 0.15)).toBeLessThan(0.08);
+  });
+  it('calls wrong notes missed, and nothing missed because the player stopped', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load());
+    const wrong = follow(timeline, 14, once(6, r => r.act('wrong'))).marks.filter(m => m.result === 'missed').length;
+    expect(wrong).toBeGreaterThanOrEqual(3);
+    const { told, marks } = follow(timeline, 14, once(8, r => r.act('stop')));
+    expect(marks.filter(m => m.result === 'missed')).toEqual([]);
+    expect(told.at(-1)!.stopped).toBeGreaterThan(0.7);
+  });
+  it('finds a player who goes back a bar or on a bar, and judges replayed notes again', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load());
+    for (const by of [-1, 1]) {
+      const { error, marks } = follow(timeline, 20, once(9, r => r.step(by)));
+      expect(error(13.5, 20), `by ${by}`).toBeLessThan(0.25);
+      const twice = marks.length - new Set(marks.map(m => m.id)).size;
+      if (by < 0) expect(twice).toBeGreaterThan(3); else expect(twice).toBe(0);
+      // The bar skipped was not missed: nobody tried to play it.
+      if (by > 0) expect(marks.filter(m => m.result === 'missed').length).toBeLessThan(4);
+    }
+  });
+  it('follows a tempo change the score writes, and a start from another bar', async () => {
+    const line = (step: string, octave: number) => quarter(1, step, octave);
+    const { timeline } = read(score(Array.from({ length: 8 }, (_, i) => ({
+      ...(i === 0 ? { global: { ...time(4, 4), tempos: [{ bpm: 120, value: { base: 'quarter' } }] } } : i === 4 ? { global: { tempos: [{ bpm: 60, value: { base: 'quarter' } }] } } : {}),
+      content: ['E', 'F', 'G', 'A'].map((s, k) => line(s, i % 2 ? 4 : k % 2 ? 4 : 5)),
+    }))));
+    const { error, told } = follow(timeline, 18);
+    expect(error(10, 18)).toBeLessThan(0.3);
+    expect(told.at(-1)!.places[0]!.beatsPerSecond).toBeLessThan(1.3);
+    const follower = new ScoreFollower({ score: timeline, from: 8, bpm: 120 });
+    expect(follower.hear(0.5, []).places[0]!.beat).toBeCloseTo(8, 0);
+  });
+  it('loses no note between two reports, however short they are', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load()), start = { score: timeline, from: 0, bpm: timeline.bpm };
+    const heard = timeline.notes.filter(n => n.beat < 12).map(n => ({ time: 1 + n.beat * 60 / timeline.bpm, midi: n.midi })), end = 1 + 12 * 60 / timeline.bpm;
+    const place = (every: number) => {
+      const f = new ScoreFollower(start);
+      let e = f.hear(0, []);
+      for (let k = 1; k * every < end; k++) e = f.hear(k * every, heard.filter(n => n.time >= (k - 1) * every && n.time < k * every));
+      return e.places[0]!;
     };
-    expect(error(3, 12)).toBeLessThan(0.3);
-    expect(error(17, 22)).toBeLessThan(0.3);
-    const heard = trace.filter(s => s.t < 12).flatMap(s => s.estimate.notes);
-    expect(heard.filter(n => n.result === 'heard').length).toBeGreaterThan(20);
-    expect(heard.filter(n => n.result === 'missed').length).toBeLessThan(3);
+    expect(place(1 / 60).probability).toBeGreaterThan(0.9);
+    expect(Math.abs(place(1 / 60).beat - place(0.1).beat)).toBeLessThan(0.3);
   });
   it('goes to another bar without starting a player who has stopped', async () => {
     const { timeline } = read(await PASSAGES[0]!.load()), player = new SimulatedPlayer({ score: timeline, from: 0, bpm: 90 }, () => 0.5);
@@ -342,23 +396,14 @@ describe('the simulated player and its stand-in follower', () => {
     expect(plucks).toBeGreaterThan(before);
     expect(barAt(timeline.bars, player.at(6.5))).toBe(2);
   });
-  it('comes to believe a stop, and says wrong notes were missed', async () => {
-    const { timeline } = read(await PASSAGES[0]!.load());
-    let step = 0;
-    const trace = follow(timeline, 16, (t, player) => {
-      if (t > 5 && step === 0) { step++; player.act('wrong'); }
-      if (t > 12 && step === 1) { step++; player.act('stop'); }
-    });
-    expect(trace.at(-1)!.estimate.stopped).toBeGreaterThan(0.8);
-    expect(trace.flatMap(s => s.estimate.notes).some(n => n.result === 'missed')).toBe(true);
-  });
-  it('runs on one clock and ends with the piece', async () => {
+  it('ends once the follower has heard the last note', async () => {
     const { timeline } = read(await PASSAGES[1]!.load());
-    const rehearsal = new Rehearsal({ score: timeline, from: 0, bpm: 120 }, () => 0.5);
+    let last = 0;
+    const rehearsal = new Rehearsal({ score: timeline, from: 0, bpm: 120 }, { hear: until => { last = until; } }, () => 0.5);
     rehearsal.act('steady');
-    let estimates = 0;
-    for (let t = 0; t < 20 && !rehearsal.player.finished; t += 1 / 60) rehearsal.tick(t, 0, () => {}, () => estimates++);
-    expect(rehearsal.player.finished).toBe(true);
-    expect(estimates).toBeGreaterThan(400);
+    let ended = 0;
+    for (let t = 0; t < 20 && !rehearsal.over; t += 1 / 60) { rehearsal.tick(t, 0, () => {}); if (!rehearsal.player.finished) ended = t; }
+    expect(rehearsal.over).toBe(true);
+    expect(last).toBeGreaterThanOrEqual(ended);
   });
 });

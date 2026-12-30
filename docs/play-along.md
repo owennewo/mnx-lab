@@ -16,6 +16,10 @@ golden covers it.
 | Where | What |
 |---|---|
 | `src/follow/contract.ts` | What a follower is told (`Start`) and says back (`Estimate`) |
+| `src/follow/follower.ts` | The model: a probability for every place in the score |
+| `src/follow/noteJudge.ts` | Which written notes were heard or missed |
+| `src/follow/scoreFollower.ts` | The two together, behind the contract |
+| `src/follow/followerLink.ts`, `follower.worker.ts` | The same in a worker, which is how the page runs it |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
 | `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
 | `src/playalong/layout.ts` | Where each beat sits as the music scrolls under a still cursor |
@@ -23,7 +27,7 @@ golden covers it.
 | `src/playalong/motion.ts` | Estimates that jump about → one smooth cursor |
 | `src/playalong/painter.ts`, `view.ts` | One frame; the canvas, its marks and its camera |
 | `src/playalong/keepUp.ts` | Keep up: the synth leads and says where it is |
-| `src/playalong/simulation.ts` | A simulated player and a stand-in follower |
+| `src/playalong/simulation.ts` | A simulated player, and the listener between them and the follower |
 
 A place is a **beat**: quarter notes from the start of the *performance*, with repeats written
 out, so a bar played twice is two places and its notes have two ids. Bars, counts, notes and rests
@@ -52,11 +56,32 @@ own tempo changes scaled to match. Pausing and playing again starts the bar agai
 buttons leave it playing or paused as it was; playing, it counts in from the bar they land on. It sends the same `Estimate`s as a follower, with one
 certain place, so the cursor is a sharp line exactly where the sound is and no note is ever marked.
 
+## The follower
+
+`Follower` keeps a probability for every place in the performance, for a player who is playing at one of
+several tempos or has stopped. Every 50 ms the playing part moves on, a little of it stops, starts again,
+goes back or goes on a bar, and what was heard reweights it: a due note heard sharpens it, a due note that
+stays silent moves belief towards having stopped, and a rest costs nothing. How well it does on recordings
+is in [experiments/performance-follower](../experiments/performance-follower/README.md).
+
+- **Speed** is the average over the tempos it still believes in at each place, with the score's own tempo
+  changes applied.
+- **Heard and missed** come from `NoteJudge`. A heard note is matched to the written one of its pitch near
+  where the player was when it sounded. A written note is missed only once a **later** one has been heard,
+  because until then the player may simply have stopped before it. Going back makes the notes ahead
+  undecided again; notes skipped by going on a bar are neither. It cannot tell a note the player left out
+  from one the listener failed to hear.
+- **Repeated music**: when neighbouring bars are the same, a move between them cannot be heard, and it is
+  found only when the music next differs.
+
+It runs in a worker (`FollowerLink`), so a long score never costs the picture a frame.
+
 ## The simulated player
 
-For judging the feel of doubt, stops and jumps before a microphone is involved. The simulated
-player speeds up, hesitates, plays wrong notes, stops and goes back; `StandInTracker` hears only
-its pitches and times. It is small and plausible, **not** the follower to ship.
+For judging the follower and the feel of doubt, stops and jumps before a microphone is involved. The
+simulated player speeds up, hesitates, plays wrong notes, stops and goes back. `Rehearsal` tells the
+follower what a listener would: pitches and times, 0.4 s late, with a tenth of the notes never heard. So
+some notes are marked missed that the player did play. The synth sounds the notes, but nothing listens to it.
 
 ## What it shows
 

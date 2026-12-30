@@ -6,6 +6,9 @@ view of two or three bars that follows the player, stops when they stop and find
 recordings as fake microphone input. No renderer, microphone or browser. It is separate from
 `experiments/performance-listening/` and does not run under that experiment's process.
 
+The follower now lives in [src/follow/](../../src/follow/follower.ts) and drives the play-along page
+([docs/play-along.md](../../docs/play-along.md)). What is left here measures it on recordings.
+
 ## The owner's design (2026-12-29)
 
 > the follower knows the target bpm and waits for first note to be playes (or perhaps the user is cued to play by intro
@@ -20,7 +23,7 @@ a starting point the follower adapts from, and "the right bar among the nearest 
 
 ## How it works
 
-[follower.ts](follower.ts) keeps a probability for every position in the performed score (repeats written out), for a
+[follower.ts](../../src/follow/follower.ts) keeps a probability for every position in the performed score (repeats written out), for a
 player who is playing at one of several tempos or is paused. Every 50 ms the playing part moves on, a little of it
 stops, starts again or goes back, and what was heard reweights it: a due note heard sharpens it, a due note missed moves
 belief towards having stopped, and a rest costs nothing. The **zone** is the smallest set of stretches holding 95%.

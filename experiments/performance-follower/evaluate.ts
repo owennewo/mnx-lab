@@ -1,8 +1,8 @@
-/** Every test over one piece and listener, one JSON line each: `node evaluate.ts <piece> <listener>`. `report.py` runs them all. */
+/** Every test over one piece and listener, one JSON line each: `node evaluate.ts <piece> <listener>`. `report.py` runs them all. FOLLOWER_OPTIONS='{"resume":0.7}' tries other settings. */
 import { follow, judge } from './judge.ts';
 import { PIECES, interrupted, loadHeard, loadPiece, sloppy, straight, type Take } from './scenarios.ts';
 
-const [name, listener] = process.argv.slice(2) as [string, string], p = loadPiece(name), h = loadHeard(name, listener), DELAY = 0.4;
+const [name, listener] = process.argv.slice(2) as [string, string], p = loadPiece(name), h = loadHeard(name, listener), DELAY = 0.4, OPTIONS = JSON.parse(process.env.FOLLOWER_OPTIONS ?? '{}');
 const other = PIECES[(PIECES.indexOf(name as typeof PIECES[number]) + 1) % PIECES.length]!;
 const wrongPiece = { ...straight(p, loadHeard(other, listener).filter(n => n.time < p.lines[p.lines.length - 1]![0])), truth: () => null };
 const tests: [string, number, Take][] = [
@@ -17,6 +17,6 @@ const tests: [string, number, Take][] = [
   ['the wrong piece', p.marked, wrongPiece],
 ];
 for (const [test, bpm, take] of tests) {
-  const t0 = performance.now(), samples = follow(p, take, bpm, DELAY), cost = (performance.now() - t0) / take.end;
+  const t0 = performance.now(), samples = follow(p, take, bpm, DELAY, OPTIONS), cost = (performance.now() - t0) / take.end;
   console.log(JSON.stringify({ piece: name, listener, test, seconds: take.end, cost, events: take.events.length, ...judge(p, take, samples) }));
 }
