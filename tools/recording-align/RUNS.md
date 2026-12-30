@@ -754,6 +754,43 @@ to do — each is a gap to close.
   (or the reading), not the transcriber — list the heard notes against the written ones there first.
   Here it found a misprint.
 
+## Run 21 — 2026-12-30 — There She Goes (Ukulele Hunt): the first ukulele piece, and bar lines on the end of a roll
+
+- **Recording** YouTube `feM815nDkeI`, 143 s, "There She Goes (The La's Ukulele Cover)", Al Wood, solo
+  high-G ukulele, C. Linked from the arrangement's page, which offers the tab PDF. Piece `091a3eec9636c75e`,
+  54 written bars: the pickup, then printed bars 1–53, so **printed bar N is written bar N+1**.
+- **Method**: the PDF was read by eye into `score.tab.txt`. A one-off script then took the frets off the
+  page (`pdftotext -bbox` against the staff lines of a 200 dpi render) and compared them with the document
+  read back from the `.gp`: 54 of 54 bars, 714 struck notes, no differences.
+- **Transcription**: MuScriptor medium, unseparated, full speed. Found against chance, fixed order:
+  `acoustic_guitar` 85/27, `orchestral_harp` 84/26, `acoustic_guitar` + `clean_electric_guitar` **87/27**
+  (used). Asking for voice, bass and drums too gave 87/27, no voice or bass and one drum hit. Key fit +0
+  (1.00, next 0.79), tuning −6 cents, left unset.
+- **Found**: 64 of 64 performed bars in the score's order; on the `acoustic_guitar` notes the free and fixed
+  searches gave the same bar lines (58 s and 27 s). `verify` on those lines: 87% against 14%, 91–133 bpm.
+- **Refitted**: the player rolls chords over 80–170 ms. `align.py` takes the first note as the downbeat; the
+  eighths around it put the beat at the **end** of the roll. A one-off script fitted the bar lines to all
+  the matched eighths (robust least squares, lightly smoothed tempo) and snapped each to a heard chord note
+  within 40 ms. Nine lines moved by more than 50 ms (written bars 9, 15 ×2, 18 ×2, 23, 30, 35, 43). Beats
+  2–4 more than 80 ms from an even bar, leaving out written bar 53: 1 of 165 after, about 21 before (counted
+  by an earlier matcher). Tempo 106–123 bpm, median 113, before the last two bars.
+- **Written**: 65 segments, 0.53–134.83 s; written bar 53, where the player slows, is split at beat 4
+  (131.60 s) with `resegment`. `verify` on the stored piece: 92% of 778 notes against 12% chance. The owner
+  has not yet watched it.
+- **Improvised** (each a gap, none fixed):
+  1. Rolled chords: the refit above. Its smoothing also pulled the final chord's line 0.26 s early, put
+     back by hand to the heard 132.43 s.
+  2. `pdf` finds no staves in this file (made by macOS Quartz), and the command only looks for six lines.
+  3. Tab text always writes the guitar's octave transposition, and leaving it out makes the `.gp` writer add
+     it. The ukulele's staff read an octave high until the part stated a transposition of 0. Chord symbols
+     and slides in from nowhere were also added to the document after `buildTabText`.
+  4. Nothing measures how even the beats inside a bar are, which is what says whether a bar needs a second
+     point.
+  5. `sync` cannot be tried in full before the piece exists: it verifies, then needs `piece.json`.
+- **Cost time**: the library server was off, and the agent needed the owner's word to start it.
+- **Lesson**: the report's median downbeat error of 0 ms is circular, since the lines are placed on those
+  notes. When a player rolls chords, compare the bar lines with the eighths around them.
+
 ## Comparison — 2026-12-29 — JIT-MPE against MuScriptor as the transcriber
 
 Not a sync run: the owner asked whether [JIT-MPE](https://github.com/Frieve-A/jit-mpe) (MIT, 86k parameters,

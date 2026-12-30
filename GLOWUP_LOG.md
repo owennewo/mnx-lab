@@ -131,6 +131,7 @@ partly done · blank not yet · *draft* a piece drafted from audio, not yet a tr
 | The Staves - In The Long Run |  | `8079fa2587f3bc39` |  | Soundslice |  |  |  |
 | The Winner Takes It All | ABBA | `cb19f76b5567e9e7` |  | Soundslice |  |  |  |
 | There she goes | The Las | `e6df329ab2be6d6b` |  | Soundslice |  |  |  |
+| There She Goes (ukulele, in C) | The La's (arr. Ukulele Hunt) | `091a3eec9636c75e` |  | **bar search**, refitted to the beat 12-30 (run 21) | 🟡 12-30 (matches the PDF; 7 bars to settle by ear) | ✅ 12-30 |  |
 | These Days | Jackson Browne (Ole Kirkeng) | `73a80978aff76f12` |  | Soundslice |  |  |  |
 | Things Behind The Sun | Nick Drake | `3129e94f26a161a2` |  | Soundslice |  |  |  |
 | Vestapol | Stefan Grossman | `d626ac54313aecbb` |  | Soundslice |  |  |  |
@@ -146,6 +147,18 @@ Newest first. One entry per glow-up session: what was done, the numbers that say
 worked, the checkpoints it left, and what is still open on the piece. Entries before
 2026-10-29 were reconstructed from RUNS.md, the tab-draft results and the library's
 checkpoints.
+
+### 2026-12-30 — There She Goes (The La's, arr. Ukulele Hunt) · `091a3eec9636c75e` new — [run 21](tools/recording-align/RUNS.md#run-21--2026-12-30--there-she-goes-ukulele-hunt-the-first-ukulele-piece-and-bar-lines-on-the-end-of-a-roll)
+
+- A new piece for high-G ukulele, from the arranger's PDF: a pickup and 53 bars, `|: 9–18 :|` with two
+  endings (19, 20), 64 performed. The owner chose it over finishing `e6df329ab2be6d6b` (in G, 7 of 17 bars
+  written, unchanged) because the phrase's last notes can go lower in C.
+- **Notes**: all 714 struck notes match the PDF, string by string. The rhythm was read by eye.
+- **Sync**: the arranger's own play-through (`feM815nDkeI`), 64 of 64 bars in the score's order, 92% found
+  against 12% chance. Bar lines refitted to the beat where chords are rolled; bar 52 has a second point.
+- Open, printed bar numbers: the owner has not yet watched it. The recording seems to depart from the page
+  at 19 and 44 (last eighth C, not D), 32 and 34 (last chord G, not A) and 46, 48 and 50 (second eighth G,
+  not A), with extra strums at 18, 36 and 37. The score keeps the page's notes until these are settled by ear.
 
 ### 2026-12-15 — While My Guitar Gently Weeps (arr. Acoustica) · `b45f007b30e13005` new — [run 20](tools/recording-align/RUNS.md#run-20--2026-12-15--while-my-guitar-gently-weeps-acoustica-a-piece-from-a-bought-pdf-and-the-pdf-read-as-drawn)
 
