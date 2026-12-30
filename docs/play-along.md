@@ -64,9 +64,9 @@ small number beside the fret, bold where the score writes it and light where it 
 can be hidden, and the line under the music says whether what it shows is the score's or guessed.
 
 `guessFingers` finds the cheapest way through the piece for each hand separately, one onset at a time.
-The left hand pays for shifting, stretching, laying a finger flat, and taking a finger off a note
-that should still ring or that it has only just left, which is what makes it hold a chord while its
-notes come one by one. The right hand pays for reaching away from its usual string and for the same
+The left hand pays for shifting, stretching, laying a finger flat and taking a finger off a note that
+should still ring. It pays most for using one finger in two places within a chord, so it holds one
+shape while the notes come one by one; a chord lasts to the next chord symbol or bar line. The right hand pays for reaching away from its usual string and for the same
 finger twice in quick succession. Five strings or more at once is a strum, and gets no fingers.
 
 - A finger the score writes is a fact: it is kept, and the guess for the notes around it fits it.
@@ -75,7 +75,7 @@ finger twice in quick succession. Five strings or more at once is a strum, and g
 - An MNX note holds one hand's finger, so a score often writes one hand and leaves the other to guess.
 - The thumb over the neck is never guessed. A shape no hand reaches gets no finger.
 
-On the four built-in passages, whose fingers were set by hand, it agrees on 174 of 186 held notes and
+On the four built-in passages, whose fingers were set by hand, it agrees on 178 of 186 held notes and
 258 of 288 plucked ones, counting both passes. The costs were tuned on those same passages, so this
 says it is sensible, not how it does on other music. Most left-hand differences are
 the third finger where the hand-set one is the fourth; the right-hand ones are mostly strict alternation
