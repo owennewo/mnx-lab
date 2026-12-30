@@ -217,7 +217,9 @@ the next note, with no track over them, were tried on 2026-12-30 and taken out a
   numbers there, because the colours and chord boxes already show it.
 - **Finger tracks**: a pale line where a finger is down and its string silent, a diagonal where it
   changes string, a pale block for a barre.
-- **Chord boxes**: the shape under each chord name, above its bar. A dashed finger joins later. It is
+- **Chord boxes**: the shape under each chord name, above its bar. The box lies on its side so that its
+  strings are in the order of the tab below it. Each column has its fret number, and the nut is drawn when
+  the shape fits in frets 1 to 4. A dashed finger joins later. It is
   worked out from the notes played, so it can be less than the full chord. A view too low to hold the
   boxes leaves them out.
 
