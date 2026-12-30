@@ -29,7 +29,7 @@ stops, starts again or goes back, and what was heard reweights it: a due note he
 belief towards having stopped, and a rest costs nothing. The **zone** is the smallest set of stretches holding 95%.
 `belief(ahead)` moves the zone on by the listener's delay, so it shows now rather than when the note sounded.
 
-## Results (2026-12-29)
+## Results (2026-12-30)
 
 Six recordings, a 0.4 s delay, and the listener JIT-MPE ([compared with MuScriptor](../../tools/recording-align/RUNS.md)).
 Stops and replays are made by cutting the recording about every 20 s. "View" is a simulated three-bar view that moves
@@ -37,29 +37,35 @@ when 70% of the belief has left the current bar.
 
 | Test | Player inside the zone | Zone width, beats | Confidently wrong | Player's bar in view |
 |---|---|---|---|---|
-| Straight through | 96.1% | 0.90 | 0.6% | 99.8% |
-| Target bpm 20% slow / 20% fast | 96.8 / 95.0% | 0.85 / 0.92 | 0.5 / 1.0% | 99.7 / 99.8% |
-| Stops of 4 s mid-bar / 4 s at a bar line / 10 s | 94.4 / 95.2 / 95.8% | 0.90 | 0.6 / 0.5 / 0.4% | 99.8 / 99.7 / 99.8% |
-| Replay this bar / from the previous bar | 93.5 / 93.6% | 0.90 | 0.6 / 0.6% | 99.4 / 97.6% |
-| Replay from three bars back | 93.7% | 0.90 | 0.7% | 93.4% |
-| Replay the previous bar with no pause | 94.0% | 0.90 | 2.6% | 97.9% |
-| 15% of notes missed, 10% wrong | 96.1% | 1.08 | 0.5% | 99.4% |
+| Straight through | 96.2% | 0.90 | 0.6% | 99.8% |
+| Target bpm 20% slow / 20% fast | 96.7 / 95.0% | 0.85 / 0.92 | 0.5 / 1.0% | 99.5 / 99.8% |
+| Stops of 4 s mid-bar / 4 s at a bar line / 10 s | 94.6 / 95.4 / 96.0% | 0.90 | 0.6 / 0.5 / 0.4% | 99.8 / 99.7 / 99.8% |
+| Replay this bar / from the previous bar | 93.6 / 93.6% | 0.90 | 0.6 / 0.5% | 99.4 / 97.5% |
+| Replay from three bars back | 93.6% | 0.90 | 0.7% | 92.7% |
+| Replay the previous bar with no pause | 94.0% | 0.90 | 2.7% | 97.7% |
+| 15% of notes missed, 10% wrong | 96.3% | 1.08 | 0.6% | 99.4% |
 
 "Confidently wrong" is a zone of two beats or less with the player more than a beat outside it. Width is while playing,
 away from interruptions.
 
-- **Stops** (136): the follower believes in the stop after about 1.7 s, the zone is about 5 beats wide 2 s in, and the
+- **Stops** (136): the follower believes in the stop after about 1.5 s, the zone is about 4 beats wide 2 s in, and the
   view never ran on past the next bar.
 - **Replays** (172): found again after 0.5 s (this bar), 0.8 s (previous), 1.3 s (three back), medians, from the first
   replayed note and including the delay. One took more than 10 s.
 - **Settings** were chosen on Jansch, Little Drummer Boy and With Or Without You. The three held out did no worse:
-  95.9% inside the zone against 93.9%.
+  96.0% inside the zone against 94.1%.
+- **Changed on 2026-12-30** for the play-along page: a player may go on to the next bar as well as back, and
+  is slower to be thought playing again after a stop (`resume` 0.7 to 0.4), which had let belief in a stop
+  waver. Against the settings before, stops are noticed 0.1 to 0.3 s sooner and the zone 2 s into one is about a beat
+  narrower. The costs are small: the simulated view scrolls wrongly 65 times rather than 56 over all tests,
+  and the wrong piece looks right more often (below). Skips to the next bar are not among these tests;
+  they were measured with the simulated player only.
 - **The better transcriber does not follow better.** MuScriptor's notes give 95.1% inside the zone and 97.1% in view.
-- **Cost**: 38 ms per second of audio on the laptop with six runs at once, 88 at worst. Not timed on the tablet.
+- **Cost**: 36 ms per second of audio on the laptop with six runs at once, 83 at worst. Not timed on the tablet.
 
 ## Known limits
 
-- **It cannot tell that the wrong piece is being played.** Its zone was still narrow 46% of the time. The zone only
+- **It cannot tell that the wrong piece is being played.** Its zone was still narrow 56% of the time (46% before the change above). The zone only
   ranks positions in this score; saying "none of them fit" needs its own measure.
 - **Little Drummer Boy bars 31–44**: JIT-MPE hears few of the notes (9 of 72 in bars 31–34), so the follower decides the
   player has stopped and catches up about four bars later. MuScriptor hears more but jumps ahead to similar bars.
