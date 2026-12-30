@@ -16,7 +16,9 @@ import { Primitive, LayoutResult, LayoutDiagnostic, RowBandSp, SpatialIndex } fr
 import { SPACE_DEFAULT_SP, clampSpace, planHorizontal, staffOneSequences } from './spacing.ts';
 import { emitMeasureDiagnostics, emitPositionedDiagnostics, MeasureIssue } from './diagnostics.ts';
 import {
-  TAB_STAFF_HEIGHT_SP,
+  TAB_STRING_SPACING_SP,
+  tabLineCount,
+  tabStaffHeight,
   emitTabClef,
   emitTabStaffLines,
   emitTabSystemHeader,
@@ -26,8 +28,7 @@ import {
   SETUP_LABEL_TUPLET_CLEAR_SP,
   emitTabTimeSig,
   emitTabVoices,
-  innerColumns,
-  TAB_STAFF_LINES
+  innerColumns
 } from './tabStaff.ts';
 import {
   emitLyricRuns,
@@ -48,7 +49,7 @@ import {
   emitRepeatTimes,
   repeatEndDotDx,
   repeatStartDotDx,
-  TAB_REPEAT_DOT_YS
+  tabRepeatDotYs
 } from './repeats.ts';
 import {
   emitEndBarline,
@@ -75,16 +76,14 @@ import { tabPositionContext, PartTabSetups } from '../tab/guitarPositions.ts';
  * index. Knows nothing about the DOM or pixels.
  *
  * Coordinate system: y increases downward; the staff origin for a system
- * is the y of its top string line. A tab staff has 6 strings 1 sp apart,
- * so the bottom string is 5 sp below the top.
+ * is the y of its top string line. A tab staff has one line per
+ * string of the instrument (six when none is known), evenly spaced.
  */
 
 // ---------- Layout constants (all in staff spaces) ----------
 // Staff geometry and fret emission live in tabStaff.ts, shared with the
 // notation layout's native tab staff kind — only the standalone view's own
 // row/barline framing stays here.
-
-const STAFF_HEIGHT_SP = TAB_STAFF_HEIGHT_SP;      // top string to bottom string
 
 // The PROVISIONAL frame around a tab staff. 4/4 → 2/2 → 3/3, all on
 // 2026-08-21 and all by eye: a tab staff has no stems, so 8sp between bare
@@ -94,7 +93,6 @@ const STAFF_HEIGHT_SP = TAB_STAFF_HEIGHT_SP;      // top string to bottom string
 // stack), and `ensureTopMargin` keeps the first row on the page.
 const ROW_PAD_TOP_SP = 3;
 const ROW_PAD_BOTTOM_SP = 3;
-const ROW_HEIGHT_SP = STAFF_HEIGHT_SP + ROW_PAD_TOP_SP + ROW_PAD_BOTTOM_SP;
 const MARGIN_SP = 2;
 
 // Stroke weights are the shared set from barlines.ts — the same tab staff
@@ -182,35 +180,39 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
   const ties = { originOf: tieOrigins(mnx), rowOf: new Map<string, number>() };
   const spanMarks = collectSpanMarks(mnx.parts ?? []);
 
+  const part = context?.part ?? mnx.parts?.[0];
+  // Effective string set (document declaration, unless the viewer overrides;
+  // capo applied) — one context for every fret this layout derives. Null when
+  // no strings are known ANYWHERE: no instrument is assumed, so the staff
+  // renders bare (lines/clef/time, no frets) and validate.ts badges the ask.
+  const positionContext = tabPositionContext(part, opts.tabSetup);
+  const lines = tabLineCount(positionContext);
+  const staffHeightSp = tabStaffHeight(lines);
+  const repeatDotYs = tabRepeatDotYs(lines, TAB_STRING_SPACING_SP);
+
   // The row height this DOCUMENT needs: the frame constant, plus the verse
   // block when lyrics exist — the reservation is explicit, exactly as the
   // notation layout's `lyricExtraSp`, because the fit passes attribute ink
   // to rows by the frame's own bands and cannot grow a row for content that
   // already trespasses into the next one. Assigned once lyricLineIds is
   // known below; every per-row coordinate reads it.
-  let rowHeightSp = ROW_HEIGHT_SP;
+  let rowHeightSp = staffHeightSp + ROW_PAD_TOP_SP + ROW_PAD_BOTTOM_SP;
   // The verse block stands over the staff, so its reservation is above too.
   let rowPadTopSp = ROW_PAD_TOP_SP;
 
   const rowBand = (row: number): RowBandSp => {
     const staffTop = MARGIN_SP + row * rowHeightSp + rowPadTopSp;
-    return { staffTop, staffBottom: staffTop + STAFF_HEIGHT_SP };
+    return { staffTop, staffBottom: staffTop + staffHeightSp };
   };
 
-  const part = context?.part ?? mnx.parts?.[0];
   if (!part) {
     return {
-      primitives, widthSp, heightSp: ROW_HEIGHT_SP + 2 * MARGIN_SP,
+      primitives, widthSp, heightSp: rowHeightSp + 2 * MARGIN_SP,
       usedWidthSp: widthSp, index, diagnostics, rows: [rowBand(0)]
     };
   }
 
   const numMeasures = context?.plan.measures.length ?? opts.entries?.length ?? part.measures.length;
-  // Effective string set (document declaration, unless the viewer overrides;
-  // capo applied) — one context for every fret this layout derives. Null when
-  // no strings are known ANYWHERE: no instrument is assumed, so the staff
-  // renders bare (lines/clef/time, no frets) and validate.ts badges the ask.
-  const positionContext = tabPositionContext(part, opts.tabSetup);
   // All horizontal decisions (system packing, bar widths, event x positions)
   // come from the shared plan — layoutNotation consumes the same one, which is
   // what keeps notation and tab column-aligned in the "both" view.
@@ -319,13 +321,13 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
       right: Math.max(edges?.right ?? -Infinity, m.x + m.width)
     });
     const staffTop = MARGIN_SP + m.row * rowHeightSp + rowPadTopSp;
-    const staffBottom = staffTop + STAFF_HEIGHT_SP;
+    const staffBottom = staffTop + staffHeightSp;
 
-    emitTabStaffLines(m.x, m.width, staffTop, primitives);
+    emitTabStaffLines(m.x, m.width, staffTop, lines, primitives);
     if (m.firstInSystem && showNames && context?.partLabel !== false && (display.instrumentNames === 'every-system' || (m.row === 0 && context?.firstScoreSegment !== false))) {
       const name = instrumentName(part, m.row === 0 && context?.firstScoreSegment !== false);
       if (name) primitives.push({ kind: 'text', text: name, x: m.x - LABEL_PAD_SP - (m.row === 0 ? leadingBookendSp : 0),
-        y: staffTop + STAFF_HEIGHT_SP / 2 + 0.6, font: 'body', size: 1.6,
+        y: staffTop + staffHeightSp / 2 + 0.6, font: 'body', size: 1.6,
         anchor: 'end', className: 'staff-label' });
     }
 
@@ -350,18 +352,18 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
     if (m.repeatStart) {
       const ink = primitives.length;
       emitRepeatStartStrokes(m.repeatStartX, staffTop, staffBottom, REPEAT_METRICS, primitives);
-      emitRepeatDots(m.repeatStartX, repeatStartDotDx(REPEAT_METRICS), staffTop, TAB_REPEAT_DOT_YS, primitives);
+      emitRepeatDots(m.repeatStartX, repeatStartDotDx(REPEAT_METRICS), staffTop, repeatDotYs, primitives);
       tagElement(primitives, ink, opts.elementTargets ? { kind: 'repeat-start', measureIndex: writtenIndex(plan, i) } : undefined);
     }
 
     // Tab clef (the notation clef's slot in the shared plan keeps both views aligned)
     if (m.firstInSystem && display.clefs !== 'hide') {
-      emitTabClef(m.clefX, staffTop, primitives);
+      emitTabClef(m.clefX, staffTop, lines, primitives);
     }
 
     // Time signature (digits centred in upper and lower halves of the staff)
     if (m.showTimeSig) {
-      emitTabTimeSig(m.timeSigShown, m.timeSigCentreX, staffTop, primitives);
+      emitTabTimeSig(m.timeSigShown, m.timeSigCentreX, staffTop, lines, primitives);
     }
 
     // A measure repeat: the sign on the tab staff, labels included — this
@@ -373,7 +375,7 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
         mark: repeatMark,
         x: measureRepeatX(repeatMark.number, m, spanEnd && spanEnd.row === m.row ? spanEnd.x + spanEnd.width : undefined),
         staffTop,
-        staffHeight: STAFF_HEIGHT_SP,
+        staffHeight: staffHeightSp,
         labels: true,
         primitives
       });
@@ -521,7 +523,7 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
     const scoreTextStart = primitives.length;
     emitHarmonies({ gm, m, stdSequences, staffTop, scan: primitives.slice(rowStart[m.row]), primitives });
     if (!m.entry) emitNavigationMarkers({ gm, m, stdSequences, staffTop, primitives });
-    emitMeasureFermata({ gm, m, staffTop, staffHeight: STAFF_HEIGHT_SP, primitives });
+    emitMeasureFermata({ gm, m, staffTop, staffHeight: staffHeightSp, primitives });
     emitOccurrenceLabel(m, staffTop, primitives);
     emitMeasureNumber(gm, m, staffTop, primitives, display.barNumbers, measureNumbers[writtenIndex(plan, i)], (m.entry?.ordinal ?? writtenIndex(plan, i)) === 0);
     // The fixed marks first, so the stacking text below scans them: the
@@ -549,7 +551,7 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
       const barX = m.x + m.width;
       const ink = primitives.length;
       emitRepeatEndStrokes(barX, staffTop, staffBottom, REPEAT_METRICS, primitives);
-      emitRepeatDots(barX, repeatEndDotDx(REPEAT_METRICS), staffTop, TAB_REPEAT_DOT_YS, primitives);
+      emitRepeatDots(barX, repeatEndDotDx(REPEAT_METRICS), staffTop, repeatDotYs, primitives);
       emitRepeatTimes(m.repeatEnd.times, barX, staffTop, primitives);
       tagElement(primitives, ink, opts.elementTargets ? { kind: 'repeat-end', measureIndex: writtenIndex(plan, i) } : undefined);
     } else if (!repeatStartSuppliesBarline(plan.measures, i)) {
@@ -644,7 +646,7 @@ function layoutTabStaff(opts: LayoutTabOptions, context?: TabStaffContext): Layo
   if (!context) appendSystemBookends(primitives, finalDisplays, opts.systemBookends, bars);
   // One staff: everything here is drawn on it.
   for (const p of primitives) if (p.origin && p.origin.display === undefined) p.origin.display = 0;
-  const staff: DisplayStaff = { partIndex: Math.max(0, mnx.parts.indexOf(part)), staffIndex: context?.staffIndex ?? 1, projection: 'tab', lines: TAB_STAFF_LINES };
+  const staff: DisplayStaff = { partIndex: Math.max(0, mnx.parts.indexOf(part)), staffIndex: context?.staffIndex ?? 1, projection: 'tab', lines };
   return {
     primitives, widthSp, heightSp: tightened?.heightSp ?? heightSp,
     usedWidthSp: plan.usedWidthSp, naturalWidthSp,

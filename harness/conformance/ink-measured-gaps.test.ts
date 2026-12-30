@@ -76,7 +76,7 @@ describe('TAB clef scale', () => {
   it('fits the Bravura glyph to the six-line staff instead of overshooting it', () => {
     initSmufl();
     const primitives: Primitive[] = [];
-    emitTabClef(0, 0, primitives);
+    emitTabClef(0, 0, 6, primitives);
     const clef = primitives[0];
     expect(clef.kind).toBe('glyph');
     if (clef.kind !== 'glyph') return;
