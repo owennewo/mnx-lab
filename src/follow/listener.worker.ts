@@ -13,7 +13,7 @@ import { ScoreFollower } from './scoreFollower.ts';
 
 /** `origin`: the page's `performance.timeOrigin`, to put times on its clock. */
 export type ListenerMessage = { readonly start: Start; readonly port: MessagePort; readonly origin: number } | { readonly sampleRate: number; readonly latency: number };
-export type ListenerReply = { readonly ready: true } | { readonly estimate: Estimate } | { readonly level: number } | { readonly problem: string };
+export type ListenerReply = { readonly ready: true } | { readonly estimate: Estimate; readonly heard: readonly HeardNote[] } | { readonly level: number } | { readonly problem: string };
 
 const scope = self as unknown as { onmessage: ((event: MessageEvent<ListenerMessage>) => void) | null; postMessage(message: ListenerReply): void };
 const say = (error: unknown) => scope.postMessage({ problem: error instanceof Error ? error.message : String(error) });
@@ -44,9 +44,9 @@ async function listen({ start, port, origin }: NonNullable<typeof begun>, sample
     const until = onsets.until + shift - zero;
     if (until < told + EVERY || until <= 0) return;
     told = until;
-    const estimate = follower.hear(until, heard);
+    const estimate = follower.hear(until, heard), from = zero;
+    scope.postMessage({ estimate: { ...estimate, audioTime: estimate.audioTime + from }, heard: heard.map(n => ({ midi: n.midi, time: n.time + from })) });
     heard = [];
-    scope.postMessage({ estimate: { ...estimate, audioTime: estimate.audioTime + zero } });
   } });
   let given = 0, power = 0, measured = 0;
   const take = async ({ end, samples }: MicrophoneBlock, arrived: number) => {

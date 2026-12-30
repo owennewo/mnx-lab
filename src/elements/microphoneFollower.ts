@@ -1,10 +1,12 @@
 /** The follower with a microphone for ears: opens it, and hands back estimates on the page's clock (`performance.now()`, in seconds). */
 import { Microphone } from '../audio/native/microphone.ts';
-import type { Estimate, Start } from '../follow/contract.ts';
+import type { Estimate, HeardNote, Start } from '../follow/contract.ts';
 import type { ListenerMessage, ListenerReply } from '../follow/listener.worker.ts';
 
 export interface MicrophoneFollowerEvents {
   estimate(estimate: Estimate): void;
+  /** The notes that estimate was made from. */
+  heard?(notes: readonly HeardNote[]): void;
   /** How loud it is, in dB below full scale, a few times a second. */
   level(db: number): void;
   /** It has stopped listening, and why. */
@@ -18,8 +20,8 @@ export class MicrophoneFollower {
   /** The browser is removing what the speakers play. */
   get cancelsEcho() { return this.microphone?.cancelsEcho ?? false; }
 
-  /** From a user gesture. Resolves when it is listening; rejects with something to tell the person. */
-  static async open({ score: { notes, bars, end, tempo }, from, bpm }: Start, on: MicrophoneFollowerEvents): Promise<MicrophoneFollower> {
+  /** From a user gesture. `lag`: seconds sound arrives late beyond what the browser says (calibration.ts). Resolves when it is listening; rejects with something to tell the person. */
+  static async open({ score: { notes, bars, end, tempo }, from, bpm }: Start, lag: number, on: MicrophoneFollowerEvents): Promise<MicrophoneFollower> {
     const worker = new Worker(new URL('../follow/listener.worker.ts', import.meta.url), { type: 'module' }), self = new MicrophoneFollower(worker), { port1, port2 } = new MessageChannel();
     const send = (message: ListenerMessage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
     let listening = false;
@@ -28,7 +30,7 @@ export class MicrophoneFollower {
       worker.onmessage = (event: MessageEvent<ListenerReply>) => {
         const reply = event.data;
         if (self.closed) return;
-        if ('estimate' in reply) on.estimate(reply.estimate);
+        if ('estimate' in reply) { on.estimate(reply.estimate); on.heard?.(reply.heard); }
         else if ('level' in reply) on.level(reply.level);
         else if ('ready' in reply) { listening = true; resolve(); }
         else fail(`Listening failed: ${reply.problem}`);
@@ -39,7 +41,7 @@ export class MicrophoneFollower {
       Microphone.open(port1, () => fail('The microphone was disconnected.')).then(microphone => {
         self.microphone = microphone;
         if (self.closed) microphone.close();
-        else send({ sampleRate: microphone.sampleRate, latency: microphone.latency });
+        else send({ sampleRate: microphone.sampleRate, latency: microphone.latency + lag });
       }, reject);
     });
     try { await ready; } catch (error) { self.close(); throw error; }

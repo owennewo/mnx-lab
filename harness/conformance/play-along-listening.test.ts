@@ -9,6 +9,7 @@ import { hostSetup } from '../../src/audio/hostSetup.ts';
 import { ONSET, OnsetDetector, type Onset } from '../../src/audio/noteOnsets.ts';
 import { compilePerformance } from '../../src/audio/performance.ts';
 import type { Estimate } from '../../src/follow/contract.ts';
+import { typicalLag } from '../../src/follow/lag.ts';
 import { ScoreFollower } from '../../src/follow/scoreFollower.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
 import { makeTimeline } from '../../src/playalong/timeline.ts';
@@ -69,6 +70,21 @@ describe('the note detector', () => {
     expect(run([...quiet, ...ringing, ...ringing.map(() => [0.95, -5] as const)])).toHaveLength(2);
     expect(run([...quiet, ...ringing, ...ringing.map((_, i) => [0.95, -20 + i * 1.5] as const)])).toHaveLength(1);
     expect(run([...quiet, [0.95, -20], [0.2, -60], ...quiet])).toEqual([]);
+  });
+});
+
+describe('calibrating', () => {
+  const pitches = [45, 52, 57, 60, 64, 57, 60, 52, 45, 53, 57, 62, 65, 57, 62, 53], played = pitches.map((midi, i) => ({ midi, time: 100 + i * 0.45 }));
+  it('finds the usual delay, whatever else is heard and missed', () => {
+    for (const lag of [-0.02, 0.14, 0.4]) {
+      const heard = played.filter((_, i) => i % 4).map((n, i) => ({ midi: n.midi, time: n.time + lag + (i % 3 - 1) * 0.01 }));
+      heard.push({ midi: 57, time: 101 }, { midi: 60, time: 102.2 }, { midi: 72, time: 103 });
+      expect(typicalLag(played, heard)).toBeCloseTo(lag, 2);
+    }
+  });
+  it('says nothing when too little was heard, or nothing agrees', () => {
+    expect(typicalLag(played, played.slice(0, 5))).toBeNull();
+    expect(typicalLag(played, played.map((n, i) => ({ midi: n.midi, time: n.time + ((i * 7) % 16) * 0.027 })))).toBeNull();
   });
 });
 

@@ -11,7 +11,7 @@ import { LibraryRequestError, type LibraryClient } from '../../../src/storage/li
 import { LOCAL_FILE_ACCEPT, openLocalFile } from '../../../src/importers/localFile.ts';
 import { documentTitle, type MnxStructure } from '../../../src/model/mnx.ts';
 import { PASSAGES } from '../../../src/playalong/passages.ts';
-import { DEFAULT_PLAY_ALONG, type PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
+import { DEFAULT_PLAY_ALONG, LAG_RANGE, type PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
 import { libraryReturnHref, pieceHref, returnToLibrary } from './StudioApp.ts';
 import { read, write } from './scorePreferences.ts';
 import { nextTheme, readTheme, setTheme, themeGlyph } from './theme.ts';
@@ -27,6 +27,7 @@ export function readPlayAlongSettings(raw: string | null): PlayAlongSettings {
   if (!stored || typeof stored !== 'object') return settings;
   if (stored.mode === 'simulated' || stored.mode === 'loopback') settings.mode = stored.mode;
   for (const key of ['sound', 'click', 'truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
+  if (typeof stored.lag === 'number' && stored.lag >= LAG_RANGE.least && stored.lag <= LAG_RANGE.most) settings.lag = stored.lag;
   return settings;
 }
 
