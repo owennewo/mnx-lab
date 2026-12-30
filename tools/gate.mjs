@@ -74,6 +74,8 @@ function smokeAreas(file, coverage) {
   if (SHARED_SRC.test(file) || /^public\//.test(file) || /^converters\/(?!fixtures\/)/.test(file)) return ['all'];
   if (/^(package(-lock)?\.json|tsconfig[^/]*\.json|vite\.config\.ts|wrangler\.jsonc|worker\/generated\/)/.test(file)) return ['all'];
   if (/^harness\/(verify|browser)\//.test(file)) return ['all'];
+  // Only studio's play-along page listens and follows.
+  if (/^src\/(follow|playalong)\//.test(file)) return ['studio'];
   if (/^src\/workbench\/|^workbench\/|^src\/entries\/main\.ts$/.test(file)) return ['workbench'];
   if (/^apps\/studio\/|^studio\//.test(file)) return ['studio'];
   if (/^src\/entries\/embed\.ts$|^vite\.embed\.config\.ts$|^embed\.html$|^apps\/viewer-embedded\//.test(file)) return ['embed'];

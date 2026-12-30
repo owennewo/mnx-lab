@@ -43,6 +43,7 @@ it('a shell change runs that shell\'s smokes only', () => {
   const studio = planGate(['apps/studio/src/main.ts']).smokes;
   expect(studio).toContain('studio');
   expect(studio).not.toContain('inspector');
+  for (const file of ['src/follow/follower.ts', 'src/playalong/motion.ts']) expect(planGate([file]).smokes, file).toEqual(expect.arrayContaining(['play-along', 'loopback']));
   const workbench = planGate(['src/workbench/ScenarioPage.ts']).smokes;
   expect(workbench).toContain('inspector');
   expect(workbench).not.toContain('studio');
