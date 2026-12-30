@@ -52,7 +52,7 @@ export class NoteJudge {
     if (time - this.reachedAt > GRACE)
       for (const n of this.notes) {
         if (n.beat >= this.reached - 0.02) break;
-        if (n.beat >= this.entry - 0.02 && !this.decided.has(n.id)) { this.decided.add(n.id); results.push({ id: n.id, result: 'missed' }); }
+        if (!n.faint && n.beat >= this.entry - 0.02 && !this.decided.has(n.id)) { this.decided.add(n.id); results.push({ id: n.id, result: 'missed' }); }
       }
     return results;
   }

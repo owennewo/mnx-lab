@@ -21,7 +21,10 @@ export interface FollowNote {
   readonly beat: Beat;
   /** How long it rings, in beats. */
   readonly duration: number;
+  /** The pitch it starts at: a string bent before it is plucked starts at the bent one. */
   readonly midi: number;
+  /** A listener may well not hear it — a grace note is too short, a dead note has no pitch — so its silence says nothing. */
+  readonly faint?: boolean;
 }
 export interface FollowBar {
   readonly from: Beat;

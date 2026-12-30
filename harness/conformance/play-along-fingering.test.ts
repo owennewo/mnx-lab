@@ -99,7 +99,8 @@ const BY_HAND: Record<string, string> = {
 describe('the guess for a score', () => {
   it('mostly agrees with the hand-set fingering of the passages', async () => {
     let held = 0, heldRight = 0, plucked = 0, pluckedRight = 0;
-    for (const passage of PASSAGES) {
+    // The techniques are practised one at a time: no hand position to agree about, and its fingers are written.
+    for (const passage of PASSAGES.filter(p => p.id !== 'ukulele-techniques')) {
       const document = structuredClone(await passage.load()), written = timelineOf(document).notes;
       const bare = JSON.parse(JSON.stringify(document, (key, value) => (key === 'fingering' ? undefined : value))) as MnxStructure;
       const guessed = timelineOf(bare).notes, byHand = BY_HAND[passage.id]!;

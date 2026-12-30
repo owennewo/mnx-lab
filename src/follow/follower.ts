@@ -15,7 +15,7 @@
 import { tempoScaleAt, type FollowScore, type HeardNote, type Place } from './contract.ts';
 
 export type { HeardNote };
-export interface ScoreNote { readonly beat: number; readonly midi: number }
+export interface ScoreNote { readonly beat: number; readonly midi: number; readonly faint?: boolean }
 export interface FollowerScore { readonly notes: readonly ScoreNote[]; /** Bar starts, then the end. */ readonly bars: readonly number[]; /** Written tempo changes, relative to the opening. */ readonly tempo?: FollowScore['tempo'] }
 export interface Interval { readonly from: number; readonly to: number; readonly weight: number }
 export interface Belief {
@@ -113,7 +113,7 @@ export class Follower {
     this.entering = new Float64Array(this.cells); this.leaving = new Float64Array(this.cells);
     this.blocks = Math.ceil(this.cells / C); this.active = new Uint8Array(this.blocks); this.active[Math.floor(this.from / C)] = 1; this.mass = new Float64Array(this.blocks);
     const missed = new Float64Array(this.cells), together = new Map<number, number>();
-    for (const n of score.notes) { const at = Math.round(n.beat * C); together.set(at, (together.get(at) ?? 0) + 1); }
+    for (const n of score.notes) if (!n.faint) { const at = Math.round(n.beat * C); together.set(at, (together.get(at) ?? 0) + 1); }
     const lastStruck = new Map<number, number>();
     const bell = (d: number, s: number) => Math.exp(-0.5 * (d / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
     const onsets = new Set<number>();
@@ -121,7 +121,7 @@ export class Follower {
       const heard = n.beat - (lastStruck.get(n.midi) ?? -9) <= 1 ? o.heardAgain : o.heard; lastStruck.set(n.midi, n.beat);
       const row = this.row(this.duePitch, n.midi, Float64Array), at = Math.round(n.beat * C);
       const rate = this.beatsPerSecond * this.pace[Math.min(this.cells - 1, at)]!, s1 = Math.max(o.spread * rate, 1.5 / C), s2 = Math.max(o.tailSpread * rate, 3 / C);
-      const reach = Math.ceil(4 * s2 * C), share = -Math.log(1 - heard) * together.get(at)! ** (o.chord - 1);
+      const reach = Math.ceil(4 * s2 * C), share = n.faint ? 0 : -Math.log(1 - heard) * together.get(at)! ** (o.chord - 1);
       onsets.add(at);
       for (let c = Math.max(0, at - reach); c <= Math.min(this.cells - 1, at + reach); c++) {
         const d = c / C - n.beat, k = (1 - o.tail) * bell(d, s1) + o.tail * bell(d, s2);
