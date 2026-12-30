@@ -9,7 +9,7 @@
 import { barAt, tempoScaleAt, type Beat, type Estimate, type FollowNote, type FollowScore, type Place, type Start } from '../follow/contract.ts';
 import { clamp } from './layout.ts';
 
-export type PlayerAction = 'faster' | 'slower' | 'steady' | 'hesitate' | 'wrong' | 'stop' | 'carry' | 'back' | 'on';
+export type PlayerAction = 'faster' | 'slower' | 'steady' | 'hesitate' | 'wrong' | 'stop' | 'carry' | 'back';
 export interface Pluck { readonly time: number; readonly notes: readonly { readonly midi: number; readonly seconds: number; readonly loud: number }[] }
 interface Onset { readonly beat: Beat; readonly notes: readonly FollowNote[] }
 
@@ -38,6 +38,8 @@ export class SimulatedPlayer {
   private wrong = 0;
   private wait = 0;
   private hesitating = false;
+  /** The bar it is about to go to. */
+  private to: number | null = null;
   private then: (() => void) | null = null;
   private readonly trail: number[] = [];
   constructor(private readonly start: Start, private readonly random: () => number = Math.random) {
@@ -53,11 +55,20 @@ export class SimulatedPlayer {
     this.next = at < 0 ? this.onsets.length : at;
   }
   private get last(): Beat { return this.onsets[Math.max(0, this.next - 1)]?.beat ?? 0; }
-  private moveBars(by: number) {
-    const { bars } = this.start.score, to = bars[clamp(barAt(bars, this.last) + by, 0, bars.length - 1)]!.from;
-    this.halted = false;
+  private readonly arrive = () => {
+    if (this.to !== null) this.go(this.start.score.bars[this.to]!.from);
+    this.to = null;
+  };
+  /** The bar it will play next, when that is not simply where it is. */
+  get heading(): number | null { return this.to; }
+  /** Go back or on by whole bars, playing or stopped as it was. */
+  step(by: number) {
+    const { bars } = this.start.score;
+    this.to = clamp((this.to ?? barAt(bars, this.last)) + by, 0, bars.length - 1);
+    this.finished = false;
+    this.doing = by < 0 ? 'Going back a bar' : 'Going on a bar';
     this.wait = 0.4;
-    this.then = () => this.go(to);
+    this.then = this.arrive;
   }
   act(action: PlayerAction) {
     switch (action) {
@@ -67,9 +78,12 @@ export class SimulatedPlayer {
       case 'hesitate': this.hesitating = true; this.doing = 'Hesitating before a note'; break;
       case 'wrong': this.wrong = 3; this.doing = 'Playing three wrong notes'; break;
       case 'stop': this.halted = true; this.doing = 'Stopped'; break;
-      case 'carry': this.halted = false; this.wait = 0; this.go(this.last); this.doing = 'Carrying on from the last note'; break;
-      case 'back': this.moveBars(-1); this.doing = 'Going back a bar'; break;
-      case 'on': this.moveBars(1); this.doing = 'Going on a bar'; break;
+      case 'carry': 
+        this.halted = false; this.wait = 0; this.then = null;
+        if (this.to === null) { this.go(this.last); this.doing = 'Carrying on from the last note'; }
+        else { this.arrive(); this.doing = 'Carrying on from another bar'; }
+        break;
+      case 'back': this.halted = false; this.step(-1); break;
     }
   }
   /** Play on to a time, plucking as it goes. */
@@ -77,7 +91,7 @@ export class SimulatedPlayer {
     const step = 0.004, { score, bpm } = this.start;
     while (this.time + step <= to && !this.finished) {
       this.time += step;
-      if (this.wait > 0) {
+      if (this.wait > 0 && !this.halted) {
         this.wait -= step;
         if (this.wait <= 0 && this.then) { this.then(); this.then = null; }
       } else if (!this.halted) {
@@ -306,6 +320,8 @@ export class Rehearsal {
   }
   /** Take over from the routine. */
   act(action: PlayerAction) { this.auto = false; this.player.act(action); }
+  /** Go to another bar, playing or not as before; nobody tells the tracker. */
+  step(bars: number) { this.auto = false; this.player.step(bars); }
   /** Hand back to it. */
   demo(now: number) {
     this.auto = true;

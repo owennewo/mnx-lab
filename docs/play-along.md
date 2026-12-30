@@ -18,7 +18,8 @@ golden covers it.
 | `src/follow/contract.ts` | What a follower is told (`Start`) and says back (`Estimate`) |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
 | `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
-| `src/playalong/layout.ts` | Where each beat sits: `RowsLayout` (still bars) and `StripLayout` (scrolling) |
+| `src/playalong/layout.ts` | Where each beat sits as the music scrolls under a still cursor |
+| `src/playalong/hand.ts` | How long each finger stays down, where it goes next, and each chord's shape |
 | `src/playalong/motion.ts` | Estimates that jump about → one smooth cursor |
 | `src/playalong/painter.ts`, `view.ts` | One frame; the canvas, its marks and its camera |
 | `src/playalong/keepUp.ts` | Keep up: the synth leads and says where it is |
@@ -47,8 +48,8 @@ also why the page has previous-bar and next-bar buttons and no scrubbing.
 
 Nobody listens; the player keeps up with the synth. It counts in — a bar, or before a pickup the
 part of the bar the pickup leaves out — and plays to the end at the chosen tempo, with the score's
-own tempo changes scaled to match. Pausing and playing again starts the bar again, and the bar
-buttons count in from the bar they land on. It sends the same `Estimate`s as a follower, with one
+own tempo changes scaled to match. Pausing and playing again starts the bar again. The bar
+buttons leave it playing or paused as it was; playing, it counts in from the bar they land on. It sends the same `Estimate`s as a follower, with one
 certain place, so the cursor is a sharp line exactly where the sound is and no note is ever marked.
 
 ## The simulated player
@@ -57,11 +58,27 @@ For judging the feel of doubt, stops and jumps before a microphone is involved. 
 player speeds up, hesitates, plays wrong notes, stops and goes back; `StandInTracker` hears only
 its pitches and times. It is small and plausible, **not** the follower to ship.
 
-## Fingers
+## What it shows
 
-The right hand is the note's colour and shape (the thumb square, the fingers round); the left is the
-small number beside the fret, bold where the score writes it and light where it is a guess. Each hand
-can be hidden, and the line under the music says whether what it shows is the score's or guessed.
+A note's **shape** is its voice, by the document's own order: circle, square, pentagon, hexagon (a
+fifth voice would share the hexagon). A fret struck again on the same string in a bar is a small mark
+with no number. These are fixed; the rest the player can switch off, and the choices are remembered.
+
+- **Colour**: notes, ringing and tracks by left-hand finger, with open strings grey and a small hand as
+  the key; otherwise everything is ink.
+- **Left fingers, right fingers**: small numbers below and above the note, 1 for the index finger and
+  T for the thumb on both hands; bold where the score writes them, light where guessed.
+- **Finger tracks**: a pale line where a finger is down and its string silent, a diagonal where it
+  changes string, a pale block for a barre.
+- **Chord boxes**: the shape under each chord name, above its bar. A dashed finger joins later. It is
+  worked out from the notes played, so it can be less than the full chord. A view too low to hold the
+  boxes leaves them out.
+
+Tracks and boxes come from `leftHand`, which only knows the finger on each note. It puts a finger down
+at the start of its chord unless its string or the hand is needed elsewhere first, and lifts it when
+the chord ends or it is needed again. So they are as good as the fingering they are drawn from.
+
+## Fingers
 
 `guessFingers` finds the cheapest way through the piece for each hand separately, one onset at a time.
 The left hand pays for shifting, stretching, laying a finger flat and taking a finger off a note that
@@ -83,6 +100,6 @@ on a melody run.
 
 ## Not drawn yet
 
-Bends, slides, vibrato, harmonics and palm mutes are named beside the note. Notes with no
-right-hand finger, slurred ones included, are drawn in the ink colour, round. Only the first part with
+Bends, slides, vibrato, harmonics and palm mutes are named beside the note. Fretted notes with no finger
+are drawn in the ink colour. Only the first part with
 declared strings is shown.

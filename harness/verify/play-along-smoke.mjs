@@ -1,7 +1,8 @@
 // The play-along page (docs/play-along.md): #/play and #/play/<piece>.
 //
 // Keep up counts in and then moves the cursor with the synth; the bar buttons count in again from
-// their bar; pausing stands still. Fingers are shown by hand and a guess is called one. The simulated player is chased and its stop is seen. A file from
+// their bar; pausing stands still. Each thing to show can be hidden, a guess is
+// called one, and a bar button starts nobody who is paused or stopped. The simulated player is chased and its stop is seen. A file from
 // the device and a piece of the library both open, no editor is loaded, the choices are remembered
 // and a phone does not scroll sideways. Its own private library. Usage: npm run smoke:play-along
 import { chromeBin, TEST_BROWSER_FLAGS } from './chromeBin.mjs';
@@ -52,16 +53,19 @@ try {
   await wait(`${colours} > 6`);
   assert.equal(await c.evaluate(beat), 0);
 
-  // ── fingers: the score's own or a guess, and it says which ────────────────
-  const fingers = `${player}.renderRoot.querySelector('.fingers').textContent`;
-  assert.equal(await c.evaluate(fingers), 'Fingers: left hand guessed, right hand from the score');
+  // ── what to show ──────────────────────────────────────────────────────────
+  const key = `${player}.renderRoot.querySelector('.source').textContent`;
+  assert.equal(await c.evaluate(key), 'Right fingers above, left below. Right hand from the score. Left hand guessed');
   /** The canvas as it stands, to tell whether a choice changed it. */
   const picture = `${player}.renderRoot.querySelector('canvas').toDataURL()`;
-  await c.evaluate(`void (window.__both = ${picture})`);
-  await click('Left hand');
-  await wait(`${picture} !== window.__both`);
-  await wait(`${fingers} === 'Fingers: right hand from the score'`);
-  await click('Left hand');
+  for (const choice of ['Left fingers', 'Right fingers', 'Finger tracks', 'Chord boxes', 'Colour']) {
+    await c.evaluate(`void (window.__before = ${picture})`);
+    await click(choice);
+    await wait(`${button(choice)}.getAttribute('aria-pressed') === 'false' && ${picture} !== window.__before`);
+  }
+  assert.equal(await c.evaluate(`!!${player}.renderRoot.querySelector('.hand')`), false, 'the hand is a key to colours that are not shown');
+  for (const choice of ['Left fingers', 'Finger tracks', 'Chord boxes', 'Colour']) await click(choice);
+  await wait(`!!${player}.renderRoot.querySelector('.hand')`);
 
   // ── Keep up ───────────────────────────────────────────────────────────────
   await c.evaluate(`(() => { const i = ${player}.renderRoot.querySelector('.tempo input'); i.value = '120'; i.dispatchEvent(new Event('change')); })()`);
@@ -85,30 +89,36 @@ try {
   assert.equal(await c.evaluate(beat), stood, 'the cursor moved while paused');
   await click('Previous bar');
   await wait(`${beat} === (Math.floor(${stood} / 4) - 1) * 4`);
+  await new Promise(r => setTimeout(r, 300));
+  assert.ok(await c.evaluate(`!!${button('Play')} && !${player}.renderRoot.querySelector('.count')`), 'a bar button started a paused player');
 
   // ── a file from this device ───────────────────────────────────────────────
   const input = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });
   await c.send('DOM.setFileInputFiles', { files: [fixture], objectId: input.result.result.objectId });
   await wait(`${player}?.timeline?.bars.length === 49`);
   await wait(`${colours} > 4`);
-  assert.equal(await c.evaluate(fingers), 'Fingers: left hand guessed, right hand guessed');
+  assert.equal(await c.evaluate(key), 'Left hand guessed');
 
   // ── the simulated player ──────────────────────────────────────────────────
   await click('Simulated player');
-  await click('Scrolling');
-  await click('Right hand');
+  await click('Chord boxes');
   await click('Play');
   await wait(`${player}.view.marks.size > 4 && ${beat} > 2`);
   await click('Stop playing');
   await wait(`/waiting for you/.test(${status})`);
   assert.ok(await c.evaluate(`!!${button('Carry on')}`));
+  await click('Next bar');
+  await new Promise(r => setTimeout(r, 300));
+  assert.ok(await c.evaluate(`!!${button('Carry on')} && !!${button('Pause')}`), 'a bar button started a player who had stopped');
   await click('Pause');
+  await click('Next bar');
+  await wait(`/will start from bar/.test(${status}) && !!${button('Play')}`);
 
   // ── a phone, and what is remembered ───────────────────────────────────────
   await c.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 780, deviceScaleFactor: 2, mobile: true });
   await c.send('Page.reload');
   await wait(`!!${player}?.timeline`);
-  assert.deepEqual(await c.evaluate(`[${player}.settings.mode, ${player}.settings.layout, ${player}.settings.left, ${player}.settings.right]`), ['simulated', 'strip', true, false], 'the choices were not remembered');
+  assert.deepEqual(await c.evaluate(`['mode', 'left', 'right', 'tracks', 'boxes', 'colour'].map(k => ${player}.settings[k])`), ['simulated', true, false, true, false, true], 'the choices were not remembered');
   assert.equal(await c.evaluate(`document.documentElement.scrollWidth > innerWidth || ${player}.scrollWidth > innerWidth`), false, 'the page overflows a phone sideways');
   assert.ok(await c.evaluate(`${player}.renderRoot.querySelector('.stage').clientHeight`) >= 190, 'a phone leaves the music no room');
   assert.deepEqual(requested.filter(url => /editorHost/.test(url)), [], 'the play-along page loaded the editor');

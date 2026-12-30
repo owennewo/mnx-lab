@@ -16,6 +16,7 @@ import { documentTitle, type MnxNote, type MnxStructure } from '../model/mnx.ts'
 import { chordSymbolDisplay } from '../model/harmony.ts';
 import { forEachNoteAddress } from '../model/noteWalk.ts';
 import { restSpansOf } from '../model/restSpans.ts';
+import { leftHand, type Grip, type Hand } from './hand.ts';
 import { guessFingers, type LeftFinger, type RightFinger } from './fingering.ts';
 import type { Beat, FollowBar, FollowNote, FollowScore } from '../follow/contract.ts';
 
@@ -25,6 +26,10 @@ export interface PlayNote extends FollowNote {
   readonly string: number;
   /** What to print in the note: its fret, or × for a dead note. */
   readonly text: string;
+  /** The fret held down: null for a dead note, 0 for an open string. */
+  readonly fret: number | null;
+  /** Which of the part's voices it belongs to, from 0. */
+  readonly voice: number;
   /** The finger that holds it down and the one that plucks it, where either is known or could be guessed. */
   readonly left: LeftFinger | null;
   readonly right: RightFinger | null;
@@ -68,6 +73,7 @@ export interface Timeline extends FollowScore {
   readonly bars: readonly PlayBar[];
   readonly pulses: readonly Pulse[];
   readonly rests: readonly PlayRest[];
+  readonly hand: Hand;
   /** The opening tempo as written, in quarter notes a minute. */
   readonly bpm: number;
 }
@@ -117,7 +123,8 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   if (!performance.measures.length) return { ok: false, message: 'This score has no bars.' };
 
   // Where each written note sits on the strings.
-  const placed = new Map<string, { note: MnxNote; string: number; text: string; fret: number | null }>();
+  const placed = new Map<string, { note: MnxNote; string: number; text: string; fret: number | null; voice: number }>();
+  const voices = new Map<string, number>(); // named voices, in order of appearance
   const targets = new Map<string, { key: string; by: 'slur' | 'slide' }>(); // joined-to key ← joined-from key
   forEachNoteAddress(document, address => {
     if (address.partIndex !== partIndex) return;
@@ -126,10 +133,13 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     const technique = address.note._x?.mnxLab?.tab?.technique;
     if (technique?.hammerPull) targets.set(technique.hammerPull.target, { key: address.key, by: 'slur' });
     else if (technique?.slide?.target) targets.set(technique.slide.target, { key: address.key, by: 'slide' });
-    placed.set(address.key, { note: address.note, string: at.str, text: technique?.dead ? '×' : String(at.touch ?? at.fret), fret: technique?.dead ? null : at.fret });
+    // A named voice keeps its number wherever its sequence stands in the bar.
+    const name = address.sequence.voice;
+    if (name !== undefined && !voices.has(name)) voices.set(name, voices.size);
+    placed.set(address.key, { voice: name === undefined ? address.voiceIndex : voices.get(name)!, note: address.note, string: at.str, text: technique?.dead ? '×' : String(at.touch ?? at.fret), fret: technique?.dead ? null : at.fret });
   });
 
-  const voices = new Map(performance.voices.map(v => [v.id, v]));
+  const sounds = new Map(performance.voices.map(v => [v.id, v]));
   const written = new Map(performance.written.map(w => [w.id, w]));
   const measures = performance.measures;
   let meter = '';
@@ -142,11 +152,11 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   });
 
   // Sounded notes, not written ones: a tied note is one note, struck once.
-  type Draft = { -readonly [K in keyof PlayNote]: PlayNote[K] } & { key: string; ordinal: number; fret: number | null; slidFrom: number };
+  type Draft = { -readonly [K in keyof PlayNote]: PlayNote[K] } & { key: string; ordinal: number; slidFrom: number };
   const notes: Draft[] = [];
   const used = new Map<string, number>();
   for (const s of performance.sounding) {
-    if (voices.get(s.voice)?.partIndex !== partIndex) continue;
+    if (sounds.get(s.voice)?.partIndex !== partIndex) continue;
     const w = written.get(s.writtenIds[0]!), at = w && placed.get(w.noteKey);
     if (!w || !at) continue;
     const again = used.get(w.id) ?? 0;
@@ -154,7 +164,7 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     notes.push({
       id: again ? `${w.id}#${again}` : w.id, key: w.noteKey, ordinal: w.ordinal,
       beat: beats(s.position), duration: beats(s.duration), midi: s.midi, string: at.string, text: at.text,
-      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, slidFrom: 0, same: false, slurredFrom: 0, techniques: again ? [] : techniquesOf(at.note),
+      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, same: false, slurredFrom: 0, techniques: again ? [] : techniquesOf(at.note),
     });
   }
   notes.sort((a, b) => a.beat - b.beat || a.string - b.string);
@@ -189,7 +199,9 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   const tempo = createTempoMap(performance.tempo).changes;
   const opening = tempo[0] ? Number(tempo[0].quarterBpm.num) / Number(tempo[0].quarterBpm.den) : 120;
   // One chord, one shape for the hand: a chord lasts until the next is named, and a bar starts one either way.
-  const grips = bars.flatMap(b => [b.from, ...b.chords.map(c => c.beat)]).sort((a, b) => a - b).map(from => ({ from }));
+  const starts = new Map<Beat, boolean>();
+  for (const b of bars) { if (!starts.has(b.from)) starts.set(b.from, false); for (const c of b.chords) starts.set(c.beat, true); }
+  const grips = [...starts].sort((a, b) => a[0] - b[0]).map(([from, named], i, at): Grip => ({ from, named, to: at[i + 1]?.[0] ?? end }));
   const gripAt = (beat: Beat) => { let g = 0; while (g + 1 < grips.length && grips[g + 1]!.from <= beat + 1e-6) g++; return g; };
   const fingers = guessFingers(notes.map((n, i) => {
     const back = n.slurredFrom || n.slidFrom;
@@ -202,14 +214,15 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     if (scale !== (scales.at(-1)?.scale ?? 1)) scales.push({ beat: beats(t.position), scale });
   }
 
+  const played = notes.map(({ key: _key, ordinal: _ordinal, slidFrom: _slidFrom, ...note }, i): PlayNote => {
+    const { left, right } = fingers[i]!;
+    return { ...note, left, right, guessed: { left: left !== note.left, right: right !== note.right } };
+  });
   return {
     ok: true,
     timeline: {
       title: documentTitle(document) ?? 'Untitled', partIndex, strings: context.strings.map(s => s.string).sort((a, b) => a - b),
-      notes: notes.map(({ key: _key, ordinal: _ordinal, fret: _fret, slidFrom: _slidFrom, ...note }, i) => {
-        const { left, right } = fingers[i]!;
-        return { ...note, left, right, guessed: { left: left !== note.left, right: right !== note.right } };
-      }),
+      notes: played, hand: leftHand(played, grips),
       bars, pulses, rests: restsOf(document, performance, partIndex, notes), end, tempo: scales, bpm: opening,
     },
   };
