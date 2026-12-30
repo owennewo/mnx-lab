@@ -130,7 +130,7 @@ export class Painter {
     // What rings, how long and how it dies away.
     const { starts, reach, joined, muted } = this.indexOf(t.notes), struck: number[] = [];
     for (let i = lastFrom(starts, (x0 - X(0)) / (X(1) - X(0)) - reach); i < t.notes.length; i++) {
-      const n = t.notes[i]!, stop = n.beat + n.duration, p = X(n.beat), q = X(stop);
+      const n = t.notes[i]!, p = X(n.beat), q = X(n.beat + n.ring);
       if (p > x1) break;
       if (q < x0) continue;
       struck.push(i);
@@ -139,7 +139,7 @@ export class Painter {
       const ring = g.createLinearGradient(p, 0, q, 0);
       ring.addColorStop(0, fade(colour, level * 0.62));
       ring.addColorStop(1, fade(colour, level * 0.12));
-      this.ring(n, p, q, y, ring, gap, C);
+      this.ring(n, p, X(n.beat + n.duration), q, y, ring, gap, C);
     }
     for (const run of muted) if (X(run.from) < x1 && X(run.to) > x0) this.muted(X(run.from), X(run.to), top - 13, C);
     for (const rest of t.rests) if (seen(X(rest.beat))) this.rest(rest, X(rest.beat), (top + bottom) / 2, gap, C);
@@ -157,9 +157,9 @@ export class Painter {
   }
 
   /** What rings, bent and shaken as the string is, so when to push and when to let go can be read off the beat. */
-  private ring(n: PlayNote, p: number, q: number, y: number, fill: CanvasGradient, gap: number, C: Palette) {
+  private ring(n: PlayNote, p: number, q: number, stop: number, y: number, fill: CanvasGradient, gap: number, C: Palette) {
     const { g } = this, { bend, vibrato } = n.technique, rise = (up: number) => Math.min(1.5, up * 0.42) * gap;
-    if (!bend.length && !vibrato) { this.line(p, y, q, y, fill, gap * 0.32); return; }
+    if (!bend.length && !vibrato) { this.line(p, y, stop, y, fill, gap * 0.32); return; }
     const points: [number, number][] = bend.map(b => [p + (q - p) * b.at, y - rise(b.up)]);
     if (!points.length || points[0]![0] > p + 1) points.unshift([p, points.length && bend[0]!.at > 0.02 ? y : points[0]?.[1] ?? y]);
     if (points.at(-1)![0] < q - 1) points.push([q, points.at(-1)![1]]);
@@ -174,7 +174,7 @@ export class Painter {
       }
     };
     g.lineJoin = 'round';
-    path(); g.strokeStyle = fill; g.lineWidth = gap * 0.32; g.stroke();
+    path(); g.lineTo(stop, points.at(-1)![1]); g.strokeStyle = fill; g.lineWidth = gap * 0.32; g.stroke();
     path(); g.strokeStyle = C.ink; g.lineWidth = 1.5; g.stroke();
     bend.forEach((b, i) => {
       const before = bend[i - 1]?.up ?? 0, after = bend[i + 1]?.up ?? 0, x = p + (q - p) * b.at, top = y - rise(b.up);
@@ -427,7 +427,7 @@ export class Painter {
         else if (run) run.to = n.beat;
         else { const next = { from: n.beat, to: n.beat }; runs.set(n.voice, next); muted.push(next); }
       }
-      this.index = { muted, joined: notes.flatMap((n, i) => (n.slurredFrom || n.slidFrom ? [i] : [])), of: notes, starts: notes.map(n => ({ from: n.beat })), reach: notes.reduce((m, n) => Math.max(m, n.duration), 0) };
+      this.index = { muted, joined: notes.flatMap((n, i) => (n.slurredFrom || n.slidFrom ? [i] : [])), of: notes, starts: notes.map(n => ({ from: n.beat })), reach: notes.reduce((m, n) => Math.max(m, n.ring), 0) };
     }
     return this.index;
   }

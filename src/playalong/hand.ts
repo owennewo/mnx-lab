@@ -84,6 +84,43 @@ export function leftHand(notes: readonly HeldNote[], grips: readonly Grip[]): Ha
   return { presses: presses.filter(p => p.to - p.from > 1e-6), moves, boxes };
 }
 
+export interface RingNote extends HeldNote { /** Damped as it is struck: it rings no longer than it is written. */ readonly short: boolean }
+/**
+ * How long each note can ring, in beats: until its string is played again, its finger lifts, the chord or a
+ * rest ends it, and never less than it is written. Tab often writes a picked note shorter than it is meant to sound.
+ */
+export function ringing(notes: readonly RingNote[], hand: Hand, grips: readonly Grip[], rests: readonly { readonly beat: Beat }[]): number[] {
+  const next = new Map<number, Beat>(), out = new Array<number>(notes.length);
+  let g = grips.length - 1, r = rests.length;
+  for (let i = notes.length - 1; i >= 0; i--) {
+    const n = notes[i]!, again = next.get(n.string) ?? Infinity, written = n.beat + n.duration;
+    next.set(n.string, n.beat);
+    while (g > 0 && grips[g]!.from > n.beat + 1e-6) g--;
+    while (r > 0 && rests[r - 1]!.beat >= n.beat - 1e-6) r--;
+    const held = n.fret ? hand.presses.find(p => p.finger === n.left && p.high <= n.string && p.low >= n.string && p.from <= n.beat + 1e-6 && p.to > n.beat) : undefined;
+    const lifts = n.fret === 0 ? grips[g]?.to ?? written : held?.to ?? written;
+    out[i] = n.short ? n.duration : Math.max(written, Math.min(again, lifts, rests[r]?.beat ?? Infinity)) - n.beat;
+  }
+  return out;
+}
+/** Where each finger is down with no other finger's note, nor the open string, sounding on its string: one string shows one thing at a time. */
+export function resting(presses: readonly Press[], notes: readonly (HeldNote & { readonly ring: number })[]): Press[] {
+  return presses.flatMap(p => {
+    if (p.high !== p.low) return [p];
+    const out: Press[] = [];
+    let from = p.from;
+    for (const n of notes) {
+      if (n.beat >= p.to - 1e-6) break;
+      const end = n.beat + n.ring;
+      if (n.string !== p.high || end <= from + 1e-6 || (n.left === p.finger && n.fret === p.fret)) continue;
+      if (n.beat > from + 1e-6) out.push({ ...p, from, to: n.beat });
+      from = Math.max(from, end);
+    }
+    if (from < p.to - 1e-6) out.push({ ...p, from });
+    return out;
+  }).sort((a, b) => a.from - b.from);
+}
+
 /** What each finger holds within one grip, and for how long. */
 function pressesIn(notes: readonly HeldNote[], grip: Grip): Draft[] {
   const presses: Draft[] = [], down = new Map<LeftFinger, Draft>();
