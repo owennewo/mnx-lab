@@ -55,16 +55,16 @@ try {
 
   // ── what to show ──────────────────────────────────────────────────────────
   const key = `${player}.renderRoot.querySelector('.source').textContent`;
-  assert.equal(await c.evaluate(key), 'Right fingers above, left below. Right hand from the score. Left hand guessed');
+  assert.equal(await c.evaluate(key), 'Right hand from the score. Left hand guessed');
   /** The canvas as it stands, to tell whether a choice changed it. */
   const picture = `${player}.renderRoot.querySelector('canvas').toDataURL()`;
-  for (const choice of ['Left fingers', 'Right fingers', 'Finger tracks', 'Chord boxes', 'Colour']) {
+  for (const choice of ['Right fingers', 'Finger tracks', 'Chord boxes', 'Colour']) {
     await c.evaluate(`void (window.__before = ${picture})`);
     await click(choice);
     await wait(`${button(choice)}.getAttribute('aria-pressed') === 'false' && ${picture} !== window.__before`);
   }
   assert.equal(await c.evaluate(`!!${player}.renderRoot.querySelector('.hand')`), false, 'the hand is a key to colours that are not shown');
-  for (const choice of ['Left fingers', 'Finger tracks', 'Chord boxes', 'Colour']) await click(choice);
+  for (const choice of ['Finger tracks', 'Chord boxes', 'Colour']) await click(choice);
   await wait(`!!${player}.renderRoot.querySelector('.hand')`);
 
   // ── Keep up ───────────────────────────────────────────────────────────────
@@ -118,7 +118,7 @@ try {
   await c.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 780, deviceScaleFactor: 2, mobile: true });
   await c.send('Page.reload');
   await wait(`!!${player}?.timeline`);
-  assert.deepEqual(await c.evaluate(`['mode', 'left', 'right', 'tracks', 'boxes', 'colour'].map(k => ${player}.settings[k])`), ['simulated', true, false, true, false, true], 'the choices were not remembered');
+  assert.deepEqual(await c.evaluate(`['mode', 'right', 'tracks', 'boxes', 'colour'].map(k => ${player}.settings[k])`), ['simulated', false, true, false, true], 'the choices were not remembered');
   assert.equal(await c.evaluate(`document.documentElement.scrollWidth > innerWidth || ${player}.scrollWidth > innerWidth`), false, 'the page overflows a phone sideways');
   assert.ok(await c.evaluate(`${player}.renderRoot.querySelector('.stage').clientHeight`) >= 190, 'a phone leaves the music no room');
   assert.deepEqual(requested.filter(url => /editorHost/.test(url)), [], 'the play-along page loaded the editor');

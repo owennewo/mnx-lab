@@ -26,7 +26,7 @@ export function readPlayAlongSettings(raw: string | null): PlayAlongSettings {
   try { stored = JSON.parse(raw ?? 'null'); } catch { /* not ours: the defaults */ }
   if (!stored || typeof stored !== 'object') return settings;
   if (stored.mode === 'simulated') settings.mode = 'simulated';
-  for (const key of ['sound', 'click', 'truth', 'colour', 'left', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
+  for (const key of ['sound', 'click', 'truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
   return settings;
 }
 
