@@ -29,10 +29,12 @@ import type { Palette, Show } from '../playalong/painter.ts';
 import { Rehearsal, type PlayerAction } from '../playalong/simulation.ts';
 import { makeTimeline, type Timeline } from '../playalong/timeline.ts';
 import { PlayAlongView } from '../playalong/view.ts';
+import { Calibration } from './calibration.ts';
 import { keyIsOurs } from './keyScope.ts';
 import { MicrophoneFollower } from './microphoneFollower.ts';
 import { screenWakeLock } from './screenWakeLock.ts';
 
+export { LAG_RANGE } from '../follow/lag.ts';
 export type PlayAlongMode = 'keep-up' | 'simulated' | 'loopback';
 export interface PlayAlongSettings extends Show {
   mode: PlayAlongMode;
@@ -42,8 +44,10 @@ export interface PlayAlongSettings extends Show {
   click: boolean;
   /** Show where the simulated player, or the synth in Loopback, truly is. */
   truth: boolean;
+  /** Loopback: seconds the synth is heard late, as last calibrated; null until then. */
+  lag: number | null;
 }
-export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', sound: true, click: false, truth: false, colour: true, right: true, tracks: true, boxes: true });
+export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', sound: true, click: false, truth: false, lag: null, colour: true, right: true, tracks: true, boxes: true });
 
 const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
 const SHOWN = ['colour', 'right', 'tracks', 'boxes'] as const;
@@ -88,6 +92,8 @@ export class PlayAlong extends LitElement {
   @state() private level: number | null = null;
   /** Loopback: why it is not listening, or a caution about it. */
   @state() private notice = '';
+  /** Loopback: measuring how late the synth is heard. */
+  @state() private calibration: Calibration | null = null;
   @query('canvas') private canvas!: HTMLCanvasElement;
   @query('.probe') private probe!: HTMLElement;
 
@@ -153,6 +159,7 @@ export class PlayAlong extends LitElement {
     .level meter { flex: 1 1 60px; max-width: 220px; height: 16px; }
     .level span { min-width: 3.6em; }
     .problem { margin: auto; max-width: 34rem; padding: 24px; }
+    .words, .notice, .bar { flex: none; }
     .words { display: flex; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 34px; padding: 4px 16px; border-top: 1px solid var(--line); }
     .words p { margin: 0; flex: 1 0 30%; }
     .key { display: flex; align-items: center; gap: 12px; color: var(--soft); }
@@ -313,7 +320,7 @@ export class PlayAlong extends LitElement {
     this.opening = this.loading = true;
     this.wake();
     try {
-      const microphone = await MicrophoneFollower.open({ score: this.timeline!, from, bpm: this.bpm }, {
+      const microphone = await MicrophoneFollower.open({ score: this.timeline!, from, bpm: this.bpm }, this.settings.lag ?? 0, {
         estimate: estimate => { if (mine()) { this.view?.receive(estimate); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
@@ -330,7 +337,23 @@ export class PlayAlong extends LitElement {
       return false;
     }
   }
+  private async calibrate() {
+    this.pause();
+    this.stopListening();
+    this.notice = '';
+    const calibration = this.calibration = new Calibration(db => { if (this.calibration === calibration) this.level = db; });
+    this.follow();
+    try {
+      const lag = await calibration.run();
+      if (lag === null || this.calibration !== calibration) return;
+      this.change({ lag: Math.round(lag * 1000) / 1000 });
+      this.notice = `Calibrated. The synth is heard ${Math.abs(lag).toFixed(2)} s ${lag < 0 ? 'early' : 'late'}, which is now allowed for. Do it again after changing speakers or microphone.`;
+    } catch (error) { if (this.calibration === calibration) this.notice = error instanceof Error ? error.message : String(error); }
+    finally { if (this.calibration === calibration) { this.stopListening(); this.follow(); } }
+  }
   private stopListening() {
+    this.calibration?.cancel();
+    this.calibration = null;
     this.listening++;
     this.opening = false;
     this.microphone?.close();
@@ -349,7 +372,7 @@ export class PlayAlong extends LitElement {
 
   // ── playing ─────────────────────────────────────────────────────────────
   private async play() {
-    if (this.playing || !this.timeline) return;
+    if (this.playing || this.calibration || !this.timeline) return;
     if (this.keepUp) {
       const { keepUp } = this;
       if (this.settings.mode === 'loopback' && !this.microphone && (this.opening || !await this.listen(keepUp))) return;
@@ -369,6 +392,7 @@ export class PlayAlong extends LitElement {
   }
   private readonly toggle = () => { if (this.playing) this.pause(); else void this.play(); };
   private step(bars: 1 | -1) {
+    if (this.calibration) return;
     if (this.keepUp) { void this.guard(this.keepUp.step(bars)); return; }
     this.rehearsal?.step(bars);
     this.follow();
@@ -404,7 +428,7 @@ export class PlayAlong extends LitElement {
       const counting = this.keepUp.counting;
       if (counting?.beat !== this.counting?.beat || counting?.of !== this.counting?.of) this.counting = counting;
     }
-    this.wakeLock?.want(this.playing);
+    this.wakeLock?.want(this.playing || this.calibration !== null);
     this.wake();
   }
   private readonly onVisibility = () => {
@@ -478,8 +502,9 @@ export class PlayAlong extends LitElement {
   }
 
   private describeLoopback(view: PlayAlongView, bar: string): string {
+    if (this.calibration) return this.level === null ? 'Getting ready to calibrate…' : 'Calibrating: a short passage plays for about ten seconds. Keep the room quiet.';
     if (this.loading) return this.microphone ? 'Getting the sound ready…' : 'Getting the microphone ready…';
-    if (!this.microphone) return `${bar}. Press Play: the synth plays aloud and the microphone listens. Use speakers, not headphones.`;
+    if (!this.microphone) return `${bar}. Press Play. Use speakers, not headphones.`;
     if (!this.playing) return `${bar}. Paused, and still listening.`;
     const { played, loudest, off } = this.hearing;
     if (played < HEARING_TAKES && view.cursor.waiting) return 'Listening for the first note…';
@@ -509,7 +534,7 @@ export class PlayAlong extends LitElement {
     return html`<button type="button" aria-pressed=${this.settings[key]} @click=${() => this.change({ [key]: !this.settings[key] })}>${label}</button>`;
   }
   render() {
-    const simulated = this.settings.mode === 'simulated', loopback = this.settings.mode === 'loopback', ready = this.timeline !== null;
+    const simulated = this.settings.mode === 'simulated', loopback = this.settings.mode === 'loopback', ready = this.timeline !== null && !this.calibration, { lag } = this.settings;
     const range = this.timeline ? tempoRange(this.timeline) : { min: 1, max: 999 };
     const title = this.timeline ? `${this.timeline.title}: tab for ${this.timeline.bars.length} bars, with a cursor showing the place` : 'No score';
     return html`
@@ -527,7 +552,9 @@ export class PlayAlong extends LitElement {
       ${this.notice ? html`<p class="notice" role="alert">${this.notice}</p>` : nothing}
       ${loopback ? html`<div class="bar acts">
         <label class="level">Microphone <meter min="-80" max="0" low="-65" high="-50" optimum="-20" .value=${this.level ?? -80}></meter> <span>${this.level === null ? 'off' : `${Math.round(this.level)} dB`}</span></label>
-        <button type="button" ?disabled=${this.level === null} @click=${() => { this.pause(); this.stopListening(); this.wake(); }}>Stop listening</button>
+        <button type="button" ?disabled=${this.level === null || this.calibration !== null} @click=${() => { this.pause(); this.stopListening(); this.wake(); }}>Stop listening</button>
+        <button type="button" ?disabled=${!this.timeline} title="Measure how late the microphone hears the synth, and allow for it"
+          @click=${() => { if (this.calibration) { this.stopListening(); this.follow(); } else void this.calibrate(); }}>${this.calibration ? 'Cancel' : lag === null ? 'Calibrate' : `Calibrate (${lag.toFixed(2)} s)`}</button>
         ${this.option('truth', 'Show true place')}
       </div>` : nothing}
       ${simulated ? html`<div class="bar acts" role="group" aria-label="Make the simulated player do something">

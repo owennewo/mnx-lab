@@ -21,6 +21,7 @@ golden covers it.
 | `src/follow/scoreFollower.ts` | The two together, behind the contract |
 | `src/follow/followerLink.ts`, `follower.worker.ts` | The same in a worker, which is how the page runs it |
 | `src/elements/microphoneFollower.ts`, `src/follow/listener.worker.ts` | The follower with a microphone for ears |
+| `src/elements/calibration.ts`, `src/follow/lag.ts` | How late the synth is heard, measured |
 | `src/audio/noteOnsets.ts`, `clockMatch.ts` | Pitch strengths → notes that began; one clock read by another |
 | `src/audio/native/microphone.ts`, `capture.worklet.js` | The microphone, as blocks of samples |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
@@ -99,12 +100,27 @@ piece, with another mode or score, or when the page is out of sight.
 3. `OnsetDetector` turns that into notes. It decides about 0.1 s after a note begins.
 4. `ClockMatch` puts the microphone's clock on the page's: a block can arrive late but never early, so the
    least late one shows the difference. What the browser says of the microphone's own delay is taken off.
-   A delay it does not know of would show as a steady lag.
+   A delay it does not know of shows as a steady lag, which is what calibration is for.
 
 On seven scores rendered by the synth, the detector finds 96% of notes in time and pitch, and 94% of what it
 reports is right; put through a simulated small speaker and room, 96% and 93%. The follower then keeps the
 cursor within 0.1 s for 95% of the time. The settings were chosen on those same scores, and a real room is
 harder. If nothing is heard after three seconds of playing, the page says so.
+
+### Calibration
+
+Speakers and microphones are often slower than the browser says, and the true place then sits steadily ahead
+of the cursor and its band. **Calibrate** plays a passage for ten seconds and compares when each note should
+have sounded with when it was heard. The usual difference is remembered with the page's other settings in
+that browser, and is wrong again after a change of speakers or microphone.
+
+The lag is taken off the times of the notes as they are heard, so the estimate describes the right moment and
+the view carries all of it forward: the cursor and both ends of the band. The band is not widened, because
+a steady lag is not doubt. It is never adjusted while playing, which would hide the follower's own errors.
+The follower gets one fixed number about the equipment, not where the synth is.
+
+The number includes the speakers' delay as well as the microphone's. Someone playing an instrument has no
+speakers in the way, so a mode that listens to them must not use it as it is.
 
 ## The simulated player
 

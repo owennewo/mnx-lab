@@ -41,18 +41,28 @@ try {
 
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     const connect = AudioNode.prototype.connect;
-    window.__wire = null; window.__refuse = false;
+    window.__refuse = false; window.__late = 0;
+    // Every context the page plays through, joined and made late by __late seconds: a device whose delay nobody reports.
+    let hub, wire; const wires = new Map();
+    const open = () => {
+      if (hub) return;
+      hub = new AudioContext(); wire = hub.createMediaStreamDestination(); window.__delay = hub.createDelay(1);
+      connect.call(window.__delay, wire);
+    };
     AudioNode.prototype.connect = function (to, ...rest) {
-      if (to === this.context.destination && !window.__wire) window.__wire = this.context.createMediaStreamDestination();
-      if (to === this.context.destination && window.__wire.context === this.context) connect.call(this, window.__wire);
+      const c = this.context;
+      if (to === c.destination && c instanceof AudioContext && c !== hub) {
+        open();
+        if (!wires.has(c)) { const w = c.createMediaStreamDestination(); wires.set(c, w); connect.call(hub.createMediaStreamSource(w.stream), window.__delay); }
+        connect.call(this, wires.get(c));
+      }
       return connect.call(this, to, ...rest);
     };
     navigator.mediaDevices.getUserMedia = async constraints => {
       window.__asked = constraints.audio;
       if (window.__refuse) throw new DOMException('no', 'NotAllowedError');
-      // The synth makes its context as the page opens or when it first plays: an open one is needed here.
-      for (let i = 0; i < 200 && !window.__wire; i++) await new Promise(r => setTimeout(r, 50));
-      return window.__stream = window.__wire.stream.clone();
+      open(); await hub.resume(); window.__delay.delayTime.value = window.__late;
+      return window.__stream = wire.stream.clone();
     };` });
   const notice = `${player}.renderRoot.querySelector('.notice')?.textContent ?? ''`;
   const off = `${player}.hearing.off`;
@@ -76,10 +86,11 @@ try {
   assert.equal(await c.evaluate(notice), '');
   assert.deepEqual(await c.evaluate('window.__asked'), { echoCancellation: false, noiseSuppression: false, autoGainControl: false });
   assert.ok(await c.evaluate(`${player}.level`) > -65, 'the level is not measured');
-  const errors = await c.evaluate(`(async () => { const p = ${player}, out = []; for (let i = 0; i < 80; i++) { await new Promise(r => setTimeout(r, 100));
+  const against = async () => { const errors = await c.evaluate(`(async () => { const p = ${player}, out = []; for (let i = 0; i < 80; i++) { await new Promise(r => setTimeout(r, 100));
     const own = p.keepUp.estimate(0).places[0]; out.push((p.view.cursor.beat - own.beat) / own.beatsPerSecond); } return out; })()`);
   const middle = [...errors].sort((a, b) => a - b)[errors.length >> 1], worst = Math.max(...errors.map(Math.abs));
-  console.log(`cursor against synth: middle ${middle.toFixed(3)} s, worst ${worst.toFixed(3)} s`);
+  console.log(`cursor against synth: middle ${middle.toFixed(3)} s, worst ${worst.toFixed(3)} s`); return { middle, worst }; };
+  const { middle, worst } = await against();
   assert.ok(Math.abs(middle) < 0.12 && worst < 0.5, `the cursor was ${middle} s from the synth, ${worst} s at worst`);
   const marks = await c.evaluate(`[...${player}.view.marks.values()].map(m => m === 'missed' ? 'missed' : 'heard')`);
   console.log(`${marks.filter(m => m === 'heard').length} notes heard, ${marks.filter(m => m === 'missed').length} missed`);
@@ -97,6 +108,24 @@ try {
   await click('Stop listening');
   await wait(`${player}.microphone === null && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 
-  console.log('Loopback smoke passed: a refusal is explained; the cursor kept with the synth by ear, found it again after a bar button, saw it stop; the microphone was let go.');
+  // ── a delay nobody reports, measured and allowed for ──────────────────────
+  await c.evaluate('window.__late = 0.2');
+  await click('Calibrate');
+  await wait(`!!${button('Cancel')}`);
+  await click('Cancel');
+  await wait(`!!${button('Calibrate')}`);
+  await click('Calibrate');
+  await wait(`/Calibrated/.test(${notice})`);
+  const lag = await c.evaluate(`${player}.settings.lag`);
+  console.log(`calibrated: ${lag} s with 0.2 s added`);
+  assert.ok(Math.abs(lag - 0.2) < 0.08, `0.2 s was measured as ${lag}`);
+  assert.equal(await c.evaluate(`JSON.parse(localStorage.getItem('mnx-studio.play-along')).lag`), lag);
+  await click('Play');
+  await wait(`!!${button('Pause')} && ${player}.view.marks.size > 6`);
+  const allowed = await against();
+  assert.ok(Math.abs(allowed.middle) < 0.06 && allowed.worst < 0.3, `calibrated, the cursor was still ${allowed.middle} s from the synth, ${allowed.worst} s at worst`);
+  await click('Stop listening');
+
+  console.log('Loopback smoke passed: a refusal is explained; the cursor kept with the synth by ear, found it again after a bar button, saw it stop; the microphone was let go; a hidden delay was calibrated away.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }
