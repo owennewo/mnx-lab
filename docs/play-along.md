@@ -196,8 +196,26 @@ says it is sensible, not how it does on other music. Most left-hand differences 
 the third finger where the hand-set one is the fourth; the right-hand ones are mostly strict alternation
 on a melody run.
 
+## Techniques
+
+Drawn from `_x.mnxLab`'s `technique`, and always shown.
+
+- **Bend**: the ringing itself rises and falls when the string is pushed and let go, with an arrow and the
+  distance in tones (½, full, 1½) at each peak. Straight up from the note means bent before it is plucked.
+- **Vibrato**: the ringing shakes. **Slide**: a slanted line between the notes, or a short one where it comes from or
+  goes nowhere. **Hammer-on, pull-off**: an arc with H or P; a slide with an arc is not plucked again.
+- **Harmonic**: the fret to touch between angle brackets, with A.H., P.H., T.H. where it is not a natural one.
+- **Palm mute**: P.M. above the strings, with a dashed line as far as it lasts, for each voice.
+- **Grace note**: smaller, moved left where it would touch the note it leans on, so it can be read. It is the
+  one mark not exactly at its time.
+
+Rendered by the synth, the listener hears nearly all of these at the written pitch, harmonics at the pitch they sound.
+Two it cannot: a string bent before it is plucked starts at the bent pitch, so that is the pitch to listen for
+(`midi`); and grace notes are too short and dead notes have no pitch, so they are `faint`: hearing one
+helps, but not hearing one says nothing and is never a miss.
+
 ## Not drawn yet
 
-Bends, slides, vibrato, harmonics and palm mutes are named beside the note. Fretted notes with no finger
+Fretted notes with no finger
 are drawn in the ink colour. Only the first part with
 declared strings is shown.

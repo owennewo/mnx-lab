@@ -12,6 +12,7 @@ import { KeepUp, countInBeats, tempoRange } from '../../src/playalong/keepUp.ts'
 import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
 import { Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
+import { bendLabel } from '../../src/playalong/painter.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
 import { ScoreFollower } from '../../src/follow/scoreFollower.ts';
 import { Rehearsal, SimulatedPlayer } from '../../src/playalong/simulation.ts';
@@ -358,6 +359,36 @@ function follow(timeline: Timeline, seconds: number, act: (t: number, r: Rehears
   };
   return { told, error, played, marks: told.flatMap(e => e.notes) };
 }
+/** A quarter note on a string that asks for something. */
+const asks = (string: number, step: string, octave: number, id: string, tab?: Item): Item =>
+  ({ duration: { base: 'quarter' }, notes: [{ id, pitch: { step, octave }, _x: { mnxLab: { string, ...(tab ? { tab: { technique: tab } } : {}) } } }] });
+describe('playing techniques', () => {
+  it('joins a note to the one it is slid or hammered from, and says how', () => {
+    const { notes } = read(score([{ global: time(4, 4), content: [
+      asks(1, 'E', 4, 'a', { slide: { type: 'shift', target: 'b' } }), asks(1, 'G', 4, 'b', { slide: { type: 'legato', target: 'c' } }),
+      asks(1, 'A', 4, 'c', { hammerPull: { target: 'd' } }), asks(1, 'G', 4, 'd', { slide: { type: 'slideOut', direction: 'down' } }),
+    ] }])).timeline;
+    expect(notes.map(n => [n.slidFrom, n.slurredFrom, n.legato, n.technique.slideOut])).toEqual([[0, 0, false, 0], [1, 0, false, 0], [1, 0, true, 0], [0, 1, true, -1]]);
+  });
+  it('listens for a string bent before it is plucked at the bent pitch, and for any other bend at the written one', () => {
+    const { notes } = read(score([{ global: time(2, 4), content: [
+      asks(2, 'D', 4, 'a', { bend: { points: [{ position: 0, alter: 2 }, { position: 1, alter: 0 }] } }),
+      asks(2, 'D', 4, 'b', { bend: { points: [{ position: 0, alter: 0 }, { position: 0.5, alter: 2 }] } }),
+    ] }])).timeline;
+    expect(notes.map(n => n.midi)).toEqual([64, 62]);
+    expect(notes[0]!.technique.bend).toEqual([{ at: 0, up: 2 }, { at: 1, up: 0 }]);
+    expect([1, 2, 3, 4, 0.5, 5].map(bendLabel)).toEqual(['½', 'full', '1½', '2', '¼', '2½']);
+  });
+  it('never calls a grace note or a dead note missed, nor doubts the player for not hearing one', () => {
+    const { timeline } = read(score([{ global: time(4, 4), content: [
+      asks(1, 'E', 4, 'a'), { type: 'grace', graceType: 'stealPrevious', content: [asks(2, 'C', 4, 'g')] }, asks(2, 'D', 4, 'b'), asks(1, 'G', 4, 'x', { dead: true }), asks(3, 'A', 3, 'c'),
+    ] }]));
+    expect(timeline.notes.filter(n => n.faint).map(n => n.grace)).toEqual([true, false]);
+    const follower = new ScoreFollower({ score: timeline, from: 0, bpm: 60 }), results = [];
+    for (let t = 0.1; t < 5; t += 0.1) results.push(...follower.hear(t, timeline.notes.filter(n => !n.faint && 1 + n.beat < t && 1 + n.beat >= t - 0.1).map(n => ({ time: 1 + n.beat, midi: n.midi }))).notes);
+    expect(results.map(r => r.result)).toEqual(['heard', 'heard', 'heard']);
+  });
+});
 /** Do something once, at a time. */
 const once = (at: number, act: (r: Rehearsal) => void) => { let done = false; return (t: number, r: Rehearsal) => { if (t >= at && !done) { done = true; act(r); } }; };
 describe('following the simulated player', () => {

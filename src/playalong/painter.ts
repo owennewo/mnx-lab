@@ -8,7 +8,7 @@ import type { LeftFinger, RightFinger } from './fingering.ts';
 import type { ChordBox } from './hand.ts';
 import { BOX_GAP, clamp, lastFrom, type Layout } from './layout.ts';
 import type { CursorMotion } from './motion.ts';
-import type { PlayNote, PlayRest } from './timeline.ts';
+import type { PlayNote, PlayRest, Technique } from './timeline.ts';
 
 /** What the player has chosen to see. */
 export interface Show {
@@ -52,6 +52,12 @@ export interface Scene {
 const PLUCKS: Readonly<Record<RightFinger, string>> = { p: 'T', i: '1', m: '2', a: '3', c: '4' };
 const FONT = 'Archivo, system-ui, sans-serif';
 const fade = (colour: string, alpha: number) => `rgba(${(colour.match(/[\d.]+/g) ?? ['0', '0', '0']).slice(0, 3).join()},${alpha.toFixed(3)})`;
+/** How far to push a string, in tones, as tab books write it. */
+export const bendLabel = (up: number) => {
+  const quarters = Math.round(up * 2), whole = Math.floor(quarters / 4);
+  return quarters === 4 ? 'full' : `${whole || ''}${['', '¼', '½', '¾'][quarters % 4]}`;
+};
+const HARMONICS: Readonly<Record<NonNullable<Technique['harmonic']>, string>> = { natural: '', artificial: 'A.H.', pinch: 'P.H.', tap: 'T.H.', semi: 'S.H.', feedback: 'fdbk.' };
 /** SMuFL rests by the longest value that fits, in quarter notes. */
 const RESTS: readonly (readonly [number, string])[] = [[4, '\uE4E3'], [2, '\uE4E4'], [1, '\uE4E5'], [0.5, '\uE4E6'], [0.25, '\uE4E7'], [0, '\uE4E8']];
 
@@ -70,7 +76,7 @@ function outline(g: CanvasRenderingContext2D, voice: number, x: number, y: numbe
 
 export class Painter {
   private readonly g: CanvasRenderingContext2D;
-  private index: { of: readonly PlayNote[]; starts: { from: Beat }[]; reach: number } | null = null;
+  private index: { of: readonly PlayNote[]; starts: { from: Beat }[]; reach: number; joined: number[]; muted: { from: Beat; to: Beat }[] } | null = null;
   constructor(private readonly canvas: HTMLCanvasElement) {
     const g = canvas.getContext('2d');
     if (!g) throw new Error('This browser cannot draw the play-along view.');
@@ -118,7 +124,7 @@ export class Painter {
     if (s.show.tracks) this.tracks(layout, lineOf, s, x0, x1);
 
     // What rings, how long and how it dies away.
-    const { starts, reach } = this.indexOf(t.notes), struck: number[] = [];
+    const { starts, reach, joined, muted } = this.indexOf(t.notes), struck: number[] = [];
     for (let i = lastFrom(starts, (x0 - X(0)) / (X(1) - X(0)) - reach); i < t.notes.length; i++) {
       const n = t.notes[i]!, stop = n.beat + n.duration, p = X(n.beat), q = X(stop);
       if (p > x1) break;
@@ -129,8 +135,9 @@ export class Painter {
       const ring = g.createLinearGradient(p, 0, q, 0);
       ring.addColorStop(0, fade(colour, level * 0.62));
       ring.addColorStop(1, fade(colour, level * 0.12));
-      this.line(p, y, q, y, ring, gap * 0.32);
+      this.ring(n, p, q, y, ring, gap, C);
     }
+    for (const run of muted) if (X(run.from) < x1 && X(run.to) > x0) this.muted(X(run.from), X(run.to), top - 13, C);
     for (const rest of t.rests) if (seen(X(rest.beat))) this.rest(rest, X(rest.beat), (top + bottom) / 2, gap, C);
 
     // The cursor lies over the ringing and under the notes.
@@ -141,7 +148,73 @@ export class Painter {
       g.fillStyle = C.truth;
       g.beginPath(); g.moveTo(x, bottom + 7); g.lineTo(x - 7, bottom + 19); g.lineTo(x + 7, bottom + 19); g.fill();
     }
-    for (const i of struck) this.note(layout, i, X(t.notes[i]!.beat), lineOf.get(t.notes[i]!.string)!, s);
+    for (const i of joined) this.join(layout, i, lineOf.get(t.notes[i]!.string)!, C, x0, x1);
+    for (const i of struck) this.note(layout, i, this.place(layout, i), lineOf.get(t.notes[i]!.string)!, s);
+  }
+
+  /** What rings, bent and shaken as the string is, so when to push and when to let go can be read off the beat. */
+  private ring(n: PlayNote, p: number, q: number, y: number, fill: CanvasGradient, gap: number, C: Palette) {
+    const { g } = this, { bend, vibrato } = n.technique, rise = (up: number) => Math.min(1.5, up * 0.42) * gap;
+    if (!bend.length && !vibrato) { this.line(p, y, q, y, fill, gap * 0.32); return; }
+    const points: [number, number][] = bend.map(b => [p + (q - p) * b.at, y - rise(b.up)]);
+    if (!points.length || points[0]![0] > p + 1) points.unshift([p, points.length && bend[0]!.at > 0.02 ? y : points[0]?.[1] ?? y]);
+    if (points.at(-1)![0] < q - 1) points.push([q, points.at(-1)![1]]);
+    // A bent string is held steady until it is let go; what shakes is shaken once it has sounded.
+    const path = () => {
+      g.beginPath(); g.moveTo(...points[0]!);
+      for (let i = 1; i < points.length; i++) {
+        const [a, b] = points[i - 1]!, [c, d] = points[i]!;
+        if (!vibrato) { const m = (a + c) / 2; g.bezierCurveTo(m, b, m, d, c, d); continue; }
+        for (let x = a; x < c; x += 2) g.lineTo(x, b + ((d - b) * (x - a)) / (c - a) + (x > p + 14 ? Math.sin((x - p - 14) / 3.2) * 3.5 : 0));
+        g.lineTo(c, d);
+      }
+    };
+    g.lineJoin = 'round';
+    path(); g.strokeStyle = fill; g.lineWidth = gap * 0.32; g.stroke();
+    path(); g.strokeStyle = C.ink; g.lineWidth = 1.5; g.stroke();
+    bend.forEach((b, i) => {
+      const before = bend[i - 1]?.up ?? 0, after = bend[i + 1]?.up ?? 0, x = p + (q - p) * b.at, top = y - rise(b.up);
+      if (b.up <= before + 0.1 || after > b.up + 0.1) return;
+      // Bent before it is plucked: straight up from the note.
+      if (b.at < 0.02) this.line(x, y, x, top, C.ink, 1.5);
+      g.fillStyle = C.ink; g.beginPath(); g.moveTo(x, top - 5); g.lineTo(x - 4, top + 3); g.lineTo(x + 4, top + 3); g.fill();
+      this.over(bendLabel(b.up), x, top - 8, 12, C);
+    });
+  }
+  /** Small text that stays readable across a string. */
+  private over(t: string, x: number, y: number, size: number, C: Palette, align: CanvasTextAlign = 'center') {
+    const { g } = this;
+    g.font = `700 ${size}px ${FONT}`; g.textAlign = align; g.strokeStyle = C.paper; g.lineWidth = 3; g.lineJoin = 'round';
+    g.strokeText(t, x, y);
+    this.text(t, x, y, size, 700, C.ink, align);
+  }
+  /** One label for a run of notes played under the palm. */
+  private muted(from: number, to: number, y: number, C: Palette) {
+    const { g } = this, x = from - 8;
+    this.over('P.M.', x, y + 4, 11, C, 'left');
+    if (to - x < 40) return;
+    g.setLineDash([4, 4]); this.line(x + 30, y, to + 6, y, C.ink, 1.2); g.setLineDash([]);
+    this.line(to + 6, y, to + 6, y + 6, C.ink, 1.2);
+  }
+  /** From one note to the next on its string without a pluck: an arc, and a line where the finger slides. */
+  private join(layout: Layout, index: number, y: number, C: Palette, x0: number, x1: number) {
+    const { g } = this, { notes } = layout.timeline, n = notes[index]!, from = index - (n.slurredFrom || n.slidFrom), was = notes[from]!;
+    const p = this.place(layout, from), x = this.place(layout, index);
+    if (p > x1 || x < x0) return;
+    const up = Math.sign((n.fret ?? 0) - (was.fret ?? 0));
+    if (n.slidFrom) this.line(p, y + 6 * up, x, y - 6 * up, C.ink, 2);
+    if (n.slidFrom && !n.legato) return;
+    g.strokeStyle = C.ink; g.lineWidth = 1.5;
+    g.beginPath(); g.moveTo(p, y - 13); g.quadraticCurveTo((p + x) / 2, y - 25, x, y - 13); g.stroke();
+    if (n.slurredFrom && up && x - p > 26) this.over(up > 0 ? 'H' : 'P', (p + x) / 2, y - 21, 10, C);
+  }
+  /** Where a note is drawn: at its beat, but a grace note stands clear of the one it leans on. */
+  private place(layout: Layout, index: number): number {
+    const { notes } = layout.timeline, n = notes[index]!, at = layout.x(n.beat);
+    if (!n.grace) return at;
+    let next = index + 1;
+    while (next < notes.length && notes[next]!.beat <= n.beat + 1e-6) next++;
+    return next < notes.length ? Math.min(at, this.place(layout, next) - (notes[next]!.grace ? 17 : 21)) : at;
   }
 
   private line(x: number, y: number, u: number, v: number, colour: string | CanvasGradient, width: number) {
@@ -246,13 +319,8 @@ export class Painter {
     const { g } = this, C = s.palette, { gap, timeline: t } = layout, n = t.notes[index]!;
     const mark = s.marks.get(n.id), age = typeof mark === 'number' ? s.now - mark : 9;
     const size = Math.min(gap * 0.5, Math.max(8.5, layout.room(n.beat) * 0.47), 12.5)
-      * (n.same ? 0.62 : 1) * (s.calm ? 1 : 1 + 0.35 * Math.exp(-age / 0.16));
+      * (n.grace ? 0.7 : n.same ? 0.62 : 1) * (s.calm ? 1 : 1 + 0.35 * Math.exp(-age / 0.16));
     const colour = this.colourOf(n, s);
-    if (n.slurredFrom) {
-      const p = layout.x(t.notes[index - n.slurredFrom]!.beat);
-      g.strokeStyle = C.ink; g.lineWidth = 1.5;
-      g.beginPath(); g.moveTo(p, y - 13); g.quadraticCurveTo((p + x) / 2, y - 25, x, y - 13); g.stroke();
-    }
     // The shape is the voice, so the parts of the music read apart whatever the colours say.
     const shape = (inset: number) => { g.beginPath(); outline(g, n.voice, x, y, size - inset); };
     const print = size * (n.text.length > 1 ? 1.15 : 1.4);
@@ -275,8 +343,15 @@ export class Painter {
       g.strokeText(PLUCKS[n.right], u, v);
       this.text(PLUCKS[n.right], u, v, 12, weight, n.guessed.right ? C.soft : C.ink, 'right');
     }
-    // Named until it is drawn: a bend shown as a plain note would be a wrong note.
-    if (n.techniques.length) this.text(n.techniques.join(', '), x + size + 2, y - size * 0.55, 11, 600, C.ink, 'left');
+    const { slideIn, slideOut, harmonic } = n.technique, edge = size + 2;
+    if (slideIn) this.line(x - edge - 13, y + 7 * slideIn, x - edge, y + slideIn, C.ink, 2);
+    if (slideOut) this.line(x + edge, y - slideOut, x + edge + 13, y - 7 * slideOut, C.ink, 2);
+    if (harmonic) {
+      // Between angle brackets, as tab books print one: the shape of the note already says whose voice it is.
+      g.strokeStyle = C.ink; g.lineWidth = 1.8; g.lineJoin = 'round';
+      for (const side of [-1, 1]) { g.beginPath(); g.moveTo(x + side * edge, y - 7); g.lineTo(x + side * (edge + 4.5), y); g.lineTo(x + side * edge, y + 7); g.stroke(); }
+      if (HARMONICS[harmonic]) this.over(HARMONICS[harmonic], x + edge + 1, y - size * 0.7, 10, C, 'left');
+    }
   }
 
   private rest(rest: PlayRest, x: number, y: number, gap: number, C: Palette) {
@@ -317,8 +392,16 @@ export class Painter {
 
   /** When each note starts, and the longest any rings: how far back to look for one still sounding. */
   private indexOf(notes: readonly PlayNote[]) {
-    if (this.index?.of !== notes)
-      this.index = { of: notes, starts: notes.map(n => ({ from: n.beat })), reach: notes.reduce((m, n) => Math.max(m, n.duration), 0) };
+    if (this.index?.of !== notes) {
+      const muted: { from: Beat; to: Beat }[] = [], runs = new Map<number, { from: Beat; to: Beat }>();
+      for (const n of notes) {
+        const run = runs.get(n.voice);
+        if (!n.technique.palmMute) { if (run && n.beat > run.to + 1e-6) runs.delete(n.voice); }
+        else if (run) run.to = n.beat;
+        else { const next = { from: n.beat, to: n.beat }; runs.set(n.voice, next); muted.push(next); }
+      }
+      this.index = { muted, joined: notes.flatMap((n, i) => (n.slurredFrom || n.slidFrom ? [i] : [])), of: notes, starts: notes.map(n => ({ from: n.beat })), reach: notes.reduce((m, n) => Math.max(m, n.duration), 0) };
+    }
     return this.index;
   }
 }
