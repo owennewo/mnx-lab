@@ -1157,12 +1157,13 @@ export class PiecePage extends LitElement {
       this.editor?.refresh();
       this.editor?.closeInspector();
       this.followFrom = this.barNow;
-      this.player?.pause();
+      this.editor?.handOver();
+      this.editOpen = this.saveOpen = this.keysOpen = false;
       void this.loadFollow();
     } else {
-      // Still in the bar it came from, the cursor keeps its note.
-      const bar = this.playAlong?.bar ?? this.followFrom;
-      if (bar !== this.followFrom) this.goToBar(bar);
+      // To the bar Follow reached. Still in the one it came from, the cursor keeps its note.
+      const bar = this.playAlong?.release() ?? null;
+      if (bar !== null && bar !== this.barNow) this.goToBar(bar);
       // The score was out of reach until the frame is uncovered.
       void this.updateComplete.then(() => this.frame?.updateComplete).then(() => { if (this.mode === 'edit' && !this.playOnly) this.viewer?.focus({ preventScroll: true }); });
     }
@@ -1178,8 +1179,8 @@ export class PiecePage extends LitElement {
   // ── the side panels: one at a time ──────────────────────────────────────
 
   private openPanel(which: 'edit' | 'mix' | 'recording' | 'save' | 'keys' | null) {
-    // The panels are beside the score.
-    if (which) this.setMode('edit');
+    // The mix and the recordings are what plays, in Follow too; the others are the score's.
+    if (which === 'edit' || which === 'save' || which === 'keys') this.setMode('edit');
     // The inspector gives way to a side panel; the lyrics are in the left column, and stay.
     this.editor?.closeInspector();
     this.keysOpen = which === 'keys';
@@ -1529,7 +1530,7 @@ export class PiecePage extends LitElement {
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
         ${following && this.followSettings
-          ? html`<mnx-play-along slot="cover" .startBar=${this.followFrom} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
+          ? html`<mnx-play-along slot="cover" .player=${this.player} .startBar=${this.followFrom} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
               @settings-change=${(e: CustomEvent<PlayAlongSettings>) => void this.changeFollow(e.detail)}></mnx-play-along>`
           : nothing}
         <div class="editor-overlay"></div>

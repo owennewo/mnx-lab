@@ -9,21 +9,12 @@
 import { HostBackend, type HostBackendOptions, type HostPort } from '../audio/hostBackend.ts';
 import { SYNTH_CAPABILITIES } from '../audio/playbackBackend.ts';
 import type { Performance } from '../audio/performanceTypes.ts';
-import { documentMeter } from '../audio/practice.ts';
-import { ZERO, add, max, multiply, rational, type Rational } from '../audio/time.ts';
-import type { LoopRegion } from '../audio/transport.ts';
+import { countedFrom, documentMeter } from '../audio/practice.ts';
+import type { Rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
 import { barAt, tempoScaleAt, type Beat, type Estimate } from '../follow/contract.ts';
 import type { Timeline } from './timeline.ts';
 
-/** Fewer beats of warning than this and a bar more is counted. */
-const SHORTEST_COUNT = 2;
-
-/** The beats counted before a bar: a full bar, or before a pickup the part of the bar it leaves out. */
-export function countInBeats(played: number, full: number): number {
-  const before = played < full ? full - played : full;
-  return before < SHORTEST_COUNT ? before + full : before;
-}
 /** The tempos the synth can play this score at, in quarter notes a minute. */
 export function tempoRange(timeline: Pick<Timeline, 'bpm'>) {
   const { min, max } = SYNTH_CAPABILITIES.rate;
@@ -33,7 +24,6 @@ export function tempoRange(timeline: Pick<Timeline, 'bpm'>) {
 export class KeepUp {
   private readonly backend: HostBackend;
   private readonly unsubscribe: () => void;
-  private readonly end: Rational;
   /** The bar play starts from (its place in the performance). */
   private bar = 0;
   /** Playing, or about to: the sound may still be loading. */
@@ -46,7 +36,6 @@ export class KeepUp {
   /** `counted`: whether a bar is counted in first. */
   constructor(private readonly performance: Performance, private readonly document: MnxStructure, private readonly timeline: Timeline,
     port: HostPort, bpm: number, private readonly changed: () => void = () => {}, options: HostBackendOptions = {}, private readonly counted = true) {
-    this.end = performance.measures.reduce((e, m) => max(e, add(m.position, m.duration)), ZERO);
     this.backend = new HostBackend(performance, document, port, options, () => {});
     this.backend.setRate(bpm / timeline.bpm);
     this.choose(0);
@@ -129,22 +118,7 @@ export class KeepUp {
     this.bar = bar;
     this.fresh = true;
     const { transport } = this.backend;
-    transport.setLoop(this.region(bar));
+    transport.setLoop(countedFrom(this.performance, bar, documentMeter(this.performance, this.document), this.counted));
     transport.seek(this.performance.measures[bar]!.position);
-  }
-  /** From a bar to the end, once, counted in. */
-  private region(bar: number): LoopRegion {
-    const measure = this.performance.measures[bar]!, meterOf = documentMeter(this.performance, this.document);
-    const { beat } = meterOf(bar), pulses = (o: number) => {
-      const m = this.performance.measures[o]!, played = { num: m.metricDuration.num * beat.den, den: m.metricDuration.den * beat.num };
-      return Math.max(1, Math.round(Number(played.num) / Number(played.den)));
-    };
-    // Only an opening bar is a pickup: its own time signature may be the short bar's, so the next bar says what a full one is.
-    const played = pulses(bar), full = bar === 0 && this.performance.measures[1] ? Math.max(played, pulses(1)) : Math.max(played, meterOf(bar).count);
-    const start = measure.position, count = countInBeats(played, full);
-    const visit = {
-      start, end: this.end, lead: ZERO, counted: this.counted, countIn: this.counted ? multiply(beat, rational(BigInt(count))) : ZERO, beat, perBar: full, runOut: false,
-    };
-    return { start, end: this.end, visits: k => (k === 0 ? visit : null) };
   }
 }

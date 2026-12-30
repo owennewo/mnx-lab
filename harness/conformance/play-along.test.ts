@@ -6,9 +6,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { HostPort } from '../../src/audio/hostBackend.ts';
 import { compilePerformance } from '../../src/audio/performance.ts';
-import { barAt, type Estimate, type Place } from '../../src/follow/contract.ts';
+import { barAt, barsOnly, type Estimate, type Place } from '../../src/follow/contract.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
-import { KeepUp, countInBeats, tempoRange } from '../../src/playalong/keepUp.ts';
+import { countInBeats } from '../../src/audio/practice.ts';
+import { KeepUp, tempoRange } from '../../src/playalong/keepUp.ts';
 import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
 import { Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
@@ -393,6 +394,31 @@ describe('playing techniques', () => {
     const follower = new ScoreFollower({ score: timeline, from: 0, bpm: 60 }), results = [];
     for (let t = 0.1; t < 5; t += 0.1) results.push(...follower.hear(t, timeline.notes.filter(n => !n.faint && 1 + n.beat < t && 1 + n.beat >= t - 0.1).map(n => ({ time: 1 + n.beat, midi: n.midi }))).notes);
     expect(results.map(r => r.result)).toEqual(['heard', 'heard', 'heard']);
+  });
+});
+describe('a loop to listen for', () => {
+  it('goes back to the first bar each time the player does, from that bar’s first notes', async () => {
+    const { timeline } = read(await PASSAGES[0]!.load()), first = 1, last = 2, loop = barsOnly(timeline, first, last);
+    const from = timeline.bars[first]!.from, to = timeline.bars[last]!.to;
+    expect([loop.bars.length, loop.end]).toEqual([2, to]);
+    expect(loop.notes.every(n => n.beat >= from && n.beat < to)).toBe(true);
+    const bps = timeline.bpm / 60, long = (to - from) / bps, cursor = new CursorMotion(from), follower = new ScoreFollower({ score: loop, from, bpm: timeline.bpm });
+    const sounds = [0, 1, 2, 3].flatMap(k => loop.notes.filter(n => !n.faint).map(n => ({ time: 1 + k * long + (n.beat - from) / bps, midi: n.midi }))).sort((a, b) => a.time - b.time);
+    const late: number[] = [], off: number[] = [];
+    let told = 0, turn = 0;
+    for (let t = 0; t < 1 + 4 * long; t += 1 / 60) {
+      // Heard a tenth of a second late, twenty times a second.
+      if (t - told >= 0.05) { const until = t - 0.1; cursor.receive(follower.hear(until, sounds.filter(n => n.time > told - 0.1 && n.time <= until))); told = t; }
+      cursor.frame(t, 1 / 60);
+      const into = t - 1 - turn * long, truth = from + into * bps;
+      if (turn < 3 && into >= long) { turn++; late.push(NaN); continue; }
+      if (into < 0) continue;
+      const error = Math.abs(cursor.beat - truth) / bps;
+      if (turn && Number.isNaN(late[turn - 1]!) && error < 0.25) late[turn - 1] = into;
+      if (into > 1.5) off.push(error);
+    }
+    expect(late.every(s => s < 1.5)).toBe(true);
+    expect(off[Math.floor(off.length * 0.9)]!).toBeLessThan(0.2);
   });
 });
 /** Do something once, at a time. */

@@ -245,6 +245,8 @@ export interface EditorBinding {
   redo(): boolean;
   /** Redraw the cursor — after the host changed the view, or took the keyboard away and gave it back. */
   refresh(): void;
+  /** Another view is about to lead the player: it is put at the cursor now, not once the cursor has rested. */
+  handOver(): void;
   /** What the keyboard can do RIGHT NOW, here: the keymap's meaning table, filtered to the rung, the pane, and the
    *  keys this mount actually binds — so the sheet never advertises a surface that is not mounted yet. */
   keys(): CheatGroup[];
@@ -1039,6 +1041,7 @@ export function bindEditor(scope: HTMLElement, viewer: DocumentViewer, document:
     handleIntent: intent => { tabDigits.flush(); return dispatch(intent); },
     undo: () => undoAction(),
     redo: () => redoAction(),
+    handOver: () => { if (!playing) seekNow(); },
     refresh: () => { tabDigits.flush(); if (suspended()) { closeInspector(false); closeLyrics(false); } else if (lyrics) lyrics.readOnly = readOnly(); followProjection(); draw(); },
     keys: () => {
       const mounted = (shell: ReturnType<typeof resolveShellAction>) => shell === 'abandonPending'

@@ -14,6 +14,10 @@
  *     microphone — to test the listening, since the page knows
  *     where the synth truly is. The follower is never told.
  *
+ * On studio's piece page the page's own player is under it (`player`). Keep up is then that player, so its
+ * rail, speed, loop, recordings and mix are what you play along to; in the other ways its controls work this
+ * element (`PlayerPerformer`). On a page without one it has a synth and a row of controls of its own.
+ *
  * Either way the canvas is given estimates and nothing else. There is no scrubbing: with a
  * listener, a place dragged to would be something it was told rather than something it heard.
  */
@@ -24,7 +28,9 @@ import { NativeHostPort } from '../audio/native/hostPort.ts';
 import { Plucker } from '../audio/native/pluck.ts';
 import type { Performance } from '../audio/performanceTypes.ts';
 import type { MnxStructure } from '../model/mnx.ts';
-import { barAt, type Beat, type Start } from '../follow/contract.ts';
+import { performancePositionAt, scorePositionAt } from '../audio/scorePosition.ts';
+import { rational } from '../audio/time.ts';
+import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type Start } from '../follow/contract.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
 import { KeepUp, tempoRange } from '../playalong/keepUp.ts';
 import { clamp } from '../playalong/layout.ts';
@@ -35,6 +41,7 @@ import { PlayAlongView } from '../playalong/view.ts';
 import { Calibration, TapCalibration } from './calibration.ts';
 import { keyIsOurs } from './keyScope.ts';
 import { MicrophoneFollower } from './microphoneFollower.ts';
+import type { Player, PlayerPerformer } from './Player.ts';
 import { screenWakeLock } from './screenWakeLock.ts';
 
 export { LAG_RANGE } from '../follow/lag.ts';
@@ -58,6 +65,8 @@ const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor',
 const SHOWN = ['colour', 'right', 'tracks', 'boxes'] as const;
 const ACTIONS: readonly (readonly [PlayerAction, string])[] = [['faster', 'Speed up'], ['slower', 'Slow down'], ['hesitate', 'Hesitate'], ['wrong', 'Wrong notes']];
 const TEMPO_STEP = 4;
+/** What the page's player says that may move the cursor or change the controls. */
+const PLAYER_NEWS = ['playback-state-changed', 'performance-changed', 'source-selected'] as const;
 /** What can be a tap while the microphone is calibrated, and the end of one. */
 const TAPPED = ['keydown', 'keyup', 'pointerdown'] as const;
 const lower = (label: string) => label[0]!.toLowerCase() + label.slice(1);
@@ -89,6 +98,8 @@ export class PlayAlong extends LitElement {
   @property({ attribute: false }) settings: PlayAlongSettings = { ...DEFAULT_PLAY_ALONG };
   /** The bar a score opens at, by its place in the performance (a repeated bar is two). Read when `document` is set. */
   @property({ attribute: false }) startBar = 0;
+  /** The page's player, for a page that has one: it leads Keep up, and its controls are the only ones. */
+  @property({ attribute: false }) player: Player | null = null;
   @state() private bpm = 0;
   @state() private problem = '';
   @state() private playing = false;
@@ -105,6 +116,14 @@ export class PlayAlong extends LitElement {
   @state() private calibration: Calibration | TapCalibration | null = null;
   /** Microphone: taps heard of the calibration's, or null before it is ready for them. */
   private taps: number | null = null;
+  /** The page's player has been listened to, so it can be let go of. */
+  private bound: Player | null = null;
+  /** Nothing has sounded since the player was put at this place. */
+  private fresh = true;
+  /** The loop the follower was last told of. */
+  private looped = '';
+  /** What the player's readout last said of the performer. */
+  private told = '';
   /** Microphone: where the next start is from. */
   private from = 0;
   @query('canvas') private canvas!: HTMLCanvasElement;
@@ -175,6 +194,10 @@ export class PlayAlong extends LitElement {
     .words, .notice, .bar { flex: none; }
     .words { display: flex; align-items: center; justify-content: space-between; gap: 0 16px; min-height: 34px; padding: 4px 16px; border-top: 1px solid var(--line); }
     .words p { margin: 0; flex: 1 0 30%; }
+    .steps { display: flex; gap: 4px; margin-left: -10px; }
+    .steps button { min-height: 40px; min-width: 44px; padding: 0; border: 0; border-radius: 8px; }
+    .words:has(.steps) { justify-content: flex-start; }
+    .words:has(.steps) .key { margin-left: auto; }
     .key { display: flex; align-items: center; gap: 12px; color: var(--soft); }
     .key svg { flex: none; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
@@ -210,7 +233,8 @@ export class PlayAlong extends LitElement {
     }
     @media (max-height: 480px) {
       .bar { padding-block: 4px; }
-      .words { display: none; }
+      .words { min-height: 0; padding-block: 0; }
+      .words:not(:has(.steps)), .hand { display: none; }
     }
   `;
 
@@ -236,7 +260,7 @@ export class PlayAlong extends LitElement {
     document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('keydown', this.onKey);
     for (const type of TAPPED) window.removeEventListener(type, this.onTap, { capture: true });
-    this.drop();
+    this.release();
     this.plucker.dispose();
     this.wakeLock?.dispose();
     this.wakeLock = null;
@@ -251,6 +275,7 @@ export class PlayAlong extends LitElement {
       .then(() => this.view?.draw(), () => {});
   }
   protected updated(changed: PropertyValues<this>) {
+    if ((changed as Map<PropertyKey, unknown>).has('playing')) this.player?.requestUpdate();
     if (changed.has('document')) { this.read(); return; }
     if (this.view && this.bpm && this.view.bpm !== this.bpm) { this.view.bpm = this.bpm; this.view.draw(); }
     if (!changed.has('settings')) return;
@@ -287,10 +312,11 @@ export class PlayAlong extends LitElement {
       if (compiled.ok && made.ok) {
         this.performance = compiled.performance;
         this.timeline = made.timeline;
-        this.bpm = Math.round(made.timeline.bpm);
+        this.bpm = Math.round(made.timeline.bpm * (this.player?.playbackRate ?? 1));
       } else if (!made.ok) this.problem = made.message;
     }
-    this.build(this.startBar);
+    // Already with the player, or it is playing: it knows better than whoever opened this.
+    this.build(this.led && (this.bound || this.player!.playback?.wantsPlayback) ? this.playerBar ?? this.startBar : this.startBar);
   }
   private drop() {
     this.stopListening();
@@ -316,6 +342,8 @@ export class PlayAlong extends LitElement {
     this.status = '';
     if (!this.timeline || !this.performance || !this.document) return;
     this.problem = '';
+    this.attach(bar);
+    if (this.led) { this.follow(); return; }
     if (this.settings.mode === 'keep-up' || this.settings.mode === 'loopback') {
       const loopback = this.settings.mode === 'loopback';
       const keepUp: KeepUp = new KeepUp(this.performance, this.document, this.timeline,
@@ -330,6 +358,110 @@ export class PlayAlong extends LitElement {
     } else if (this.settings.mode === 'simulated') this.rehearse(this.from);
     this.follow();
   }
+  // ── the page's player ───────────────────────────────────────────────────
+  /** The page's player is what plays, and the cursor is where it is. */
+  private get led(): boolean { return this.player !== null && this.settings.mode === 'keep-up'; }
+  /** The bar the page's player is in. */
+  private get playerBar(): number | null {
+    const beat = this.playerBeat();
+    return beat === null || !this.timeline ? null : barAt(this.timeline.bars, beat + 0.03);
+  }
+  /** Where the page's player is; null in the seconds of a recording before the music. */
+  private playerBeat(): Beat | null {
+    const status = this.player?.playback;
+    if (!status || !this.performance) return null;
+    let at = status.transport?.position;
+    if (!at && status.scorePosition) {
+      const found = performancePositionAt(this.performance, status.scorePosition, 'before');
+      if (found.ok) at = found.value;
+    }
+    return at ? (Number(at.num) / Number(at.den)) * 4 : status.mediaPhase === 'post-roll' ? this.timeline?.end ?? null : null;
+  }
+  /** Take up the page's player: leading, from where it is, or silent with its controls working this. */
+  private attach(bar: number) {
+    const { player } = this;
+    if (!player) return;
+    if (this.bound !== player) {
+      this.bound = player;
+      for (const type of PLAYER_NEWS) player.addEventListener(type, this.onPlayer);
+      player.addEventListener('seek', this.onPlayerSeek);
+      player.addEventListener('rate-changed', this.onRate);
+      player.addEventListener('loop-changed', this.onLoop);
+    }
+    this.looped = this.loopKey;
+    player.countedIn = this.led;
+    player.performer = this.led ? null : this.performer;
+    player.tempo = this.openingTempo();
+    if (!this.led) return;
+    this.fresh = true;
+    if (this.playerBar !== null && this.playerBar !== bar) player.seek(bar);
+    this.view?.place(this.playerBeat() ?? this.from);
+  }
+  /** Let the page's player go. Answers with the bar reached. */
+  release(): number {
+    const bar = (this.led ? this.playerBar : null) ?? this.bar, player = this.bound;
+    this.drop();
+    cancelAnimationFrame(this.request);
+    this.request = 0;
+    if (!player) return bar;
+    this.bound = null;
+    for (const type of PLAYER_NEWS) player.removeEventListener(type, this.onPlayer);
+    player.removeEventListener('seek', this.onPlayerSeek);
+    player.removeEventListener('rate-changed', this.onRate);
+    player.removeEventListener('loop-changed', this.onLoop);
+    player.performer = null;
+    player.countedIn = false;
+    player.tempo = null;
+    return bar;
+  }
+  private readonly onPlayer = () => { if (this.led) this.follow(); };
+  private readonly onPlayerSeek = () => { this.fresh = true; this.onPlayer(); };
+  private readonly onRate = () => {
+    if (!this.timeline || !this.player) return;
+    if (this.led) this.follow();
+    else this.setTempo(this.timeline.bpm * this.player.playbackRate);
+  };
+  private get loopKey(): string { const loop = this.player?.loop; return loop ? `${loop.first}-${loop.last}` : ''; }
+  private readonly onLoop = () => {
+    if (this.loopKey === this.looped) return;
+    this.looped = this.loopKey;
+    // Other bars to listen for are a new start.
+    if (this.settings.mode === 'microphone') this.startFrom(this.bar);
+  };
+  /** The tempo at the start at 1×: the score's, or what a recording takes it at, by the time it takes over the whole. */
+  private openingTempo(): number {
+    const timeline = this.timeline!, bounds = this.led ? this.player?.playback?.mediaBounds : undefined;
+    if (!bounds || bounds.endSeconds <= bounds.startSeconds) return timeline.bpm;
+    const tempi = [{ beat: 0, scale: 1 }, ...timeline.tempo];
+    const beats = tempi.reduce((sum, { beat, scale }, i) => sum + ((tempi[i + 1]?.beat ?? timeline.end) - beat) / scale, 0);
+    return (beats * 60) / (bounds.endSeconds - bounds.startSeconds);
+  }
+  private playerEstimate(now: number): Estimate {
+    const status = this.player!.playback, loop = status?.transport?.loop, beat = this.playerBeat();
+    const sounding = status?.state === 'playing' && !loop?.counting && !loop?.resting && beat !== null;
+    if (sounding) this.fresh = false;
+    const at = beat ?? (status?.mediaPhase === 'pre-roll' ? 0 : this.view!.cursor.beat);
+    return {
+      audioTime: now, phase: this.fresh ? 'waiting' : 'following', stopped: sounding ? 0 : 1, notes: [],
+      places: [{ beat: at, from: at, to: at, probability: 1, beatsPerSecond: (this.bpm * tempoScaleAt(this.timeline!, at)) / 60 }],
+    };
+  }
+  /** What the page's player is told of the one who plays instead of it. */
+  private readonly performer: PlayerPerformer = ((self: PlayAlong) => ({
+    get playing() { return self.playing; },
+    get place() {
+      if (!self.performance || !self.view) return null;
+      const at = scorePositionAt(self.performance, rational(BigInt(Math.round((self.view.cursor.beat + 0.005) * 960)), 3840n));
+      return at.ok && at.value.ordinal < self.performance.measures.length ? at.value : null;
+    },
+    get words() { return self.settings.mode === 'microphone' ? { play: 'Listen', pause: 'Stop listening' } : { play: 'Play', pause: 'Pause' }; },
+    get quiet() { return self.settings.mode === 'microphone' ? 'Off while you play: the microphone would hear it' : 'Off: this test makes its own sound'; },
+    get loops() { return self.settings.mode === 'microphone' ? 'Only these bars are listened for: play them again and the cursor goes back to the first. Count-in, repeats and the speed trainer are Keep up’s.' : null; },
+    play() { void self.play(); },
+    pause() { self.pause(); },
+    seek(ordinal: number) { self.stand(ordinal); },
+  }))(this);
+
   private setSound() {
     const loopback = this.settings.mode === 'loopback';
     this.keepUp?.setSound(loopback || this.settings.sound, !loopback && this.settings.click);
@@ -341,7 +473,7 @@ export class PlayAlong extends LitElement {
     this.opening = this.loading = true;
     this.wake();
     try {
-      const microphone = await MicrophoneFollower.open({ score: this.timeline!, from, bpm: this.bpm }, lag ?? 0, {
+      const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
         estimate: estimate => { if (mine()) { this.view?.receive(estimate); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
@@ -425,13 +557,32 @@ export class PlayAlong extends LitElement {
     } else { this.playing = false; this.plucker.hush(); }
     this.follow();
   }
-  private readonly toggle = () => { if (this.playing) this.pause(); else void this.play(); };
+  private readonly toggle = () => { if (this.led) this.player!.toggle(); else if (this.playing) this.pause(); else void this.play(); };
   private step(bars: 1 | -1) {
     if (this.calibration) return;
+    if (this.player && this.timeline) {
+      // The same as a press on the player's rail, so a loop goes along.
+      const to = clamp((this.led ? this.playerBar ?? this.bar : this.bar) + bars, 0, this.timeline.bars.length - 1);
+      this.player.moveLoopTo(to);
+      this.player.seek(to);
+      return;
+    }
     if (this.keepUp) { void this.guard(this.keepUp.step(bars)); return; }
     if (this.settings.mode === 'microphone') { this.startFrom(barAt(this.timeline?.bars ?? [], this.barStart) + bars); return; }
     this.rehearsal?.step(bars);
     this.follow();
+  }
+  /** The player's controls chose a bar for this to stand at. */
+  private stand(bar: number) {
+    if (this.calibration || !this.timeline) return;
+    if (this.settings.mode === 'microphone') this.startFrom(bar);
+    else if (this.keepUp) void this.guard(this.keepUp.step(bar - barAt(this.timeline.bars, this.keepUp.barStart)));
+    else { this.rehearsal?.step(bar - this.bar); this.follow(); }
+  }
+  /** Microphone: what there is to listen for, which is the loop's bars when there is a loop. */
+  private get listened(): FollowScore {
+    const loop = this.player?.loop;
+    return loop && this.settings.mode === 'microphone' ? barsOnly(this.timeline!, loop.first, loop.last) : this.timeline!;
   }
   /** The bar the cursor is in, by its place in the performance. */
   get bar(): number { return this.timeline ? barAt(this.timeline.bars, this.barStart) : 0; }
@@ -443,10 +594,10 @@ export class PlayAlong extends LitElement {
   /** Microphone: a new start from a bar. Listening goes on if it was: the follower begins again there, and waits for the first note. */
   private startFrom(bar: number) {
     if (!this.timeline) return;
-    const { bars } = this.timeline;
-    this.from = bars[clamp(bar, 0, bars.length - 1)]!.from;
+    const { bars } = this.timeline, loop = this.player?.loop;
+    this.from = bars[clamp(loop && (bar < loop.first || bar > loop.last) ? loop.first : bar, 0, bars.length - 1)]!.from;
     this.view?.place(this.from);
-    this.microphone?.restart({ score: this.timeline, from: this.from, bpm: this.bpm });
+    this.microphone?.restart({ score: this.listened, from: this.from, bpm: this.bpm });
     this.wake();
   }
   private async guard(work: Promise<void>) {
@@ -475,14 +626,25 @@ export class PlayAlong extends LitElement {
 
   /** What the controls and the words under the music say. */
   private follow() {
-    if (this.keepUp) {
+    this.sync();
+    this.wake();
+  }
+  private sync() {
+    if (this.led) {
+      const status = this.player!.playback, counting = status?.transport?.loop?.counting ?? null;
+      this.playing = status?.wantsPlayback ?? false;
+      this.loading = this.playing && status?.state !== 'playing';
+      if (counting?.beat !== this.counting?.beat || counting?.of !== this.counting?.of) this.counting = counting;
+      const opening = this.openingTempo();
+      this.player!.tempo = opening;
+      this.bpm = Math.round(opening * this.player!.playbackRate);
+    } else if (this.keepUp) {
       this.playing = this.keepUp.playing;
       this.loading = this.opening || this.keepUp.loading;
       const counting = this.keepUp.counting;
       if (counting?.beat !== this.counting?.beat || counting?.of !== this.counting?.of) this.counting = counting;
     }
     this.wakeLock?.want(this.playing || this.calibration !== null);
-    this.wake();
   }
   private readonly onVisibility = () => {
     if (!document.hidden) return;
@@ -520,11 +682,15 @@ export class PlayAlong extends LitElement {
   private readonly onFrame = (stamp: number) => {
     this.request = 0;
     const { view, timeline } = this;
-    if (!view || !timeline) return;
+    if (!view || !timeline || this.player !== this.bound) return;
     const now = stamp / 1000, dt = clamp((stamp - this.last) / 1000, 0, 0.05);
     this.last = stamp;
     let time = now;
-    if (this.keepUp) {
+    if (this.led) {
+      this.sync();
+      view.receive(this.playerEstimate(now));
+      view.prompt = this.playing ? null : 'Start again here';
+    } else if (this.keepUp) {
       const own = this.keepUp.estimate(now);
       // While something listens, the cursor is the listener's: where the synth is goes only to the marker and the words.
       if (!this.microphone) view.receive(own);
@@ -549,9 +715,14 @@ export class PlayAlong extends LitElement {
       if (this.auto !== this.rehearsal.auto) this.auto = this.rehearsal.auto;
     }
     // A paused simulation stands still, cursor and all.
-    if (this.keepUp || (this.playing && !this.opening)) view.frame(time, dt);
+    if (this.led || this.keepUp || (this.playing && !this.opening)) view.frame(time, dt);
     else view.draw();
     this.status = this.describe(view);
+    if (this.player && !this.led) {
+      // The readout and the rail follow whoever plays, a sixteenth at a time.
+      const told = `${Math.floor(view.cursor.beat * 4)}`;
+      if (told !== this.told) { this.told = told; this.player.requestUpdate(); }
+    }
     if (this.playing || this.microphone || view.moving || now < this.drawUntil) this.request = requestAnimationFrame(this.onFrame);
   };
   private describe(view: PlayAlongView): string {
@@ -559,7 +730,8 @@ export class PlayAlong extends LitElement {
     const bar = timeline.bars[barAt(timeline.bars, cursor.beat + 0.03)]!.label;
     if (this.settings.mode === 'loopback') return this.describeLoopback(view, bar);
     if (this.settings.mode === 'microphone') return this.describeMicrophone(view, bar);
-    if (this.keepUp) return this.loading ? 'Getting the sound ready…' : this.counting ? `Counting in to ${lower(bar)}` : bar;
+    if (this.led && !this.loading && !this.counting && this.player!.playback?.mediaPhase === 'pre-roll' && this.playing) return 'The recording has not reached the first bar yet';
+    if (this.led || this.keepUp) return this.loading ? 'Getting the sound ready…' : this.counting ? `Counting in to ${lower(bar)}` : bar;
     const { player } = this.rehearsal!;
     if (!this.playing) return player.finished ? 'Finished' : player.heading !== null ? `The player will start from ${lower(timeline.bars[player.heading]!.label)}` : this.clock ? 'Paused' : 'Press Play to watch a simulated player';
     return `Player: ${player.doing}. Cursor: ${this.sureness(view)}.`;
@@ -573,7 +745,7 @@ export class PlayAlong extends LitElement {
     if (this.calibration) return this.taps === null ? 'Getting the microphone ready…'
       : this.taps < TapCalibration.taps ? `Tap any key ${TapCalibration.taps} times, about once a second, so the microphone hears it. ${this.taps} so far.` : 'Working it out…';
     if (this.opening) return 'Getting the microphone ready…';
-    if (!this.playing) return `Press Listen, then start from ${lower(bar)}.${this.settings.micLag === null ? ' Calibrate once for the best timing.' : ''}`;
+    if (!this.playing) return `Press ${this.player ? 'Play to listen' : 'Listen'}, then start from ${lower(bar)}.${this.settings.micLag === null ? ' Calibrate once for the best timing.' : ''}`;
     return view.cursor.waiting ? `Listening. Start from ${lower(bar)} when you are ready.` : `${bar}. The cursor is ${this.sureness(view)}.`;
   }
 
@@ -624,7 +796,10 @@ export class PlayAlong extends LitElement {
         ${this.counting ? html`<div class="count"><b>${this.counting.beat}</b></div>` : nothing}
         ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       </div>
-      <div class="words"><p class="status">${this.status}</p><div class="key">${this.key()}</div></div>
+      <div class="words">${this.player ? html`<span class="steps">
+          <button type="button" class="previous" ?disabled=${!ready} aria-label="Previous bar" title="Previous bar (←)" @click=${() => this.step(-1)}>${PREVIOUS}</button>
+          <button type="button" class="next" ?disabled=${!ready} aria-label="Next bar" title="Next bar (→)" @click=${() => this.step(1)}>${NEXT}</button>
+        </span>` : nothing}<p class="status">${this.status}</p><div class="key">${this.key()}</div></div>
       ${this.notice ? html`<p class="notice" role="alert">${this.notice}</p>` : nothing}
       ${loopback || microphone ? html`<div class="bar acts">
         <label class="level">Microphone <meter min="-80" max="0" low="-65" high="-50" optimum="-20" .value=${this.level ?? -80}></meter> <span>${this.level === null ? 'off' : `${Math.round(this.level)} dB`}</span></label>
@@ -638,8 +813,9 @@ export class PlayAlong extends LitElement {
         ${ACTIONS.map(([action, label]) => html`<button type="button" ?disabled=${!ready} @click=${() => this.act(action)}>${label}</button>`)}
         <button type="button" ?disabled=${!ready} @click=${() => this.act(this.halted ? 'carry' : 'stop')}>${this.halted ? 'Carry on' : 'Stop playing'}</button>
         ${this.option('truth', 'Show true place')}
+        ${this.player ? this.option('sound', 'Sound') : nothing}
       </div>` : nothing}
-      <div class="bar foot">
+      ${this.player ? nothing : html`<div class="bar foot">
         <span class="group">
           <button type="button" class="previous" ?disabled=${!ready} aria-label="Previous bar" title="Previous bar" @click=${() => this.step(-1)}>${PREVIOUS}</button>
           <button type="button" class="play" ?disabled=${!ready} @click=${this.toggle}>${microphone ? (this.playing ? 'Stop' : 'Listen') : this.playing ? 'Pause' : 'Play'}</button>
@@ -653,7 +829,7 @@ export class PlayAlong extends LitElement {
           <button type="button" ?disabled=${!ready} aria-label="Faster" @click=${() => this.setTempo(this.bpm + TEMPO_STEP)}>+</button>
         </span>
         ${loopback || microphone ? nothing : html`<span class="group">${this.option('sound', 'Sound')}${simulated ? nothing : this.option('click', 'Click')}</span>`}
-      </div>`;
+      </div>`}`;
   }
 }
 declare global { interface HTMLElementTagNameMap { 'mnx-play-along': PlayAlong } }

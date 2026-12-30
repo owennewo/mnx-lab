@@ -2,6 +2,7 @@
 // repeat the cursor is on, with the edits not saved yet; Edit comes back to the bar Follow reached, or
 // to the very note when it did not move. The keyboard goes with it. The last mode opens the next piece.
 // A phone fits both, and a device that only plays offers Score instead of Edit and still keeps the bar.
+// The page's one player is under both: its footer leads Follow, or works whoever plays instead of it.
 // Its own private library. Usage: npm run smoke:edit-follow
 import { chromeBin, TEST_BROWSER_FLAGS } from './chromeBin.mjs';
 import os from 'node:os';
@@ -27,7 +28,7 @@ async function ingest(id) {
 }
 const first = await ingest('FollowOne'), second = await ingest('FollowTwo');
 const profile = await fs.mkdtemp(`${os.tmpdir()}/mnx-edit-follow-browser-`);
-const chrome = spawn(chromeBin(), [...TEST_BROWSER_FLAGS, '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
+const chrome = spawn(chromeBin(), [...TEST_BROWSER_FLAGS, '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
   '--window-size=1280,800', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
 let ws;
 try {
@@ -96,20 +97,21 @@ try {
   await press('Follow');
   await wait(following);
   const from = await c.evaluate(`${follow}.bar`);
-  // The keys are Follow's now: an arrow is a bar, and nothing reaches the score under it.
-  const before = await c.evaluate(cursor);
+  // The keys are Follow's now: an arrow is a bar, for the player under both.
   await key('ArrowLeft', 37); await key('ArrowLeft', 37);
   await wait(`${follow}.bar === ${from - 2}`);
-  assert.equal(await c.evaluate(cursor), before, 'a key meant for Follow moved the cursor under it');
+  await wait(`${player}.scorePosition?.ordinal === ${from - 2}`);
   // Another way of following stays in the bar.
   await c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === 'Simulated').click()`);
   await wait(`${follow}.settings.mode === 'simulated'`);
   assert.equal(await c.evaluate(`${follow}.bar`), from - 2, 'another mode went back to the start');
   await c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === 'Keep up').click()`);
   await wait(`${follow}.settings.mode === 'keep-up' && ${follow}.bar === ${from - 2}`);
-  // Played on from there, the bar it reaches is the bar Edit opens at, and the sound stops.
+  // Played on from there, the bar it reaches is the bar Edit opens at.
   await key('Space', 32, ' ');
   await wait(`${follow}.playing && ${follow}.bar === ${from - 1}`);
+  await key('Space', 32, ' ');
+  await wait(`!${follow}.playing`);
   await press('Edit');
   await wait(`!${follow} && ${place} === ${from - 1}`);
   await wait(`${player}.scorePosition?.ordinal === ${from - 1}`);
@@ -118,13 +120,107 @@ try {
   await wait(`!!${viewer}.selection?.cursor && ${inSight}`);
   await shot('edit-follow-edit');
 
-  // ── playing in Edit: Follow opens where the music is, and it stops ────────
-  await c.evaluate(`${player}.toggle()`);
-  await wait(`${player}.playback?.wantsPlayback && ${player}.scorePosition?.ordinal >= ${from}`);
+  // ── the footer in Follow ──────────────────────────────────────────────────
   await press('Follow');
   await wait(following);
-  assert.equal(await c.evaluate(`${player}.playback.wantsPlayback`), false, 'the score went on playing under Follow');
-  assert.ok(await c.evaluate(`${follow}.bar`) >= from, 'Follow did not open where the music was');
+  const tray = selector => `${player}.renderRoot.querySelector(${JSON.stringify(selector)})`;
+  const status = `${follow}.renderRoot.querySelector('.status').textContent`;
+  assert.ok(await c.evaluate(`${player}.getBoundingClientRect().height > 30 && ${follow}.getBoundingClientRect().bottom <= ${player}.getBoundingClientRect().top + 1 && !${follow}.renderRoot.querySelector('.foot')`), 'the footer is not under Follow, or there are two');
+  // The rail chooses the bar; Play counts it in, and the tempo is the footer's.
+  await c.evaluate(`${player}.renderRoot.querySelectorAll('.lane')[2].click()`);
+  await wait(`${follow}.bar === 2 && ${player}.scorePosition.ordinal === 2`);
+  await c.evaluate(`${tray('button.primary')}.click()`);
+  await wait(`!!${follow}.counting && /Counting in to bar 3/.test(${status})`);
+  await shot('follow-footer-count');
+  await wait(`${follow}.playing && !${follow}.counting && ${follow}.view.cursor.beat > ${follow}.timeline.bars[2].from + 0.5`);
+  const apart = await c.evaluate(`Math.abs(${follow}.view.cursor.beat - ${player}.position.toString !== undefined ? Number(${player}.position.num) / Number(${player}.position.den) * 4 - ${follow}.view.cursor.beat : 0)`);
+  assert.ok(Math.abs(apart) < 0.1, `the cursor is ${apart} beats from the sound`);
+  const written = await c.evaluate(`Math.round(${follow}.timeline.bpm)`);
+  await c.evaluate(`${player}.setRate(0.5)`);
+  await wait(`${follow}.bpm === ${Math.round(written / 2)} && ${follow}.view.bpm === ${Math.round(written / 2)} && /${Math.round(written / 2)} bpm/.test(${tray('.field.rate')}.textContent)`);
+  await c.evaluate(`${player}.setRate(1)`);
+  // Another bar while it plays is counted in as well.
+  await c.evaluate(`${player}.renderRoot.querySelectorAll('.lane')[4].click()`);
+  await wait(`${follow}.playing && !!${follow}.counting && ${follow}.bar === 4`);
+  // Stopping goes to the top; the mix opens beside Follow and leaves it up.
+  await c.evaluate(`${tray('button.stop')}.click()`);
+  await wait(`!${follow}.playing && ${follow}.bar === 0`);
+  await c.evaluate(`${tray('[data-mix-open]')}.click()`);
+  await wait(`!!${piece}.querySelector('mnx-studio-mix') && !!${follow} && ${follow}.getBoundingClientRect().right <= ${piece}.querySelector('mnx-studio-mix').getBoundingClientRect().left + 1`);
+  await shot('follow-footer-mix');
+  await c.evaluate(`${tray('[data-mix-open]')}.click()`);
+  await c.evaluate(`${tray('[data-layer=click]')}.click()`);
+  await wait(`${player}.layers.click === true`);
+  // A loop goes round in Follow.
+  await c.evaluate(`${player}.setLoopBars({ first: 1, last: 1 }); ${player}.setRate(2); ${player}.play()`);
+  await wait(`${player}.snapshot.loop?.k >= 2 && ${follow}.bar === 1`);
+  await shot('follow-footer-loop');
+  await c.evaluate(`${player}.pause(); ${player}.setLoopBars(null); ${player}.setRate(1)`);
+
+  // ── a recording leads: the cursor is where it is, at the tempo it takes ───
+  await c.evaluate(`(() => {
+    const bars = ${player}.performance.measures.length, rate = 8000, frames = Math.round(rate * (1 + bars * 1.2)), b = new DataView(new ArrayBuffer(44 + frames * 2));
+    const text = (at, s) => [...s].forEach((ch, i) => b.setUint8(at + i, ch.charCodeAt(0)));
+    text(0, 'RIFF'); b.setUint32(4, 36 + frames * 2, true); text(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true);
+    b.setUint32(24, rate, true); b.setUint32(28, rate * 2, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); text(36, 'data'); b.setUint32(40, frames * 2, true);
+    Object.assign(${page}, { recordings: [{ id: 'take', kind: 'audio', name: 'Take', media: new Blob([b.buffer], { type: 'audio/wav' }), syncpoints: Array.from({ length: bars + 1 }, (_, i) => [i, 0.5 + i * 1.2]) }] });
+  })()`);
+  await wait(`!!${tray('[data-layer=recording]')}`);
+  await c.evaluate(`${tray('[data-layer=recording]')}.click()`);
+  // 1.2 s for a bar of four is 200 to the minute, whatever is written.
+  await wait(`${player}.sourceId === 'take' && !${player}.playback.loading && ${follow}.bpm === 200`);
+  await c.evaluate(`${player}.renderRoot.querySelectorAll('.lane')[2].click()`);
+  await wait(`${follow}.bar === 2`);
+  await c.evaluate(`${tray('button.primary')}.click()`);
+  await wait(`${player}.playback.state === 'playing' && ${follow}.playing && ${follow}.bar === 3`);
+  const behind = await c.evaluate(`(${player}.playback.mediaTime - 0.5) / 1.2 * 4 - ${follow}.view.cursor.beat`);
+  assert.ok(Math.abs(behind) < 0.3, `the cursor is ${behind} beats from the recording`);
+  // Stopped part way, it takes the bar again from its start.
+  await c.evaluate(`${player}.pause()`);
+  await wait(`!${follow}.playing`);
+  await shot('follow-footer-recording');
+  const again = await c.evaluate(`${follow}.bar`);
+  await c.evaluate(`${player}.play().then(() => ${follow}.bar)`).then(bar => assert.equal(bar, again));
+  await wait(`${player}.playback.state === 'playing'`);
+  await c.evaluate(`${player}.pause(); ${tray('[data-layer=recording]')}.click()`);
+  await wait(`${player}.sourceId === 'synth' && !${player}.playback.loading`);
+
+  // ── someone else plays: the same footer works them, and makes no sound ────
+  const way = word => c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === '${word}').click()`);
+  await way('Microphone');
+  await wait(`${tray('button.primary')}.title === 'Listen' && ${tray('[data-layer=click]')}.disabled && ${tray('[data-layer=synth]')}.disabled`);
+  await c.evaluate(`${player}.renderRoot.querySelectorAll('.lane')[3].click()`);
+  await wait(`${follow}.bar === 3 && /start from bar 4/.test(${status}) && ${tray('.lane[aria-current]')} === ${player}.renderRoot.querySelectorAll('.lane')[3]`);
+  await c.evaluate(`${tray('.loop .toggle')}.click()`);
+  await wait(`${player}.loop?.first === 3 && ${follow}.listened.bars.length === 1`);
+  await shot('follow-footer-microphone');
+  await c.evaluate(`${tray('button.primary')}.click()`);
+  await wait(`${follow}.playing && ${tray('button.primary')}.title === 'Stop listening' && !!${follow}.microphone`);
+  assert.equal(await c.evaluate(`${player}.playback.wantsPlayback`), false, 'the synth played into the microphone');
+  await c.evaluate(`${tray('button.primary')}.click()`);
+  await wait(`!${follow}.playing && !${follow}.microphone`);
+  await c.evaluate(`${tray('.loop .toggle')}.click()`);
+  await way('Simulated');
+  await wait(`${tray('.loop .toggle')}.disabled`);
+  await key('Space', 32, ' ');
+  await wait(`${follow}.playing && ${follow}.view.cursor.beat > ${follow}.timeline.bars[3].from + 0.5`);
+  await way('Keep up');
+  await wait(`${player}.performer === null && !${follow}.playing`);
+  await press('Edit');
+  await wait(`!${follow} && ${player}.tempo === null && !${player}.countedIn`);
+
+  // ── playing in Edit: Follow opens where the music is, and it plays on ─────
+  await c.evaluate(`${page}.editor.handleIntent({ type: 'goToPerformed', ordinal: 1, onset: [0, 1] }); ${player}.toggle()`);
+  await wait(`${player}.playback?.wantsPlayback && ${player}.scorePosition?.ordinal >= 1`);
+  await press('Follow');
+  await wait(following);
+  await wait(`${follow}.playing && ${follow}.bar >= 1 && ${follow}.bar === ${player}.scorePosition?.ordinal`);
+  await press('Edit');
+  await wait(`!${follow}`);
+  assert.equal(await c.evaluate(`${player}.playback.wantsPlayback`), true, 'going back to Edit stopped the music');
+  await c.evaluate(`${player}.pause()`);
+  await press('Follow');
+  await wait(following);
 
   // ── a panel is Edit's; the save panel is reached from Follow ──────────────
   assert.equal(await c.evaluate(`!!${piece}.querySelector('button.edit-piece') || !!${frame}.querySelector('.btn.tool')`), false, 'Follow offers the score’s tools');
@@ -159,6 +255,11 @@ try {
   await wait(following);
   for (let bar = 1; bar <= 12; bar++) { await c.evaluate(`${follow}.renderRoot.querySelector('.next').click()`); await wait(`${follow}.bar === ${bar}`); }
   await shot('edit-follow-phone');
+  await c.evaluate(`${tray('[data-mix-open]')}.click()`);
+  await wait(`!!${piece}.querySelector('mnx-studio-mix')`);
+  assert.equal(await c.evaluate(`(r => ${piece}.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('mnx-studio-mix, mnx-play-along')?.localName)(${piece}.querySelector('mnx-studio-mix').getBoundingClientRect())`), 'mnx-studio-mix', 'the mix is under Follow on a phone');
+  await shot('follow-footer-phone-mix');
+  await c.evaluate(`${tray('[data-mix-open]')}.click()`);
   assert.equal(await c.evaluate(`document.documentElement.scrollWidth > innerWidth || ${follow}.scrollWidth > innerWidth`), false, 'the page overflows a phone sideways');
   await c.evaluate(`${mode('Score')}.click()`);
   await wait(`!${follow} && ${player}.scorePosition?.ordinal === 12 && ${inSight}`);

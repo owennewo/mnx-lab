@@ -73,10 +73,11 @@ import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoom
  * the score left it a sliver there. Nothing may cover the video, since a covered
  * video refuses to play, so a side panel lies over the score only.
  *
- * A host may lay something else over all of it under the tools row (slot `cover`, shown
- * while `covered`): studio's play-along view. The score, its panels and the player stay
- * mounted and laid out underneath, but take no pointer and no key, so coming back costs
- * nothing. The tools row shows even when focused, since it holds the way back.
+ * A host may lay something else over the score (slot `cover`, shown while `covered`): studio's
+ * play-along view. The score stays mounted and laid out underneath, but takes no pointer and no
+ * key, so coming back costs nothing. The video, a side panel and the player are both views' and
+ * stay in reach; the lyrics are the score's, and are put away. Both strips show even when
+ * focused, since they hold the way back and the transport.
  *
  * The progress line reads the slotted `<mnx-player>`: its
  * `playback-state-changed` frames bubble through the frame. The player is the
@@ -146,7 +147,7 @@ export class ScoreFrame extends LitElement {
 
   /** Whether the strips are hidden — the host's to pin (see the note above). */
   @property({ type: Boolean, reflect: true }) focused = false;
-  /** The `cover` slot lies over the score, its panels and the player. */
+  /** The `cover` slot lies over the score; the video, the side panels and the player stay in reach. */
   @property({ type: Boolean, reflect: true }) covered = false;
   /** A shortcut the host binds to the same toggle, printed in the mark's tooltip. */
   @property({ attribute: 'focus-shortcut' }) focusShortcut = '';
@@ -285,7 +286,9 @@ export class ScoreFrame extends LitElement {
          document's. */
       .body { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
       .cover { position: absolute; inset: 0; z-index: 6; }
-      .cover[hidden] { display: none; }
+      /* Over the score, and under a side panel that lies over both (stacked). */
+      :host([covered]) .pane { isolation: isolate; }
+      .cover[hidden], slot[hidden] { display: none; }
       ::slotted([slot='cover']) { position: absolute; inset: 0; }
       .workspace { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
       .video-pane { display: flex; flex-direction: column; flex: none; width: var(--video-width); min-width: 200px; overflow: auto; }
@@ -1139,17 +1142,18 @@ export class ScoreFrame extends LitElement {
   }
 
   private bottomStrip() {
-    return html`<div class="strip bottom" ?inert=${this.covered}>
+    return html`<div class="strip bottom">
       <slot name="player"></slot>
     </div>`;
   }
 
   render() {
+    const lyrics = this.lyricsShown && !this.covered;
     return html`
       ${this.focused && !this.covered ? nothing : this.topStrip()}
       <div class="body">
-      <div class="workspace" ?inert=${this.covered}>
-        <aside class=${this.videoOpen ? 'video-pane' : 'video-pane lyrics-alone'} aria-label=${!this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!this.videoOpen && !this.lyricsShown}
+      <div class="workspace">
+        <aside class=${this.videoOpen ? 'video-pane' : 'video-pane lyrics-alone'} aria-label=${!lyrics ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!this.videoOpen && !lyrics}
           style="--video-width: ${this.videoWidth}px; --video-height: ${this.videoHeight}px">
           <div class="video-surface" ?hidden=${this.player?.playback?.kind !== 'youtube'}></div>
           ${this.player?.renderYouTubeError() ?? nothing}
@@ -1158,29 +1162,29 @@ export class ScoreFrame extends LitElement {
             <button class="btn ghost" @click=${() => { this.player?.pause(); void this.player?.selectSource('synth'); }}>Close video</button>
           </div>
           ${this.player?.renderYouTubeNotice() ?? nothing}
-          <slot name="lyrics" @slotchange=${this.onLyricsSlot}></slot>
+          <slot name="lyrics" ?hidden=${this.covered} @slotchange=${this.onLyricsSlot}></slot>
         </aside>
         <div class="video-divider" role="separator" tabindex="0" aria-label="Video pane width" aria-orientation="vertical"
           aria-valuemin="200" aria-valuemax=${Math.round(this.videoMaximum)} aria-valuenow=${Math.round(this.videoWidth)}
-          ?hidden=${!this.videoOpen && !this.lyricsShown} @pointerdown=${this.dragVideo} @keydown=${this.resizeVideoKey}></div>
+          ?hidden=${!this.videoOpen && !lyrics} @pointerdown=${this.dragVideo} @keydown=${this.resizeVideoKey}></div>
         <div class="stage">
           <div class="pane">
-            <div class="score"><slot @slotchange=${this.onScoreSlot}></slot></div>
-            ${this.focusMark()}
-            ${this.hasPerformance && this.focused
+            <div class="score" ?inert=${this.covered}><slot @slotchange=${this.onScoreSlot}></slot></div>
+            ${this.covered ? nothing : this.focusMark()}
+            <div class="cover" ?hidden=${!this.covered}><slot name="cover"></slot></div>
+            ${this.hasPerformance && this.focused && !this.covered
               ? html`<div class="progress" aria-hidden="true"><div style="width: ${this.progress * 100}%"></div></div>`
               : nothing}
           </div>
           <slot name="side"></slot>
         </div>
       </div>
-      ${this.focused ? nothing : this.bottomStrip()}
-      <div class="cover" ?hidden=${!this.covered}><slot name="cover"></slot></div>
+      ${this.focused && !this.covered ? nothing : this.bottomStrip()}
       </div>
       <!-- The player is the host's light-DOM child in both poses: unmounting
            it would tear down its transport. Focused, it is parked here, out of
            the flow, and the progress line speaks for it. -->
-      ${this.focused ? html`<div hidden><slot name="player"></slot></div>` : nothing}
+      ${this.focused && !this.covered ? html`<div hidden><slot name="player"></slot></div>` : nothing}
     `;
   }
 }

@@ -84,6 +84,11 @@ export interface Estimate {
   readonly notes: readonly { readonly id: string; readonly result: 'heard' | 'missed' }[];
 }
 
+/** The same score, of which only these bars will be played: nothing outside them is listened for, and the first is the top. */
+export function barsOnly(score: FollowScore, first: number, last: number): FollowScore {
+  const bars = score.bars.slice(first, last + 1), from = bars[0]?.from ?? 0, end = bars.at(-1)?.to ?? score.end;
+  return { bars, end, tempo: score.tempo, notes: score.notes.filter(n => n.beat > from - 1e-6 && n.beat < end - 1e-6) };
+}
 /** The written tempo at a beat, relative to the opening one. */
 export function tempoScaleAt(score: Pick<FollowScore, 'tempo'>, beat: Beat): number {
   let scale = 1;

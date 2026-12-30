@@ -17,15 +17,37 @@ The piece page has a switch between the two renderers (**Score** and **Follow** 
 only plays). The last one used opens the next piece, whichever piece it is, on that browser
 (`mnx-studio.mode`).
 
-- **Follow lies over the score** (`mnx-score-frame`'s `cover` slot). The score, the editor and the
-  player stay as they were underneath, paused and out of reach of keys and pointers.
+- **Follow lies over the score** (`mnx-score-frame`'s `cover` slot). The score and the editor stay as they
+  were underneath, out of reach of keys and pointers. The player's footer, a recording's video and the Mix and
+  recordings panels stay in reach. The lyrics are put away.
+- **One player is under both** (`<mnx-player>`, given to Follow as `player`), so music goes on playing across the
+  switch in Keep up. Entering one of the other ways pauses it.
 - It is given **the page's own document**, so edits not saved yet are in it.
 - **The bar goes both ways**, as a place in the performance: on the second playing of a repeat,
   Follow opens on the second playing. Coming back from the bar it opened at leaves the cursor on its
   note; from another, the cursor goes to that bar's first note.
 - Changing how you follow keeps the bar too.
-- Follow plays the synth or listens. It does not play a piece's recordings.
-- A panel (Edit piece, Keys, Save) belongs to the score, so opening Save from Follow goes to Edit.
+- Edit piece, Keys and Save belong to the score, so opening one from Follow goes to Edit.
+
+### The footer in Follow
+
+| Control | Keep up | Microphone |
+|---|---|---|
+| Play | Counts in from the start of the bar, then plays | Listen, and stop listening |
+| Bar, beat and rail | Where the music is; a press goes there, counted in again if playing | Where you are heard to be; a press is a new start there |
+| Speed | The speed played, with the bpm it comes to | The tempo you mean to play at; another is a new start |
+| Loop | Goes round, with its count-in, repeats and speed trainer | Only its bars are listened for, so playing them again goes back to the first. The options do nothing |
+| Synth, recordings, click | Sound as in Edit | Off, because the microphone would hear them |
+
+- **A recording is not counted in**: it starts at the bar, and plays its own opening before the first one. The bpm is
+  what the recording takes the piece at, from its length between the first bar and the last.
+- **With a loop on**, the loop's own count-in setting is what counts.
+- Loopback and Simulated use the footer as Microphone does, without the loop, which they cannot play.
+- Previous and next bar are beside the status, because a bar on the rail is small on a phone. The arrow keys do the same.
+- In the ways other than Keep up, `<mnx-play-along>` is the player's `performer` (`PlayerPerformer` in
+  [Player.ts](../src/elements/Player.ts)): the player makes no sound, its controls work the performer, and its
+  readout shows the performer's place.
+- `#/play` has no `<mnx-player>` under it, so it keeps a small row of controls of its own and its own synth (`KeepUp`).
 
 ## The parts
 
@@ -113,7 +135,7 @@ You play, and the follower finds you. **Listen** opens the microphone and tells 
 and the tempo; the cursor waits there for the first note. There is no count-in and no click, which the
 microphone would hear. How it listens is under Loopback, below.
 
-- A bar button, or another tempo, is a **new start**: a new follower at that bar, waiting for its first note,
+- A bar button, another tempo or another loop is a **new start**: a new follower at that bar, waiting for its first note,
   with the microphone still open. It is not news given to the one that is following.
 - **Stop** closes the microphone, as does leaving the page or the mode. The next start is from the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
