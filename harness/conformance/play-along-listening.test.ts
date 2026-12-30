@@ -8,6 +8,7 @@ import { performanceToStream } from '../../src/audio/contractStream.ts';
 import { hostSetup } from '../../src/audio/hostSetup.ts';
 import { ONSET, OnsetDetector, type Onset } from '../../src/audio/noteOnsets.ts';
 import { compilePerformance } from '../../src/audio/performance.ts';
+import { TapDetector } from '../../src/audio/tapOnsets.ts';
 import type { Estimate } from '../../src/follow/contract.ts';
 import { typicalLag } from '../../src/follow/lag.ts';
 import { ScoreFollower } from '../../src/follow/scoreFollower.ts';
@@ -85,6 +86,26 @@ describe('calibrating', () => {
   it('says nothing when too little was heard, or nothing agrees', () => {
     expect(typicalLag(played, played.slice(0, 5))).toBeNull();
     expect(typicalLag(played, played.map((n, i) => ({ midi: n.midi, time: n.time + ((i * 7) % 16) * 0.027 })))).toBeNull();
+  });
+});
+
+describe('hearing taps', () => {
+  /** Clicks at these times and strengths, over hum and hiss, as blocks from the microphone. */
+  const hear = (clicks: readonly (readonly [number, number])[], hum = 0.05) => {
+    const detector = new TapDetector(RATE), sound = Float32Array.from({ length: 3 * RATE }, (_, i) => hum * Math.sin(i * 2 * Math.PI * 100 / RATE) + 0.0005 * Math.sin(i * i));
+    for (const [at, loud] of clicks) for (let i = 0; i < 400; i++) sound[Math.round(at * RATE) + i]! += loud * Math.sin(i * i) * Math.exp(-i / 60);
+    const found: number[] = [];
+    for (let end = 512; end <= sound.length; end += 512) found.push(...detector.push(sound.subarray(end - 512, end), end / RATE));
+    return found;
+  };
+  it('times each to a few milliseconds, over a hum louder than they are', () => {
+    const found = hear([[0.5, 0.04], [1.3, 0.04], [2.1, 0.04]]);
+    expect(found).toHaveLength(3);
+    [0.5, 1.3, 2.1].forEach((at, i) => expect(Math.abs(found[i]! - at)).toBeLessThan(0.004));
+  });
+  it('takes the key coming up for part of the tap, and hears nothing in a steady sound', () => {
+    expect(hear([[0.5, 0.2], [0.59, 0.1]])).toHaveLength(1);
+    expect(hear([])).toEqual([]);
   });
 });
 

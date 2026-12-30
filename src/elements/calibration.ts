@@ -1,8 +1,12 @@
 /**
- * Measures how late the microphone hears the synth, beyond what the browser says of its own delays
- * (docs/play-along.md, Calibration): plays a passage for about ten seconds and compares when each
- * note should have sounded with when it was heard.
+ * Measures how late sound is heard, beyond what the browser says of its own delays
+ * (docs/play-along.md, Calibration), by comparing sounds whose time is known with when the
+ * microphone heard them. `Calibration` plays a passage for about ten seconds: speakers and
+ * microphone together. `TapCalibration` has the person tap a key: the microphone alone.
  */
+import { ClockMatch, type MicrophoneBlock } from '../audio/clockMatch.ts';
+import { Microphone } from '../audio/native/microphone.ts';
+import { TapDetector } from '../audio/tapOnsets.ts';
 import { compilePerformance } from '../audio/performance.ts';
 import { NativeHostPort } from '../audio/native/hostPort.ts';
 import type { HeardNote } from '../follow/contract.ts';
@@ -59,6 +63,64 @@ export class Calibration {
       if (signal.aborted) return null;
       throw error;
     } finally { keepUp?.dispose(); microphone?.close(); }
+  }
+  cancel() { this.ending.abort(); }
+}
+
+/** Taps asked for; seconds that must pass between two of them; and to wait for the last to be heard. */
+const TAPS = 10, APART = 0.55, LAST = 0.6;
+
+export class TapCalibration {
+  static readonly taps = TAPS;
+  private readonly ending = new AbortController();
+  private readonly tapped: HeardNote[] = [];
+  private listening = false;
+  private done = () => {};
+  /** `count`: how many taps it has, from 0 when it is ready for the first. */
+  constructor(private readonly level: (db: number) => void, private readonly count: (taps: number) => void) {}
+  /** A key went down, or a finger, at `time` (`event.timeStamp`, in seconds). */
+  tap(time: number) {
+    const { tapped } = this;
+    // Closer together, one tap could be taken for the next.
+    if (!this.listening || tapped.length >= TAPS || time - (tapped.at(-1)?.time ?? -Infinity) < APART) return;
+    tapped.push({ time, midi: 0 });
+    this.count(tapped.length);
+    if (tapped.length === TAPS) setTimeout(this.done, LAST * 1000);
+  }
+  /** From a user gesture. The delay in seconds; null if it was cancelled. Rejects with something to tell the person. */
+  async run(): Promise<number | null> {
+    const { signal } = this.ending, { port1, port2 } = new MessageChannel(), clock = new ClockMatch(Infinity), heard: number[] = [];
+    let microphone: Microphone | null = null;
+    try {
+      let lost = () => {}, detector: TapDetector | null = null, ahead = 0, power = 0, measured = 0;
+      const finished = new Promise<void>((resolve, reject) => {
+        this.done = resolve;
+        lost = () => reject(new Error('The microphone was disconnected.'));
+        signal.addEventListener('abort', () => resolve());
+      });
+      finished.catch(() => {});
+      microphone = await Microphone.open(port1, () => lost());
+      if (signal.aborted) return null;
+      const { sampleRate, latency } = microphone;
+      port2.onmessage = ({ data: { end, samples } }: MessageEvent<MicrophoneBlock>) => {
+        ahead = clock.observe(end / sampleRate, performance.now() / 1000);
+        heard.push(...(detector ??= new TapDetector(sampleRate)).push(samples, end / sampleRate));
+        for (const v of samples) power += v * v;
+        measured += samples.length;
+        if (measured >= sampleRate / 4) { this.level(10 * Math.log10(power / measured + 1e-12)); power = measured = 0; }
+      };
+      this.listening = true;
+      this.count(0);
+      await finished;
+      if (signal.aborted) return null;
+      // The clocks are matched best at the end, when most has arrived.
+      const lag = typicalLag(this.tapped, heard.map(time => ({ time: time + ahead - latency, midi: 0 })));
+      if (lag === null) throw new Error('The taps were not heard clearly enough to calibrate. Tap harder or nearer the microphone, and try again somewhere quieter.');
+      return lag;
+    } catch (error) {
+      if (signal.aborted) return null;
+      throw error;
+    } finally { this.listening = false; port2.close(); microphone?.close(); }
   }
   cancel() { this.ending.abort(); }
 }

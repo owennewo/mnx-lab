@@ -94,6 +94,7 @@ const BY_HAND: Record<string, string> = {
   'moving-hand': '002341000113412410021040231',
   'slow-thumb-busy-fingers': '13410201042000041034123003012',
   'semiquavers-and-triplets': '0310132310133010201030102103201401410410230104102103',
+  'ukulele-picking': '300300030000002000001012101321310131',
 };
 describe('the guess for a score', () => {
   it('mostly agrees with the hand-set fingering of the passages', async () => {
