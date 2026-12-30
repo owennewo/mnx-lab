@@ -17,6 +17,7 @@ export class PlayAlongView {
   calm = false;
   prompt: string | null = null;
   truth: Beat | null = null;
+  bpm = 120;
   private readonly painter: Painter;
   private readonly marks = new Map<string, number | 'missed'>();
   private layout: Layout | null = null;
@@ -89,7 +90,7 @@ export class PlayAlongView {
   draw() {
     if (!this.layout || !this.palette) return;
     this.painter.paint(this.layout, {
-      cursor: this.cursor, marks: this.marks, now: this.now, palette: this.palette, calm: this.calm, prompt: this.prompt, truth: this.truth, show: this.options,
+      cursor: this.cursor, marks: this.marks, now: this.now, palette: this.palette, calm: this.calm, prompt: this.prompt, truth: this.truth, bpm: this.bpm, show: this.options,
       camera: this.layout.camera(this.cursor.beat) + this.offset,
     });
   }

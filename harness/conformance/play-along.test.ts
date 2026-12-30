@@ -60,6 +60,12 @@ describe('the timeline', () => {
     expect(timeline.bars.map(b => [b.from, b.to])).toEqual([[0, 1], [1, 4]]);
     expect(timeline.pulses.map(p => [p.from, p.count])).toEqual([[0, 1], [1, 1], [2.5, 2]]);
   });
+  it('numbers bars as the score does: a pickup is 0, and the bar after it is 1', () => {
+    const line = [quarter(1, 'E', 4)];
+    const { timeline } = read(score([{ global: { ...time(1, 4), number: 0, repeatStart: {} }, content: line }, { global: { repeatEnd: { times: 2 } }, content: line }, { content: line }]));
+    expect(timeline.bars.map(b => [b.number, b.pass, b.label])).toEqual([
+      [0, null, 'Bar 0'], [1, null, 'Bar 1'], [0, '2nd time', 'Bar 0, 2nd time'], [1, '2nd time', 'Bar 1, 2nd time'], [2, null, 'Bar 2']]);
+  });
   it('strikes a tied note once, and it rings for both', () => {
     const { timeline } = read(score([
       { global: time(2, 4), content: [quarter(1, 'E', 4, { id: 'a', ties: [{ target: 'b' }] }), quarter(1, 'E', 4, { id: 'b' })] },

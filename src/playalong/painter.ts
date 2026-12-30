@@ -45,6 +45,8 @@ export interface Scene {
   /** Where play would start again, when that is not simply where the cursor is. */
   prompt: string | null;
   truth: Beat | null;
+  /** The tempo play is set to, at the score's opening one. */
+  bpm: number;
   show: Show;
 }
 
@@ -103,15 +105,16 @@ export class Painter {
       g.globalAlpha = 1;
     }
 
-    // The count under the strings, and a mark at each part of a beat.
+    // The count under the strings, and a mark at each part of a beat. The first beat of a bar says which bar.
     for (let i = lastFrom(t.pulses, (s.camera - 200) / Math.max(1, X(1) - X(0))); i < t.pulses.length; i++) {
       const p = t.pulses[i]!, x = X(p.from);
       if (x > x1) break;
       if (X(p.to) < x0) continue;
-      this.line(x, top - 8, x, bottom + 8, C.beat, 1.5);
+      g.setLineDash([2, 5]); this.line(x, top - 8, x, bottom + 8, C.beat, 1.5); g.setLineDash([]);
       const since = cur.beat + 0.03 - p.from, on = since >= 0 && since < p.to - p.from && !cur.waiting;
       const size = on && !s.calm ? 1 + 0.45 * Math.exp(-since / 0.3) : 1;
-      this.text(String(p.count), x, bottom + 31, 14 * size, on ? 800 : 500, on ? C.ink : C.soft);
+      const bar = t.bars[barAt(t.bars, p.from)]!, first = Math.abs(bar.from - p.from) < 1e-6;
+      this.text(first ? `${bar.number}.${p.count}` : String(p.count), x, bottom + 31, 14 * size, on || first ? 800 : 500, on || first ? C.ink : C.soft);
       if (p.divisions > 6) continue;
       for (let k = 1; k < p.divisions; k++) {
         g.fillStyle = C.soft;
@@ -120,6 +123,7 @@ export class Painter {
     }
     for (const y of lineOf.values()) this.line(Math.max(0, x0), y, Math.min(layout.right, x1), y, C.line, 1);
     this.bars(layout, s, bottom, x0, x1);
+    this.timing(layout, s, bottom + 50, x0, x1);
     if (layout.box) for (const box of t.hand.boxes) if (X(box.beat) < x1 && X(box.beat + box.room) > x0) this.box(layout, box, s);
     if (s.show.tracks) this.tracks(layout, lineOf, s, x0, x1);
 
@@ -242,8 +246,8 @@ export class Painter {
       const start = layout.x(bar.from), edge = start - 14;
       if (edge > x1) break;
       if (layout.x(bar.to) < x0) continue;
-      if (i) this.line(edge, top, edge, bottom, C.ink, 1.5);
-      let x = start - 8;
+      if (i) this.line(edge, top - 10, edge, bottom + 10, C.ink, 2);
+      const x = start - 8;
       const y = head - 44;
       if (s.prompt && i === here && cur.stoppedFor > 0.9) {
         // They have stopped: show where to pick it up again.
@@ -254,11 +258,7 @@ export class Painter {
         g.beginPath(); g.roundRect(x - 2, y - 15, wide + 20, 21, 10.5); g.fill();
         this.text(s.prompt, x + 8, y, 14, 600, '#151515', 'left');
         g.globalAlpha = 1;
-      } else {
-        if (bar.section) x += this.text(bar.section, x, y, 14, 800, C.ink, 'left') + 8;
-        x += this.text(bar.label, x, y, 13, 500, C.soft, 'left') + 8;
-        if (bar.meter) this.text(bar.meter, x, y, 13, 800, C.ink, 'left');
-      }
+      } else if (bar.section) this.text(bar.section, x, y, 14, 800, C.ink, 'left');
       let clear = -Infinity;
       for (const chord of bar.chords) {
         const at = Math.max(clear, layout.x(chord.beat) - 8);
@@ -266,6 +266,33 @@ export class Painter {
       }
     }
     if (layout.right < x1) this.line(layout.right, top, layout.right, bottom, C.ink, 3);
+  }
+
+  /** Under the count: the time signature and the tempo where they change, and which time through a repeat this is. */
+  private timing(layout: Layout, s: Scene, y: number, x0: number, x1: number) {
+    const C = s.palette, { timeline: t } = layout, taken: [number, number][] = [];
+    for (const bar of t.bars) {
+      let x = layout.x(bar.from) - 8;
+      if (x > x1 + 200) break;
+      if (layout.x(bar.to) < x0 - 200 || !(bar.meter || bar.pass)) continue;
+      const from = x;
+      if (bar.meter) x += this.text(bar.meter, x, y, 13, 800, C.ink, 'left') + 8;
+      if (bar.pass) x += this.text(bar.pass, x, y, 13, 500, C.soft, 'left') + 8;
+      taken.push([from, x]);
+    }
+    // A tempo gives way to those: after a short pickup it stands past the next bar's time signature.
+    const tempo = [...(t.tempo[0]?.beat === 0 ? [] : [{ beat: 0, scale: 1 }]), ...t.tempo];
+    for (const { beat, scale } of tempo) {
+      let x = layout.x(beat) - 8;
+      if (x > x1 + 200 || x < x0 - 200) continue;
+      const text = `${Math.round(s.bpm * scale)} bpm`;
+      this.g.font = `500 13px ${FONT}`;
+      const wide = this.g.measureText(text).width + 8;
+      for (const [from, to] of taken) if (x < to && x + wide > from) x = to;
+      taken.push([x, x + wide]);
+      taken.sort((a, b) => a[0] - b[0]);
+      this.text(text, x, y, 13, 500, C.soft, 'left');
+    }
   }
 
   /** A pale line where a finger is down and its string is silent, and a diagonal where it changes string. */
