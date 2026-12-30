@@ -228,6 +228,33 @@ const four = () => read(score(Array.from({ length: 4 }, (_, i) => ({
   ...(i ? {} : { global: { ...time(4, 4), tempos: [{ bpm: 120, value: { base: 'quarter' } }] } }),
   content: [1, 2, 3, 4].map(() => quarter(1, 'E', 4)),
 }))));
+describe('setting off', () => {
+  const DELAY = 0.25, bpm = 60;
+  /** A player at the right tempo from 2 s in, heard DELAY late: the cursor against them, frame by frame. */
+  const opening = (score: ConstructorParameters<typeof ScoreFollower>[0]['score']) => {
+    const follower = new ScoreFollower({ score, from: 0, bpm }), cursor = new CursorMotion(), seen: { at: number; off: number; inside: boolean; waiting: boolean }[] = [];
+    let told = 0;
+    for (let now = 0; now < 4; now += 1 / 60) {
+      for (; told + 0.05 <= now - DELAY; told += 0.05) cursor.receive(follower.hear(told + 0.05, score.notes.filter(n => n.beat + 2 >= told && n.beat + 2 < told + 0.05).map(n => ({ midi: n.midi, time: n.beat + 2 }))));
+      cursor.frame(now, 1 / 60);
+      const at = now - 2, beat = Math.max(0, at);
+      seen.push({ at, off: cursor.beat - beat, inside: beat >= cursor.beat - cursor.back - 0.06 && beat <= cursor.beat + cursor.ahead + 0.06, waiting: cursor.waiting });
+    }
+    return seen;
+  };
+  const notes = [60, 64, 67, 72, 64, 67, 71, 62].map((midi, i) => ({ id: `n${i}`, beat: i * 0.75, duration: 0.75, midi }));
+  const seen = opening({ notes, bars: [{ from: 0, to: 6 }], end: 6, tempo: [{ beat: 0, scale: 1 }] });
+  it('sets off on the first note, and is with the player soon after', () => {
+    expect(seen.filter(s => s.at < 0).every(s => s.waiting && Math.abs(s.off) < 0.02)).toBe(true);
+    expect(seen.find(s => !s.waiting)!.at).toBeLessThan(0.4);
+    expect(Math.max(...seen.filter(s => s.at > 0.55).map(s => Math.abs(s.off)))).toBeLessThan(0.12);
+  });
+  it('keeps the player inside the band from the start', () => {
+    const playing = seen.filter(s => s.at > 0);
+    expect(playing.filter(s => s.inside).length / playing.length).toBeGreaterThan(0.95);
+  });
+});
+
 describe('Keep up', () => {
   it('counts a bar in, then plays at the tempo chosen with the cursor on the sound', async () => {
     const { keepUp, clicks, notes, run, beat } = keepUpRig(four(), 60);

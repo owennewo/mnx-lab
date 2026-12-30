@@ -12,6 +12,10 @@ export interface Ghost { beat: Beat; alpha: number }
 const toward = (dt: number, tau: number) => 1 - Math.exp(-dt / tau);
 /** An estimate older than this is not carried any further forward. */
 const LONGEST_PREDICTION = 0.6;
+/** Setting off, the player is already ahead by the time it is known: for this long (seconds) the cursor may hurry to them. */
+const SETTING_OFF = 0.5;
+/** The tempo is known to about this share, so the band widens by it as an estimate is carried forward. */
+const TEMPO_DOUBT = 0.15;
 
 export class CursorMotion {
   beat: Beat = 0;
@@ -35,13 +39,15 @@ export class CursorMotion {
   /** It changed place in the last frame. */
   jumped = false;
   private rival = 0;
+  /** Seconds left of setting off. */
+  private hurry = 0;
   private latest: Estimate | null = null;
   private seen = new Map<Ghost, number>();
 
   constructor(beat: Beat = 0) { this.reset(beat); }
   reset(beat: Beat) {
     this.beat = beat;
-    this.speed = this.back = this.ahead = this.doubt = this.stopped = this.stoppedFor = this.rival = 0;
+    this.speed = this.back = this.ahead = this.doubt = this.stopped = this.stoppedFor = this.rival = this.hurry = 0;
     this.waiting = true;
     this.alpha = 1;
     this.leaving = null;
@@ -64,7 +70,9 @@ export class CursorMotion {
     this.jumped = false;
     const e = this.latest;
     if (!e || !e.places.length) return;
-    this.waiting = e.phase === 'waiting';
+    const waiting = e.phase === 'waiting';
+    this.hurry = (this.waiting && !waiting) || (this.stoppedFor > 0.3 && e.stopped < 0.3) ? SETTING_OFF : Math.max(0, this.hurry - dt);
+    this.waiting = waiting;
     const age = clamp(now - e.audioTime, 0, LONGEST_PREDICTION);
     // There is always a little doubt that they have stopped, and heeding it would leave the cursor behind.
     const going = 1 - clamp((e.stopped - 0.1) / 0.8, 0, 1);
@@ -98,13 +106,17 @@ export class CursorMotion {
       this.rival = 0;
     }
     if (main) {
-      const error = main.now - this.beat, halt = this.stopped > 0.5;
+      const error = main.now - this.beat, halt = this.stopped > 0.5, hurry = this.hurry > 0;
       // It moves backwards only to settle on the last note after a stop.
-      const want = halt ? (this.stoppedFor > 0.7 || error > 0 ? error * 4 : 0) : main.beatsPerSecond * going + error * 3;
-      this.speed += (clamp(want, halt ? -3 : 0, main.beatsPerSecond * 1.9 + 0.3) - this.speed) * toward(dt, 0.09);
+      const want = halt ? (this.stoppedFor > 0.7 || error > 0 ? error * 4 : 0) : main.beatsPerSecond * going + error * (hurry ? 12 : 3);
+      this.speed += (clamp(want, halt ? -3 : 0, main.beatsPerSecond * 1.9 + (hurry ? 20 : 0.3)) - this.speed) * toward(dt, hurry ? 0.03 : 0.09);
       const k = toward(dt, 0.2);
-      this.back += (Math.max(0, main.now - main.from - (e.stopped < 0.5 ? main.beatsPerSecond * age : 0)) - this.back) * k;
-      this.ahead += (Math.max(0, main.to - main.beat) - this.ahead) * k;
+      // The band is where the player may be, wherever the cursor has got to. Before the first note is heard they may already have begun.
+      const carried = main.beatsPerSecond * age, more = carried * going * TEMPO_DOUBT;
+      const back = main.now - main.from - (e.stopped < 0.5 ? carried : 0) + more - error, ahead = main.to - main.beat + more + error + (waiting ? carried * (1 - going) : 0);
+      const ease = (from: number, to: number) => (Math.max(0, to) - from) * (hurry && to > from ? toward(dt, 0.04) : k);
+      this.back += ease(this.back, back);
+      this.ahead += ease(this.ahead, ahead);
       const doubt = clamp((main.to - main.from - 0.4) / 1.5, 0, 0.7) + clamp((0.9 - main.probability) * 0.7, 0, 0.6);
       this.doubt = clamp(this.doubt + (doubt - this.doubt) * k, 0, 1);
     } else {
