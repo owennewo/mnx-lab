@@ -62,10 +62,15 @@ export class SimulatedPlayer {
   get heading(): number | null { return this.to; }
   /** Go back or on by whole bars, playing or stopped as it was. */
   step(by: number) {
-    const { bars } = this.start.score;
-    this.to = clamp((this.to ?? barAt(bars, this.last)) + by, 0, bars.length - 1);
-    this.finished = false;
+    this.goTo((this.to ?? barAt(this.start.score.bars, this.last)) + by);
     this.doing = by < 0 ? 'Going back a bar' : 'Going on a bar';
+  }
+  /** To any bar, by its place in the performance, in the same way. */
+  goTo(bar: number) {
+    const { bars } = this.start.score;
+    this.to = clamp(bar, 0, bars.length - 1);
+    this.finished = false;
+    this.doing = 'Going to another bar';
     this.wait = 0.4;
     this.then = this.arrive;
   }
@@ -153,6 +158,7 @@ export class Rehearsal {
   act(action: PlayerAction) { this.auto = false; this.player.act(action); }
   /** Go to another bar, playing or not as before; nobody tells the follower. */
   step(bars: number) { this.auto = false; this.player.step(bars); }
+  goTo(bar: number) { this.auto = false; this.player.goTo(bar); }
   /** Hand back to it. */
   demo(now: number) {
     this.auto = true;
