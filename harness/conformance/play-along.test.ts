@@ -201,7 +201,7 @@ describe('the cursor', () => {
 });
 
 /** The synth's port on a clock moved by hand. */
-function keepUpRig({ document, performance, timeline }: ReturnType<typeof read>, bpm = 120) {
+function keepUpRig({ document, performance, timeline }: ReturnType<typeof read>, bpm = 120, counted = true) {
   let now = 0, handles = 0;
   const timers = new Map<number, { at: number; fn: () => void }>(), clicks: { at: number; countIn: boolean }[] = [], notes: number[] = [];
   const port: HostPort = {
@@ -212,7 +212,7 @@ function keepUpRig({ document, performance, timeline }: ReturnType<typeof read>,
   const keepUp = new KeepUp(performance, document, timeline, port, bpm, () => {}, { timers: {
     setTimeout: (fn, ms) => { timers.set(++handles, { at: now + ms / 1000, fn }); return handles; },
     clearTimeout: handle => { timers.delete(handle as number); },
-  } });
+  } }, counted);
   const run = async (seconds: number, each: (e: Estimate) => void = () => {}) => {
     const until = now + seconds;
     while (now < until - 1e-9) {
@@ -288,6 +288,20 @@ describe('Keep up', () => {
     expect([keepUp.playing, beat()]).toEqual([false, 0]);
     await keepUp.play();
     expect(keepUp.playing).toBe(true);
+    keepUp.dispose();
+  });
+  it('starts at once when it is not to be counted in, and says when it has ended', async () => {
+    const { keepUp, clicks, run, beat } = keepUpRig(four(), 120, false);
+    let ended = 0;
+    keepUp.onEnd = () => ended++;
+    await keepUp.step(2);
+    expect(keepUp.barStart).toBe(8);
+    await keepUp.play();
+    await run(1.25);
+    expect([clicks.filter(c => c.countIn).length, keepUp.counting]).toEqual([0, null]);
+    expect(beat()).toBeCloseTo(10, 0);
+    await run(4);
+    expect([ended, keepUp.playing, keepUp.barStart]).toEqual([1, false, 0]);
     keepUp.dispose();
   });
   it('counts only the part of the bar a pickup leaves out, and never less than two beats', () => {

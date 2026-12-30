@@ -1,0 +1,53 @@
+/** The follower with a microphone for ears: opens it, and hands back estimates on the page's clock (`performance.now()`, in seconds). */
+import { Microphone } from '../audio/native/microphone.ts';
+import type { Estimate, Start } from '../follow/contract.ts';
+import type { ListenerMessage, ListenerReply } from '../follow/listener.worker.ts';
+
+export interface MicrophoneFollowerEvents {
+  estimate(estimate: Estimate): void;
+  /** How loud it is, in dB below full scale, a few times a second. */
+  level(db: number): void;
+  /** It has stopped listening, and why. */
+  stopped(reason: string): void;
+}
+
+export class MicrophoneFollower {
+  private microphone: Microphone | null = null;
+  private closed = false;
+  private constructor(private readonly worker: Worker) {}
+  /** The browser is removing what the speakers play. */
+  get cancelsEcho() { return this.microphone?.cancelsEcho ?? false; }
+
+  /** From a user gesture. Resolves when it is listening; rejects with something to tell the person. */
+  static async open({ score: { notes, bars, end, tempo }, from, bpm }: Start, on: MicrophoneFollowerEvents): Promise<MicrophoneFollower> {
+    const worker = new Worker(new URL('../follow/listener.worker.ts', import.meta.url), { type: 'module' }), self = new MicrophoneFollower(worker), { port1, port2 } = new MessageChannel();
+    const send = (message: ListenerMessage, transfer: Transferable[] = []) => worker.postMessage(message, transfer);
+    let listening = false;
+    const ready = new Promise<void>((resolve, reject) => {
+      const fail = (message: string) => { if (listening) { if (!self.closed) { self.close(); on.stopped(message); } } else reject(new Error(message)); };
+      worker.onmessage = (event: MessageEvent<ListenerReply>) => {
+        const reply = event.data;
+        if (self.closed) return;
+        if ('estimate' in reply) on.estimate(reply.estimate);
+        else if ('level' in reply) on.level(reply.level);
+        else if ('ready' in reply) { listening = true; resolve(); }
+        else fail(`Listening failed: ${reply.problem}`);
+      };
+      worker.onerror = event => { event.preventDefault(); fail(`Listening failed: ${event.message || 'the listener could not be loaded'}`); };
+      // The model loads while the person is asked about the microphone.
+      send({ start: { from, bpm, score: { bars, end, tempo, notes: notes.map(({ id, beat, duration, midi }) => ({ id, beat, duration, midi })) } }, port: port2, origin: performance.timeOrigin }, [port2]);
+      Microphone.open(port1, () => fail('The microphone was disconnected.')).then(microphone => {
+        self.microphone = microphone;
+        if (self.closed) microphone.close();
+        else send({ sampleRate: microphone.sampleRate, latency: microphone.latency });
+      }, reject);
+    });
+    try { await ready; } catch (error) { self.close(); throw error; }
+    return self;
+  }
+  close() {
+    this.closed = true;
+    this.worker.terminate();
+    this.microphone?.close();
+  }
+}

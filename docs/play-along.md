@@ -20,6 +20,9 @@ golden covers it.
 | `src/follow/noteJudge.ts` | Which written notes were heard or missed |
 | `src/follow/scoreFollower.ts` | The two together, behind the contract |
 | `src/follow/followerLink.ts`, `follower.worker.ts` | The same in a worker, which is how the page runs it |
+| `src/elements/microphoneFollower.ts`, `src/follow/listener.worker.ts` | The follower with a microphone for ears |
+| `src/audio/noteOnsets.ts`, `clockMatch.ts` | Pitch strengths → notes that began; one clock read by another |
+| `src/audio/native/microphone.ts`, `capture.worklet.js` | The microphone, as blocks of samples |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
 | `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
 | `src/playalong/layout.ts` | Where each beat sits as the music scrolls under a still cursor |
@@ -75,6 +78,33 @@ is in [experiments/performance-follower](../experiments/performance-follower/REA
   found only when the music next differs.
 
 It runs in a worker (`FollowerLink`), so a long score never costs the picture a frame.
+
+## Loopback
+
+The synth plays aloud, the microphone hears it, and the follower chases it by ear. It is a test of the
+listening: the page knows where the synth is, so it can say how far off the follower is, and mark the true
+place. That goes to the screen only. The follower gets the score, the bar and the tempo when listening
+starts, and nothing after, so the bar buttons, a pause or another tempo are things it has to notice.
+
+The sound is the synth of Keep up (`KeepUp`, not counted in, because a click would be heard as a note).
+Listening starts with Play and goes on through a pause. It ends with **Stop listening**, at the end of the
+piece, with another mode or score, or when the page is out of sight.
+
+1. `capture.worklet.js` passes blocks of samples straight to a worker. The browser is asked not to cancel
+   echo, reduce noise or change the level: each is made for speech, and the first would remove the synth.
+2. The worker runs JIT-MPE, as [`@effetune/dsp`](https://github.com/Frieve-A/effetune) packages it (a variant
+   of the published model). Every 20 ms it says how likely each pitch is to be sounding, and how loud. It is
+   about 8 MB, fetched when listening starts and not before. It is not in the audio worklet, where it would
+   hold up the synth.
+3. `OnsetDetector` turns that into notes. It decides about 0.1 s after a note begins.
+4. `ClockMatch` puts the microphone's clock on the page's: a block can arrive late but never early, so the
+   least late one shows the difference. What the browser says of the microphone's own delay is taken off.
+   A delay it does not know of would show as a steady lag.
+
+On seven scores rendered by the synth, the detector finds 96% of notes in time and pitch, and 94% of what it
+reports is right; put through a simulated small speaker and room, 96% and 93%. The follower then keeps the
+cursor within 0.1 s for 95% of the time. The settings were chosen on those same scores, and a real room is
+harder. If nothing is heard after three seconds of playing, the page says so.
 
 ## The simulated player
 

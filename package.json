@@ -47,6 +47,7 @@
     "smoke:studio-editor": "node harness/verify/run-smokes.mjs studio-editor",
     "smoke:reload-click": "node harness/verify/run-smokes.mjs reload-click",
     "smoke:play-along": "node harness/verify/run-smokes.mjs play-along",
+    "smoke:loopback": "node harness/verify/run-smokes.mjs loopback",
     "smoke:play-only": "node harness/verify/run-smokes.mjs play-only",
     "smoke:workbench-editor": "node harness/verify/run-smokes.mjs workbench-editor",
     "dev:embed-app": "npm run build:embed && node harness/verify/serve-embed-app.mjs",
@@ -93,6 +94,7 @@
     "update:musicxml-independent": "UPDATE_MUSICXML_INDEPENDENT=1 vitest run harness/conformance/musicxml-independent.test.ts"
   },
   "dependencies": {
+    "@effetune/dsp": "0.24.0",
     "@fontsource/archivo": "^5.3.0",
     "@fontsource/lora": "^5.3.0",
     "@fontsource/montserrat": "^5.3.0",

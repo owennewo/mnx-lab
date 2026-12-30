@@ -1,0 +1,84 @@
+// Loopback's ears without a browser: mnx-lab's synth, rendered in Node, through the listener's model,
+// the note detector and the follower (docs/play-along.md). The room between them is loopback-smoke's
+// and a real one's to test.
+import { createChain, NoteSpectrogram } from '@effetune/dsp';
+import { describe, expect, it } from 'vitest';
+import { ClockMatch } from '../../src/audio/clockMatch.ts';
+import { performanceToStream } from '../../src/audio/contractStream.ts';
+import { hostSetup } from '../../src/audio/hostSetup.ts';
+import { ONSET, OnsetDetector, type Onset } from '../../src/audio/noteOnsets.ts';
+import { compilePerformance } from '../../src/audio/performance.ts';
+import type { Estimate } from '../../src/follow/contract.ts';
+import { ScoreFollower } from '../../src/follow/scoreFollower.ts';
+import { PASSAGES } from '../../src/playalong/passages.ts';
+import { makeTimeline } from '../../src/playalong/timeline.ts';
+import { render } from '../../synth/web/host/node.js';
+
+const RATE = 48000, LEAD = 0.5;
+describe('listening to the synth', () => {
+  it('hears what it plays, at any level, and follows it', async () => {
+    const document = await PASSAGES[1]!.load(), compiled = compilePerformance(document);
+    if (!compiled.ok) throw new Error('no performance');
+    const made = makeTimeline(document, compiled.performance);
+    if (!made.ok) throw new Error(made.message);
+    const { timeline } = made, seconds = 14, routed = hostSetup(compiled.performance, document);
+    const notes = performanceToStream(compiled.performance, { partOf: routed.partOf, document }).notes.map(n => ({ ...n, at: n.at + LEAD })).filter(n => n.at < seconds);
+    const { audio: [left, right] } = render({ setup: routed.setup, notes, seconds, rate: RATE });
+    const chain = await createChain([new NoteSpectrogram({ minimumMidi: 33, maximumMidi: 90 })]);
+    // As loud as it is made, and 40 dB down.
+    for (const gain of [0.5, 0.005]) {
+      const onsets = new OnsetDetector(), follower = new ScoreFollower({ score: timeline, from: 0, bpm: timeline.bpm }), heard: Onset[] = [];
+      let fresh: Onset[] = [], last: Estimate | null = null;
+      await chain.process([Float32Array.from(left, (v, i) => (v + right[i]!) * gain)], { sampleRate: RATE, onTelemetry: frame => {
+        if (frame.kind !== 'noteSpectrogram') return;
+        const found = onsets.push({ time: frame.timeSeconds, levels: frame.levels, volumeDb: frame.volumeDb });
+        heard.push(...found);
+        fresh.push(...found);
+        if (onsets.until > 0) { last = follower.hear(onsets.until, fresh); fresh = []; }
+      } });
+      const played = notes.filter(n => n.at < seconds - 0.3).map(n => ({ at: n.at, midi: 'pitch' in n.target ? n.target.pitch : 0 }));
+      const near = (a: { at: number; midi: number }, b: Onset) => a.midi === b.midi && Math.abs(a.at - b.time) < 0.075;
+      expect(played.filter(n => heard.some(h => near(n, h))).length / played.length, `found at ${gain}`).toBeGreaterThan(0.9);
+      expect(heard.filter(h => played.some(n => near(n, h))).length / heard.length, `correct at ${gain}`).toBeGreaterThan(0.8);
+      const { audioTime, places } = last as unknown as Estimate;
+      expect(Math.abs(places[0]!.beat - (audioTime - LEAD) * timeline.bpm / 60)).toBeLessThan(0.3);
+    }
+    chain.close();
+  }, 60_000);
+});
+
+describe('the note detector', () => {
+  /** One pitch's likelihood and loudness, frame by frame. */
+  const run = (frames: readonly (readonly [number, number])[], midi = 60) => {
+    const detector = new OnsetDetector(), at = (midi - 21) * 5 + 2;
+    return frames.flatMap(([level, db], i) => {
+      const levels = new Float32Array(440), volumeDb = new Float32Array(440).fill(-90);
+      levels[at] = level;
+      volumeDb[at] = db;
+      return detector.push({ time: i * 0.02, levels, volumeDb });
+    });
+  };
+  const quiet = Array.from({ length: 6 }, () => [0.01, -80] as const), ringing = Array.from({ length: 12 }, () => [0.95, -20] as const);
+  it('reports a new note once, when it began', () => {
+    const [note, ...rest] = run([...quiet, ...ringing]);
+    expect(rest).toEqual([]);
+    expect(note!.midi).toBe(60);
+    expect(note!.time).toBeCloseTo(0.12 - ONSET.late, 6);
+  });
+  it('hears a ringing note struck again, but not one that swells, or a blip', () => {
+    expect(run([...quiet, ...ringing, ...ringing.map(() => [0.95, -5] as const)])).toHaveLength(2);
+    expect(run([...quiet, ...ringing, ...ringing.map((_, i) => [0.95, -20 + i * 1.5] as const)])).toHaveLength(1);
+    expect(run([...quiet, [0.95, -20], [0.2, -60], ...quiet])).toEqual([]);
+  });
+});
+
+describe('matching two clocks', () => {
+  it('believes the least late message, and follows a slow drift', () => {
+    const match = new ClockMatch(5);
+    let offset = 0;
+    for (let i = 0; i < 100; i++) offset = match.observe(i * 0.01, 7 + i * 0.01 + (i % 10) * 0.004);
+    expect(offset).toBeCloseTo(7, 6);
+    for (let i = 100; i < 3000; i++) offset = match.observe(i * 0.01, 7.05 + i * 0.01 + (i % 10) * 0.004);
+    expect(offset).toBeCloseTo(7.05, 6);
+  });
+});

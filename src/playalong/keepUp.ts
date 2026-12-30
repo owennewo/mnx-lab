@@ -41,8 +41,11 @@ export class KeepUp {
   /** Nothing has sounded since the bar was chosen. */
   private fresh = true;
   private closed = false;
+  /** It has played to the end, and stands at the beginning again. */
+  onEnd: (() => void) | null = null;
+  /** `counted`: whether a bar is counted in first. */
   constructor(private readonly performance: Performance, private readonly document: MnxStructure, private readonly timeline: Timeline,
-    port: HostPort, bpm: number, private readonly changed: () => void = () => {}, options: HostBackendOptions = {}) {
+    port: HostPort, bpm: number, private readonly changed: () => void = () => {}, options: HostBackendOptions = {}, private readonly counted = true) {
     this.end = performance.measures.reduce((e, m) => max(e, add(m.position, m.duration)), ZERO);
     this.backend = new HostBackend(performance, document, port, options, () => {});
     this.backend.setRate(bpm / timeline.bpm);
@@ -51,12 +54,14 @@ export class KeepUp {
       const { state, loop } = this.backend.transport.snapshot;
       if (state === 'playing') this.fresh &&= !!loop?.counting;
       // Played to the end: play starts again from the beginning.
-      else if (state === 'stopped' && this.wanted && !this.fresh) { this.wanted = false; this.choose(0); }
+      else if (state === 'stopped' && this.wanted && !this.fresh) { this.wanted = false; this.choose(0); this.onEnd?.(); }
       this.changed();
     });
   }
 
   get playing() { return this.wanted; }
+  /** The start of the bar it is in, where play would start. */
+  get barStart(): Beat { return this.timeline.bars[this.here()]!.from; }
   /** Asked to play, and the sound is not ready yet. */
   get loading() { return this.wanted && this.backend.transport.snapshot.state !== 'playing'; }
   /** The count-in's beat, from 1, of how many; null once the music starts. */
@@ -138,7 +143,7 @@ export class KeepUp {
     const played = pulses(bar), full = bar === 0 && this.performance.measures[1] ? Math.max(played, pulses(1)) : Math.max(played, meterOf(bar).count);
     const start = measure.position, count = countInBeats(played, full);
     const visit = {
-      start, end: this.end, lead: ZERO, counted: true, countIn: multiply(beat, rational(BigInt(count))), beat, perBar: full, runOut: false,
+      start, end: this.end, lead: ZERO, counted: this.counted, countIn: this.counted ? multiply(beat, rational(BigInt(count))) : ZERO, beat, perBar: full, runOut: false,
     };
     return { start, end: this.end, visits: k => (k === 0 ? visit : null) };
   }
