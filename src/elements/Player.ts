@@ -60,6 +60,8 @@ export interface FollowTray {
     play: string; pause: string;
     /** The synth's toggle still does something. */
     synth: boolean;
+    /** What a loop does for them, in the loop's options. */
+    loop: string;
     toggle(): void; stop(): void; goTo(ordinal: number): void;
   };
 }
@@ -2328,7 +2330,7 @@ export class Player extends LitElement {
     </span>`;
   }
   private loopOptions() {
-    const o = this.practice, bars = this.shownBars, lead = !!this.follow?.lead, synth = !lead && this.session?.backend instanceof HostBackend;
+    const o = this.practice, bars = this.shownBars, lead = this.follow?.lead, synth = !lead && this.session?.backend instanceof HostBackend;
     const set = (patch: Partial<PracticeOptions>) => this.setPracticeOptions({ ...o, ...patch });
     const seg = <T,>(label: string, value: T, choices: readonly [T, string][], pick: (v: T) => void) => html`<div class="row">
       <span>${label}</span>
@@ -2372,7 +2374,7 @@ export class Player extends LitElement {
             ${stepper('Up to', pct(t.ceiling), () => trainer({ ceiling: t.ceiling - 0.05 }), () => trainer({ ceiling: t.ceiling + 0.05 }))}
           </div>
           ${playing && take ? html`<p class="note">Now ${pct(take.rate)}</p>` : nothing}` : nothing}`
-      : lead ? html`<p class="note">You start from the first of these bars. Count-in, repeats and the speed trainer play with the synth.</p>`
+      : lead ? html`<p class="note">${lead.loop} Count-in, repeats and the speed trainer play with the synth.</p>`
       : html`<p class="note">A recording loops these bars as they are. Count-in, repeats and the speed trainer play with the synth.</p>`}
     </div>`;
   }

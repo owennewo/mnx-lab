@@ -116,9 +116,25 @@ try {
   await c.evaluate(`window.__play(${from / BPS}, 4)`);
   await against(from / 4, 3.5);
   assert.equal(await c.evaluate('window.__opened'), 2, 'the microphone was opened again');
+
+  // ── a loop is all there is to listen for: playing it again takes the cursor back ──
+  // What is still sounding would be heard as the loop's first notes.
+  await wait(`/waiting for you/.test(${status})`);
+  await c.evaluate(`${player}.player.setLoopBars({ first: 1, last: 2 })`);
+  await wait(`/Listening. Start from bar 2/.test(${status}) && Math.abs(${beat} - 4) < 0.05`);
+  await c.evaluate(`window.__play(${BAR}, ${2 * BAR})`);
+  await wait(`${beat} > 10`);
+  await wait(`performance.now() / 1000 - window.__began > ${2 * BAR - 0.15}`);
+  await c.evaluate(`window.__play(${BAR}, ${2 * BAR})`);
+  await new Promise(r => setTimeout(r, 2500));
+  const again = await c.evaluate(`({ off: ${beat} / ${BPS} - (performance.now() / 1000 - window.__began) - ${BAR}, bar: ${player}.bar })`);
+  console.log(`second time round the loop: ${again.off.toFixed(3)} s from the player, in bar ${again.bar + 1}`);
+  assert.ok(Math.abs(again.off) < 0.35, `the cursor did not go back with the loop: ${JSON.stringify(again)}`);
+  assert.equal(await c.evaluate('window.__opened'), 2, 'the loop opened the microphone again');
+  await c.evaluate(`${player}.player.setLoopBars(null)`);
   await click('Stop listening');
   await wait(`!!${button('Listen')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 
-  console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; a bar button was a new start with the microphone still open; it was let go.');
+  console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; a bar button was a new start with the microphone still open; a loop took the cursor back each time it was played; it was let go.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }
