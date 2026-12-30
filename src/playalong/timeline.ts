@@ -6,6 +6,7 @@
  * notes under the same ids. Everything is taken from the compiled performance — the synth's own
  * reading of the document — so the cursor, the sound and the ink cannot disagree about when.
  */
+import { displayedMeasureNumbers } from '../engine/displayOptions.ts';
 import { resolveEventPositions, tabPositionContext } from '../engine/tab/guitarPositions.ts';
 import { ZERO, add, compare, createTempoMap, divide, subtract, type Rational } from '../audio/time.ts';
 import { beatGrid, documentMeter } from '../audio/practice.ts';
@@ -74,6 +75,9 @@ export interface PlayBar extends FollowBar {
   /** Its place in the performance; what the synth calls it. */
   readonly ordinal: number;
   readonly label: string;
+  /** The number the score gives it, 0 for a pickup, and which time through where it is repeated. */
+  readonly number: number;
+  readonly pass: string | null;
   readonly section: string | null;
   /** The time signature, where it changes. */
   readonly meter: string | null;
@@ -162,12 +166,13 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   const written = new Map(performance.written.map(w => [w.id, w]));
   const measures = performance.measures;
   let meter = '';
+  const numbers = displayedMeasureNumbers(document);
   const bars = measures.map((m, i): PlayBar => {
     let time: { count: number; unit: number } | undefined;
     for (let b = m.measureIndex; b >= 0 && !time; b--) time = document.global.measures[b]?.time ?? undefined;
     const now = time ? `${time.count}/${time.unit}` : meter, changed = now !== meter;
     meter = now;
-    return { ...barOf(document, performance, m.ordinal, i), meter: changed ? now : null };
+    return { ...barOf(document, performance, numbers[m.measureIndex]!, m.ordinal, i), meter: changed ? now : null };
   });
 
   // Sounded notes, not written ones: a tied note is one note, struck once.
@@ -253,10 +258,10 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   };
 }
 
-function barOf(document: MnxStructure, performance: Performance, ordinal: number, index: number): Omit<PlayBar, 'meter'> {
+function barOf(document: MnxStructure, performance: Performance, number: number, ordinal: number, index: number): Omit<PlayBar, 'meter'> {
   const m = performance.measures[index]!, global = document.global.measures[m.measureIndex];
   const from = beats(m.position), to = beats(add(m.position, m.duration));
-  const again = occurrencesOf(performance, m.measureIndex) > 1 && m.occurrence > 1;
+  const pass = occurrencesOf(performance, m.measureIndex) > 1 && m.occurrence > 1 ? time(m.occurrence) : null;
   const chords = (global?._x?.mnxLab?.harmonies ?? []).flatMap(h => {
     const offset = { num: BigInt(h.location.fraction[0]), den: BigInt(h.location.fraction[1]) };
     const at = performancePositionAt(performance, { ordinal, metricOffset: offset }, 'after');
@@ -264,7 +269,7 @@ function barOf(document: MnxStructure, performance: Performance, ordinal: number
   });
   return {
     ordinal, from, to,
-    label: `Bar ${global?.number ?? m.measureIndex + 1}${again ? `, ${time(m.occurrence)}` : ''}`,
+    label: `Bar ${number}${pass ? `, ${pass}` : ''}`, number, pass,
     section: global?.section?.label ?? global?.rehearsal?.label ?? null,
     chords,
   };

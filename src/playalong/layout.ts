@@ -7,8 +7,8 @@ import type { Pulse, Timeline } from './timeline.ts';
 
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
-/** Room above the top string for the section, chords and bar numbers, and below the last for the count. */
-export const HEAD = 62, FOOT = 42;
+/** Room above the top string for the section and chords, and below the last for the count, the time signature and the tempo. */
+export const HEAD = 62, FOOT = 60;
 /** Between the strings of a chord box, and the box with the space around it. */
 export const BOX_GAP = 16;
 /** Past this a pulse is given no more room: a run of 64ths would push everything else off the screen. */

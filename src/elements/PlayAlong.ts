@@ -252,6 +252,7 @@ export class PlayAlong extends LitElement {
   }
   protected updated(changed: PropertyValues<this>) {
     if (changed.has('document')) { this.read(); return; }
+    if (this.view && this.bpm && this.view.bpm !== this.bpm) { this.view.bpm = this.bpm; this.view.draw(); }
     if (!changed.has('settings')) return;
     const before = changed.get('settings') as PlayAlongSettings | undefined;
     if (before?.mode !== this.settings.mode) { this.build(); return; }

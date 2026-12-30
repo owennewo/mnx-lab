@@ -212,6 +212,12 @@ says it is sensible, not how it does on other music. Most left-hand differences 
 the third finger where the hand-set one is the fourth; the right-hand ones are mostly strict alternation
 on a melody run.
 
+**Timing is all below the strings.** The first beat of a bar reads bar.beat (`0.1` is a pickup's first beat, `12.1` the
+twelfth bar's) and the others their beat alone. Under that, where they change, are the time signature and the
+tempo play is set to, and which time through a repeated bar is. A tempo that has no room, as after a short pickup,
+stands past the next time signature. A bar line is solid, thick and stands out past the strings; a beat is a
+faint dotted line. Above the strings are only the section, the chords and their boxes.
+
 ## Techniques
 
 Drawn from `_x.mnxLab`'s `technique`, and always shown.
