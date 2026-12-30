@@ -30,7 +30,7 @@ import type { Performance } from '../audio/performanceTypes.ts';
 import type { ScorePosition } from '../audio/scorePosition.ts';
 import { add, rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
-import { barAt, type Beat, type Start } from '../follow/contract.ts';
+import { barAt, barsOnly, type Beat, type FollowScore, type Start } from '../follow/contract.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
 import { playerEstimate } from '../playalong/keepUp.ts';
 import { clamp, lastFrom } from '../playalong/layout.ts';
@@ -114,6 +114,8 @@ export class PlayAlong extends LitElement {
   private drag: { pointer: number; x: number; from: Beat; to: Beat | null; playing: boolean } | null = null;
   /** What `player.follow` was last set to say. */
   private offered = '';
+  /** The loop as last heard of, so that only another one is news. */
+  private looped = '';
   /** Microphone: where the next start is from. */
   private from = 0;
   @query('canvas') private canvas!: HTMLCanvasElement;
@@ -270,15 +272,25 @@ export class PlayAlong extends LitElement {
   private join(player: Player | null) {
     player?.addEventListener('playback-position', this.onPlayer);
     player?.addEventListener('performance-changed', this.onScore);
+    player?.addEventListener('loop-changed', this.onLoop);
+    this.looped = this.loopKey;
     this.offered = '';
   }
   private leave(player: Player | null | undefined) {
     player?.removeEventListener('playback-position', this.onPlayer);
     player?.removeEventListener('performance-changed', this.onScore);
+    player?.removeEventListener('loop-changed', this.onLoop);
     if (player) player.follow = null;
   }
   /** The tray has the score, or an edit of it, a moment after this has. */
   private readonly onScore = () => { if (!this.playing) this.build(); };
+  private get loopKey(): string { const loop = this.player?.loop; return loop ? `${loop.first}-${loop.last}` : ''; }
+  private readonly onLoop = () => {
+    if (this.loopKey === this.looped) return;
+    this.looped = this.loopKey;
+    // Other bars to listen for are a new start, from the first of them, as Listen is.
+    if (this.settings.mode === 'microphone' && !this.calibration) this.startFrom(this.heardLoop?.first ?? this.bar);
+  };
   private readonly onPlayer = () => {
     if (!this.timeline) return;
     const bpm = this.tempo;
@@ -308,6 +320,7 @@ export class PlayAlong extends LitElement {
       ...(this.tray ? {} : { lead: {
         playing: this.playing, place, synth: mode === 'simulated',
         play: mode === 'microphone' ? 'Listen' : 'Play', pause: mode === 'microphone' ? 'Stop listening' : 'Pause',
+        loop: mode === 'microphone' ? 'Only these bars are listened for: play them again and the cursor goes back to the first.' : 'They start from the first of these bars.',
         toggle: () => { if (this.playing) this.pause(); else void this.play(); },
         stop: () => { this.pause(); this.build(0); },
         goTo: (bar: number) => { if (mode === 'microphone') this.startFrom(bar); else { this.rehearsal?.goTo(bar); this.follow(); } },
@@ -396,7 +409,7 @@ export class PlayAlong extends LitElement {
     this.opening = this.loading = true;
     this.wake();
     try {
-      const microphone = await MicrophoneFollower.open({ score: this.timeline!, from, bpm: this.bpm }, lag ?? 0, {
+      const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
         estimate: estimate => { if (mine()) { this.view?.receive(estimate); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
@@ -539,15 +552,26 @@ export class PlayAlong extends LitElement {
     const { timeline, view } = this;
     return timeline && view ? timeline.bars[barAt(timeline.bars, view.cursor.beat + 0.03)]!.from : 0;
   }
-  /** Microphone: a new start from a bar. Listening goes on if it was: the follower begins again there, and waits for the first note. */
+  /** The loop, when there is one to listen for. */
+  private get heardLoop() {
+    const loop = this.settings.mode === 'microphone' ? this.player?.loop : null;
+    return loop && loop.last < this.timeline!.bars.length ? loop : null;
+  }
+  /** What there is to listen for: with the microphone, a loop's bars and no others. */
+  private get listened(): FollowScore {
+    const loop = this.heardLoop;
+    return loop ? barsOnly(this.timeline!, loop.first, loop.last) : this.timeline!;
+  }
+  /** Microphone: a new start from a bar, or from a loop's first if it is outside it. Listening goes on if it was: the follower begins again there, and waits for the first note. */
   private startFrom(bar: number) {
     if (!this.timeline) return;
-    const { bars } = this.timeline;
+    const { bars } = this.timeline, loop = this.heardLoop;
+    if (loop && (bar < loop.first || bar > loop.last)) bar = loop.first;
     this.from = bars[clamp(bar, 0, bars.length - 1)]!.from;
     this.view?.place(this.from);
     // The place is shared: the score, and the synth, are there too.
     if (this.player?.scorePosition?.ordinal !== barAt(bars, this.from + 0.03)) this.player?.seek(barAt(bars, this.from + 0.03));
-    this.microphone?.restart({ score: this.timeline, from: this.from, bpm: this.bpm });
+    this.microphone?.restart({ score: this.listened, from: this.from, bpm: this.bpm });
     this.wake();
   }
   private act(action: PlayerAction) {

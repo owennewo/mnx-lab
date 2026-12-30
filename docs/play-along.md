@@ -36,7 +36,7 @@ only plays). The last one used opens the next piece, whichever piece it is, on t
 | Play | counts a bar in, from the start of the bar it is in | **Listen** | opens the microphone, then plays | the simulated player |
 | Bar, beat, the bars | where the music is; a press goes there and counts in again | where the follower thinks you are; a press is a new start | where the sound is; the follower is not told of a press | where the follower thinks they are; a press sends the player |
 | Rate | the speed; the label is the tempo it makes | the tempo you are going to play at | the speed | their tempo |
-| Loop | as in the score, always counted in | Listen starts at its first bar, and that is all | as in the score, not counted in | they start at its first bar |
+| Loop | as in the score, always counted in | only its bars are listened for, from the first; playing them again takes the cursor back | as in the score, not counted in | they start at its first bar |
 | Recording | leads, if it is synced; no count-in | off | leads, heard by the microphone | off |
 | Synth | on or off | off: it would be heard as you | on or off | the simulated player's notes |
 | Click | on or off | off: it would be heard | off: it would be heard as notes | off |
@@ -138,6 +138,8 @@ microphone would hear. How it listens is under Loopback, below.
 
 - Another bar, or another tempo, is a **new start**: a new follower at that bar, waiting for its first note,
   with the microphone still open. It is not news given to the one that is following.
+- **A loop** is what there is to play: the follower is given only those bars (`barsOnly`), so the only place to go
+  after the last is back to the first. Setting or moving one is a new start from its first bar; clearing it, from the bar you are in. Nobody counts the repeats.
 - **Stop** closes the microphone, as does leaving the page or the mode. The next start is from the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
   ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
