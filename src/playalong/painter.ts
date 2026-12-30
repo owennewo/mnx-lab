@@ -294,7 +294,7 @@ export class Painter {
       lines.push(line);
     }
     const high = (s.show.colour ? HAND.high + 8 : 0) + lines.length * 15;
-    const top = Math.max(6, layout.box ? layout.top - layout.box - 8 : (layout.top + bottom - high) / 2);
+    const top = Math.max(6, layout.box ? layout.boxTop - 10 : (layout.top + bottom - high) / 2);
     lines.forEach((line, i) => this.text(line, x, top + high - (lines.length - i) * 15 + 12, 12, 500, C.soft));
     if (!s.show.colour) return;
     g.save();
@@ -363,7 +363,7 @@ export class Painter {
 
   /** A chord's shape: the strings the same way up as the tab, the nut drawn thick. */
   private box(layout: Layout, box: ChordBox, s: Scene) {
-    const { g } = this, C = s.palette, { strings } = layout.timeline, left = layout.x(box.beat) + 8, top = layout.top - layout.box + 2;
+    const { g } = this, C = s.palette, { strings } = layout.timeline, left = layout.x(box.beat) + 8, top = layout.boxTop;
     // Chords that change every beat get narrower boxes, not overlapping ones.
     const wide = clamp((layout.x(box.beat + box.room) - left - 34) / box.frets, 11, 22), size = Math.min(DOT, wide / 2 + 1);
     const Y = (string: number) => top + strings.indexOf(string) * BOX_GAP, X = (fret: number) => left + (fret - box.at + 0.5) * wide;
@@ -373,6 +373,9 @@ export class Painter {
       const nut = i === 0 && box.at === 1;
       this.line(left + i * wide, top, left + i * wide, last, nut ? C.ink : C.line, nut ? 4 : 1.5);
     }
+    // Which fret each column is. Two figures do not fit over the narrowest columns, so those number every other one.
+    const every = wide < 15 && box.at + box.frets > 10 ? 2 : 1;
+    for (let i = 0; i < box.frets; i += every) this.text(String(box.at + i), X(box.at + i), top - 12, 11, 600, C.soft);
     for (const string of box.open) {
       g.strokeStyle = s.show.colour ? C.finger.open : C.ink; g.lineWidth = 1.8;
       g.beginPath(); g.arc(left - 9, Y(string), 3.6, 0, 7); g.stroke();
@@ -384,7 +387,6 @@ export class Painter {
       else { g.fillStyle = colour; g.fill(); }
       this.text(d.finger, x, (y + v) / 2 + 4.3, 12, 700, d.later ? colour : C.on);
     }
-    if (box.at > 1) this.text(`fret ${box.at}`, left + box.frets * wide + 6, top + 5, 12, 500, C.soft, 'left');
   }
 
   private note(layout: Layout, index: number, x: number, y: number, s: Scene) {

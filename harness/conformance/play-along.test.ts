@@ -13,7 +13,7 @@ import { formatPlaybackPosition } from '../../src/audio/playbackPosition.ts';
 import { rational } from '../../src/audio/time.ts';
 import { KeepUp, playerEstimate } from '../../src/playalong/keepUp.ts';
 import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
-import { Layout } from '../../src/playalong/layout.ts';
+import { BOX_GAP, Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
 import { bendLabel } from '../../src/playalong/painter.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
@@ -127,6 +127,11 @@ describe('the layout', () => {
     expect(boxed.box).toBeGreaterThan(80);
     expect(boxed.top).toBeGreaterThan(without.top);
     expect(new Layout(timeline, 800, 200, true).box).toBe(0);
+    // A box keeps clear of the strings, and further where there is height to spare.
+    const clear = (l: Layout) => l.top - (l.boxTop + BOX_GAP * (timeline.strings.length - 1));
+    const tight = Array.from({ length: 300 }, (_, i) => new Layout(timeline, 800, 200 + i, true)).find(l => l.box)!;
+    expect(clear(tight)).toBeGreaterThan(20);
+    expect(clear(boxed)).toBeGreaterThan(clear(tight) + 10);
   });
 });
 

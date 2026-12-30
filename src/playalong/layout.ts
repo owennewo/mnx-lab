@@ -17,6 +17,8 @@ const LEFT = 30;
 /** Where the cursor stands, across the view. */
 const CURSOR = 0.3;
 const TIGHTEST = 16, WIDEST = 30;
+/** The least there is between a chord box and the strings, and what a view with height to spare adds around the box. */
+const UNDER_BOX = 24, EASE = 20;
 
 /** The index of the last item starting at or before `beat`. */
 export function lastFrom(items: readonly { readonly from: Beat }[], beat: Beat): number {
@@ -37,15 +39,19 @@ export class Layout {
   readonly top: number;
   /** The height given to chord boxes; 0 when they are off or do not fit. */
   readonly box: number;
+  /** The top line of the chord boxes. The fret numbers are just above it. */
+  readonly boxTop: number;
   /** Where the last bar ends. */
   readonly right: number;
   private readonly perBeat: number;
   constructor(readonly timeline: Timeline, readonly width: number, readonly height: number, boxes = false) {
-    const spaces = Math.max(1, timeline.strings.length - 1), box = BOX_GAP * spaces + 26;
-    this.box = boxes && height >= HEAD + box + TIGHTEST * spaces + FOOT ? box : 0;
+    const spaces = Math.max(1, timeline.strings.length - 1), box = BOX_GAP * spaces + UNDER_BOX + 2;
+    const spare = height - (HEAD + box + TIGHTEST * spaces + FOOT), ease = clamp(spare / 2, 0, EASE);
+    this.box = boxes && spare >= 0 ? box + ease : 0;
     const head = HEAD + this.box;
     this.gap = clamp((height - head - FOOT - 20) / spaces, TIGHTEST, WIDEST);
     this.top = head + Math.max(0, (height - head - this.gap * spaces - FOOT) / 2);
+    this.boxTop = this.top - BOX_GAP * spaces - UNDER_BOX - ease * 0.7;
     // Every beat is the same width, so a steady tempo is a steady scroll.
     const densest = Math.max(...timeline.pulses.map(p => parts(p) / Math.max(1e-6, p.to - p.from)));
     this.perBeat = clamp(densest * 25, Math.max(88, width / 9), 170);
