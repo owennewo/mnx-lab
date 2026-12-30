@@ -29,6 +29,9 @@ export const SPACING_MODE_KEY = 'mnx-studio.spacing-mode';
 export const SOUND_KEY = 'mnx-studio.sound';
 /** The score frame: whether the reader left the score focused, its strips hidden. */
 export const FOCUSED_KEY = 'mnx-studio.focused';
+/** Whether pieces open to edit or to follow: the last one used, whatever the piece. */
+export const MODE_KEY = 'mnx-studio.mode';
+export type PieceMode = 'edit' | 'follow';
 export const VIEWS: ViewSetting[] = ['auto', 'notation', 'tab', 'both'];
 
 export function read(key: string): string | null {
@@ -37,6 +40,8 @@ export function read(key: string): string | null {
 export function write(key: string, value: string | null) {
   try { value === null ? localStorage.removeItem(key) : localStorage.setItem(key, value); } catch { /* a convenience only */ }
 }
+export const readMode = (): PieceMode => (read(MODE_KEY) === 'follow' ? 'follow' : 'edit');
+export const writeMode = (mode: PieceMode) => write(MODE_KEY, mode);
 export function readView(): ViewSetting {
   const value = read(VIEW_KEY);
   return VIEWS.includes(value as ViewSetting) ? (value as ViewSetting) : DEFAULT_VIEW_PREFERENCE;

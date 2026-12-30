@@ -1,8 +1,8 @@
 // #/play, #/play/<piece id> — play along with a piece (docs/play-along.md).
 //
-// Apart from the piece page on purpose: that one reads and edits the engraved
-// score; this one is for the instrument in your hands. It only reads: no editor,
-// no save session and no lock, so it can be open beside the piece page.
+// The piece page's Follow shows the same view over its live document. This page
+// only reads what is saved: no editor, no save session and no lock, so it can be
+// open beside the piece page.
 // Without a piece it plays the built-in passages or a file from this device,
 // which is all a library with nothing in it has to offer.
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
@@ -11,25 +11,13 @@ import { LibraryRequestError, type LibraryClient } from '../../../src/storage/li
 import { LOCAL_FILE_ACCEPT, openLocalFile } from '../../../src/importers/localFile.ts';
 import { documentTitle, type MnxStructure } from '../../../src/model/mnx.ts';
 import { PASSAGES } from '../../../src/playalong/passages.ts';
-import { DEFAULT_PLAY_ALONG, LAG_RANGE, type PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
+import type { PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
 import { libraryReturnHref, pieceHref, returnToLibrary } from './StudioApp.ts';
-import { read, write } from './scorePreferences.ts';
+import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettings.ts';
+import { writeMode } from './scorePreferences.ts';
 import { nextTheme, readTheme, setTheme, themeGlyph } from './theme.ts';
 
-const SETTINGS_KEY = 'mnx-studio.play-along';
 const FILE = 'file';
-
-/** The remembered settings, one by one: a stored value this build does not know is dropped. */
-export function readPlayAlongSettings(raw: string | null): PlayAlongSettings {
-  const settings = { ...DEFAULT_PLAY_ALONG };
-  let stored: Partial<Record<keyof PlayAlongSettings, unknown>> | null = null;
-  try { stored = JSON.parse(raw ?? 'null'); } catch { /* not ours: the defaults */ }
-  if (!stored || typeof stored !== 'object') return settings;
-  if (stored.mode === 'simulated' || stored.mode === 'microphone' || stored.mode === 'loopback') settings.mode = stored.mode;
-  for (const key of ['sound', 'click', 'truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
-  for (const key of ['lag', 'micLag'] as const) { const lag = stored[key]; if (typeof lag === 'number' && lag >= LAG_RANGE.least && lag <= LAG_RANGE.most) settings[key] = lag; }
-  return settings;
-}
 
 @customElement('mnx-studio-play')
 export class PlayPage extends LitElement {
@@ -42,7 +30,7 @@ export class PlayPage extends LitElement {
   @state() private loading = true;
   @state() private error = '';
   @state() private theme = readTheme();
-  @state() private settings = readPlayAlongSettings(read(SETTINGS_KEY));
+  @state() private settings = readPlayAlongSettings();
   private generation = 0;
 
   static styles = css`
@@ -122,14 +110,14 @@ export class PlayPage extends LitElement {
               ${this.chosen === FILE ? html`<option value=${FILE} selected>${this.name}</option>` : nothing}
             </select>
             <label class="file">Open file<input type="file" accept=${LOCAL_FILE_ACCEPT} @change=${this.onFile} /></label>`
-          : html`<a href=${pieceHref(this.pieceId)}>Score</a><h1>${this.name || 'Play along'}</h1>`}
+          : html`<a href=${pieceHref(this.pieceId)} @click=${() => writeMode('edit')}>Score</a><h1>${this.name || 'Play along'}</h1>`}
         <button type="button" title=${theme} aria-label=${theme} @click=${() => { this.theme = nextTheme(this.theme); setTheme(this.theme); }}>${themeGlyph(this.theme)}</button>
       </header>
       ${this.error ? html`<div class="notice" role="alert"><p>Could not open this score. ${this.error}</p></div>` : nothing}
       ${this.loading && !this.document ? html`<p class="notice" role="status">Loading…</p>` : nothing}
       ${this.document
         ? html`<mnx-play-along .document=${this.document} .settings=${this.settings}
-            @settings-change=${(e: CustomEvent<PlayAlongSettings>) => { this.settings = e.detail; write(SETTINGS_KEY, JSON.stringify(e.detail)); }}></mnx-play-along>`
+            @settings-change=${(e: CustomEvent<PlayAlongSettings>) => { this.settings = e.detail; writePlayAlongSettings(e.detail); }}></mnx-play-along>`
         : nothing}
     `;
   }

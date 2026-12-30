@@ -73,6 +73,11 @@ import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoom
  * the score left it a sliver there. Nothing may cover the video, since a covered
  * video refuses to play, so a side panel lies over the score only.
  *
+ * A host may lay something else over all of it under the tools row (slot `cover`, shown
+ * while `covered`): studio's play-along view. The score, its panels and the player stay
+ * mounted and laid out underneath, but take no pointer and no key, so coming back costs
+ * nothing. The tools row shows even when focused, since it holds the way back.
+ *
  * The progress line reads the slotted `<mnx-player>`: its
  * `playback-state-changed` frames bubble through the frame. The player is the
  * host's — the frame never creates one — so the binding the host already made
@@ -141,6 +146,8 @@ export class ScoreFrame extends LitElement {
 
   /** Whether the strips are hidden — the host's to pin (see the note above). */
   @property({ type: Boolean, reflect: true }) focused = false;
+  /** The `cover` slot lies over the score, its panels and the player. */
+  @property({ type: Boolean, reflect: true }) covered = false;
   /** A shortcut the host binds to the same toggle, printed in the mark's tooltip. */
   @property({ attribute: 'focus-shortcut' }) focusShortcut = '';
   /** True while the mark's own focusing holds the browser fullscreen. */
@@ -276,6 +283,10 @@ export class ScoreFrame extends LitElement {
          SCROLL CONTAINER — the host gives the frame a height and the score
          scrolls inside, so the mark sits on the pane's corner rather than the
          document's. */
+      .body { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
+      .cover { position: absolute; inset: 0; z-index: 6; }
+      .cover[hidden] { display: none; }
+      ::slotted([slot='cover']) { position: absolute; inset: 0; }
       .workspace { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
       .video-pane { display: flex; flex-direction: column; flex: none; width: var(--video-width); min-width: 200px; overflow: auto; }
       .video-surface { width: 100%; height: var(--video-height); flex: 0 1 var(--video-height); min-height: 200px; }
@@ -963,7 +974,7 @@ export class ScoreFrame extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     // A pad hangs under the tools row; focusing takes the row and the pad with it.
-    if (changed.has('focused') && this.focused) this.pad = null;
+    if ((changed.has('focused') && this.focused) || (changed.has('covered') && this.covered)) this.pad = null;
     if (changed.has('videoDividerPercent')) this.fitVideo();
   }
 
@@ -1128,15 +1139,16 @@ export class ScoreFrame extends LitElement {
   }
 
   private bottomStrip() {
-    return html`<div class="strip bottom">
+    return html`<div class="strip bottom" ?inert=${this.covered}>
       <slot name="player"></slot>
     </div>`;
   }
 
   render() {
     return html`
-      ${this.focused ? nothing : this.topStrip()}
-      <div class="workspace">
+      ${this.focused && !this.covered ? nothing : this.topStrip()}
+      <div class="body">
+      <div class="workspace" ?inert=${this.covered}>
         <aside class=${this.videoOpen ? 'video-pane' : 'video-pane lyrics-alone'} aria-label=${!this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!this.videoOpen && !this.lyricsShown}
           style="--video-width: ${this.videoWidth}px; --video-height: ${this.videoHeight}px">
           <div class="video-surface" ?hidden=${this.player?.playback?.kind !== 'youtube'}></div>
@@ -1163,6 +1175,8 @@ export class ScoreFrame extends LitElement {
         </div>
       </div>
       ${this.focused ? nothing : this.bottomStrip()}
+      <div class="cover" ?hidden=${!this.covered}><slot name="cover"></slot></div>
+      </div>
       <!-- The player is the host's light-DOM child in both poses: unmounting
            it would tear down its transport. Focused, it is parked here, out of
            the flow, and the progress line speaks for it. -->
