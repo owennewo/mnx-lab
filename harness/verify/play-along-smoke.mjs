@@ -100,7 +100,7 @@ try {
   assert.equal(await c.evaluate(key), 'Left hand guessed');
 
   // ── the simulated player ──────────────────────────────────────────────────
-  await click('Simulated player');
+  await click('Simulated');
   await click('Chord boxes');
   await click('Play');
   await wait(`${player}.view.marks.size > 4 && ${beat} > 2`);
