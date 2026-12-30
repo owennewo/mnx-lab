@@ -14,7 +14,17 @@ export const REPEAT_DOT_SCALE = 1.2;
 export const NOTATION_REPEAT_DOT_YS = [1.5, 2.5];
 /** Tab: straddling the middle of the six-line staff, the way published tab
  *  repeats do. */
-export const TAB_REPEAT_DOT_YS = [2, 3];
+const SIX_LINE_REPEAT_DOT_YS = [2, 3];
+
+/** The dots for a tab staff of any size. Off the six-line staff they sit in
+ *  spaces, never on a string: the two beside the middle line when there is
+ *  one, the two beside the middle space when there is not. */
+export function tabRepeatDotYs(lines: number, spacingSp: number): number[] {
+  if (lines === 6) return SIX_LINE_REPEAT_DOT_YS;
+  const middle = ((lines - 1) * spacingSp) / 2;
+  const off = lines % 2 ? spacingSp / 2 : spacingSp;
+  return [middle - off, middle + off];
+}
 
 export interface RepeatBarlineMetrics {
   thick: number;

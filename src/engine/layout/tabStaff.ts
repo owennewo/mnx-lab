@@ -29,7 +29,7 @@ import {
 } from './technique.ts';
 
 /**
- * The tab STAFF: everything needed to draw six string lines, the TAB clef,
+ * The tab STAFF: everything needed to draw the string lines, the TAB clef,
  * the tab-style time signature and fret digits — shared verbatim between the
  * standalone tab layout (src/engine/layout/tab.ts) and the notation layout's
  * native tab staff kind in the combined `both` system
@@ -40,6 +40,8 @@ import {
 
 // ---------- Tab staff geometry (staff spaces) ----------
 
+/** The line count the staff's proportions are set by, and the one a staff with
+ *  no known strings draws. A known instrument draws its own: `tabLineCount`. */
 export const TAB_STAFF_LINES = 6;
 
 /**
@@ -63,8 +65,19 @@ export const TAB_TO_NOTATION_HEIGHT_RATIO = 0.7;
 export const TAB_STRING_SPACING_SP =
   NOTATION_STAFF_HEIGHT_SP / TAB_TO_NOTATION_HEIGHT_RATIO / (TAB_STAFF_LINES - 1);
 
-/** Top string to bottom string. */
+/** Top string to bottom string, on the six-line staff. */
 export const TAB_STAFF_HEIGHT_SP = (TAB_STAFF_LINES - 1) * TAB_STRING_SPACING_SP;
+
+/** One line per string the instrument has: four for a ukulele. The string
+ *  spacing never changes, so digits sit the same way on every instrument. */
+export function tabLineCount(ctx: TabPositionContext | null): number {
+  return ctx ? Math.max(ctx.strings.length, ...ctx.openMidi.keys()) : TAB_STAFF_LINES;
+}
+
+/** Top string to bottom string of a staff with this many lines. */
+export function tabStaffHeight(lines: number): number {
+  return (lines - 1) * TAB_STRING_SPACING_SP;
+}
 
 /** The notation staff's own weight (notation.ts STAFF_LINE_THICKNESS_SP,
  *  Bravura's `staffLineThickness`): a `both` system reads as one ruling, and
@@ -74,6 +87,12 @@ export const TAB_STAFF_LINE_THICKNESS_SP = 0.13;
 /** Bravura's natural TAB clef is 6.048sp tall against our 5.714sp six-line
  * staff. Scale it to the staff rather than letting the letters dominate it. */
 export const TAB_CLEF_SCALE = 0.94;
+
+/** Bravura's `4stringTabClef` is 4.048sp tall; staves under six lines use it,
+ *  fitted to their own height. Three lines' worth is the smallest it stays legible at. */
+const SMALL_TAB_CLEF_HEIGHT_SP = 4.048;
+const SMALL_TAB_CLEF_FIT = 0.995;
+const SMALL_TAB_CLEF_MIN_LINES = 3;
 
 /**
  * Fret digits are the tab staff's ONLY musical content — the reader's eye goes
@@ -369,15 +388,16 @@ export function liftTabTuplets(primitives: readonly Primitive[], marks: readonly
 
 // ---------- Prefix emission ----------
 
-/** The six string lines of one measure's tab staff. */
+/** The string lines of one measure's tab staff. */
 export function emitTabStaffLines(
   x: number,
   width: number,
   staffTop: number,
+  lines: number,
   primitives: Primitive[]
 ): void {
   // Staff lines (drawn as primitives — per SMuFL guidance, don't use staff6Lines glyph)
-  for (let s = 0; s < TAB_STAFF_LINES; s++) {
+  for (let s = 0; s < lines; s++) {
     const lineY = staffTop + s * TAB_STRING_SPACING_SP;
     primitives.push({
       kind: 'line',
@@ -389,13 +409,16 @@ export function emitTabStaffLines(
 }
 
 /** The TAB clef, centred on the staff. */
-export function emitTabClef(clefX: number, staffTop: number, primitives: Primitive[]): void {
+export function emitTabClef(clefX: number, staffTop: number, lines: number, primitives: Primitive[]): void {
+  const small = lines < TAB_STAFF_LINES;
   primitives.push({
     kind: 'glyph',
-    glyph: '6stringTabClef',
+    glyph: small ? '4stringTabClef' : '6stringTabClef',
     x: clefX,
-    y: staffTop + TAB_STAFF_HEIGHT_SP / 2,
-    scale: TAB_CLEF_SCALE,
+    y: staffTop + tabStaffHeight(lines) / 2,
+    scale: small
+      ? (tabStaffHeight(Math.max(lines, SMALL_TAB_CLEF_MIN_LINES)) * SMALL_TAB_CLEF_FIT) / SMALL_TAB_CLEF_HEIGHT_SP
+      : TAB_CLEF_SCALE,
     className: 'tab-clef'
   });
 }
@@ -416,6 +439,7 @@ export function emitTabTimeSig(
   timeSig: { count: number; unit: number; display?: 'common' | 'cut' },
   centreX: number,
   staffTop: number,
+  lines: number,
   primitives: Primitive[]
 ): void {
   // `display: common/cut` → the symbol on the staff's middle, as the
@@ -425,14 +449,17 @@ export function emitTabTimeSig(
       kind: 'glyph',
       glyph: timeSig.display === 'cut' ? 'timeSigCutCommon' : 'timeSigCommon',
       x: centreX,
-      y: staffTop + TAB_STAFF_HEIGHT_SP / 2,
+      y: staffTop + tabStaffHeight(lines) / 2,
       anchor: 'middle',
       className: 'time-sig'
     });
     return;
   }
-  const numCenterY = staffTop + TAB_STAFF_HEIGHT_SP / 4;
-  const denCenterY = staffTop + (3 * TAB_STAFF_HEIGHT_SP) / 4;
+  const height = tabStaffHeight(lines);
+  // The digits are 2sp tall: on a staff under 4sp they would overlap at
+  // the quarter points, so they keep 1sp either side of the middle instead.
+  const numCenterY = staffTop + (height >= 4 ? height / 4 : height / 2 - 1);
+  const denCenterY = staffTop + (height >= 4 ? (3 * height) / 4 : height / 2 + 1);
 
   // SMuFL time-sig digits have their alphabetic baseline at the visual
   // centre of the digit, so y = centre directly.
@@ -596,13 +623,14 @@ function emitTabTupletBracket(
   firstX: number,
   lastX: number,
   staffTop: number,
+  staffHeight: number,
   primitives: Primitive[],
   side: 'above' | 'below' = 'above',
   lit?: { selects?: string; selected: boolean }
 ): void {
   // Below the staff, the bracket mirrors: the same distance under the bottom
   // string, its hooks pointing UP at the notes it covers.
-  const y = side === 'above' ? staffTop - TAB_TUPLET_RISE_SP : staffTop + TAB_STAFF_HEIGHT_SP + TAB_TUPLET_RISE_SP;
+  const y = side === 'above' ? staffTop - TAB_TUPLET_RISE_SP : staffTop + staffHeight + TAB_TUPLET_RISE_SP;
   const hook = side === 'above' ? TAB_TUPLET_HOOK_SP : -TAB_TUPLET_HOOK_SP;
   const number = tuplet.showNumber === 'noNumber' ? null : String(tuplet.inner.multiple);
   // Lit while the cursor is inside it (the selection paint, selectionHooks.ts):
@@ -689,6 +717,7 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
     row, measureEndX, technique: techniqueSites, showTupletBrackets, ties
   } = args;
   const laneY = tabTechniqueLaneY(staffTop);
+  const staffHeight = tabStaffHeight(tabLineCount(positionContext));
 
   // A note written in two voices at one fingerboard position is ONE note.
   // Both copies land on the same digit, so drawing the second is redundant
@@ -771,7 +800,7 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
           primitives.push({
             kind: 'rect',
             x: eventX - (REST_TARGET_WIDTH_SP / 2) * ink,
-            y: staffTop + TAB_STAFF_HEIGHT_SP / 2 - FRET_BG_HEIGHT_SP / 2,
+            y: staffTop + staffHeight / 2 - FRET_BG_HEIGHT_SP / 2,
             w: REST_TARGET_WIDTH_SP,
             h: FRET_BG_HEIGHT_SP,
             fill: 'transparent',
@@ -781,7 +810,7 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
           primitives.push({
             kind: 'rect',
             x: eventX - REST_PILL_LEAD_SP * ink,
-            y: staffTop + TAB_STAFF_HEIGHT_SP / 2 - FRET_BG_HEIGHT_SP / 2,
+            y: staffTop + staffHeight / 2 - FRET_BG_HEIGHT_SP / 2,
             w: eventEndX - MASK_END_CLEAR_SP - (eventX - REST_PILL_LEAD_SP * ink),
             h: FRET_BG_HEIGHT_SP,
             spanW: true,
@@ -1062,6 +1091,7 @@ export function emitTabVoices(args: EmitTabVoicesArgs): void {
             inner[0].x,
             inner[inner.length - 1].x,
             staffTop,
+            staffHeight,
             primitives,
             voiceIndex === belowVoice ? 'below' : 'above',
             {

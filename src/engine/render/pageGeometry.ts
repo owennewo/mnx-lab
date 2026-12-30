@@ -77,7 +77,8 @@ export function pageGeometry(layout: LayoutResult, pxPerSp: number, pxPerSpY: nu
             top: display.staffTop * pxPerSpY,
             bottom: display.staffBottom * pxPerSpY,
             x1, x2,
-            lineGap: ((display.staffBottom - display.staffTop) / Math.max(1, staff.lines - 1)) * pxPerSpY
+            // One string has no gap to measure; one staff space keeps it a target.
+            lineGap: (staff.lines > 1 ? (display.staffBottom - display.staffTop) / (staff.lines - 1) : 1) * pxPerSpY
           };
         })
       };

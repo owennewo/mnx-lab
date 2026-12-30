@@ -34,7 +34,7 @@ import {
   NOTATION_REPEAT_DOT_YS,
   repeatEndDotDx,
   repeatStartDotDx,
-  TAB_REPEAT_DOT_YS
+  tabRepeatDotYs
 } from './repeats.ts';
 import { validateDocument } from './validate.ts';
 import { dynamicGlyph, dynamicLabel } from './dynamics.ts';
@@ -107,8 +107,9 @@ import {
 import { noteKeyAt } from '../../model/noteWalk.ts';
 import { syntheticEventKey } from '../../model/noteKeys.ts';
 import {
-  TAB_STAFF_HEIGHT_SP,
-  TAB_STAFF_LINES,
+  TAB_STRING_SPACING_SP,
+  tabLineCount,
+  tabStaffHeight,
   emitTabClef,
   emitTabStaffLines,
   emitTabSystemHeader,
@@ -1362,6 +1363,8 @@ function assembleSegment(
     planStaff: number;
     displayIndex: number;
     ctx: TabPositionContext;
+    /** One per string of the part's instrument. */
+    lines: number;
     /** Technique sites for THIS tab staff — a mark belongs to the staff whose
      *  geometry it was measured against, so each keeps its own. */
     technique: TechniqueCollector;
@@ -1375,16 +1378,19 @@ function assembleSegment(
       const staffOne = segment.staves.findIndex(cand =>
         cand.sources.some(src => src.part === part && src.staff === 1)
       );
+      const ctx = tabPositionContext(part, tabSetup)!;
+      const lines = tabLineCount(ctx);
       tabDisplays.push({
         part,
         planStaff: staffOne >= 0 ? staffOne : s,
         displayIndex: displayHeights.length,
         // Non-null by construction: tabParts only admits parts with a context.
-        ctx: tabPositionContext(part, tabSetup)!,
+        ctx,
+        lines,
         technique: createTechniqueCollector()
       });
       tabByAnchorPlan.set(s, displayHeights.length);
-      displayHeights.push(TAB_STAFF_HEIGHT_SP);
+      displayHeights.push(tabStaffHeight(lines));
     }
   });
   if (displayHeights.length === 0) {
@@ -1718,7 +1724,7 @@ function assembleSegment(
       const lastPlan = g.start + g.count - 1;
       const tabDisplay = tabByAnchorPlan.get(lastPlan);
       return tabDisplay !== undefined
-        ? displayTopOf(m.row, tabDisplay) + TAB_STAFF_HEIGHT_SP
+        ? displayTopOf(m.row, tabDisplay) + displayHeights[tabDisplay]
         : staffBottoms[lastPlan];
     };
     const groupSpans = (g: JobGroup): [number, number][] =>
@@ -1743,10 +1749,10 @@ function assembleSegment(
       }
       for (const top of staffTops) emitRepeatDots(m.repeatStartX, dotDx, top, NOTATION_REPEAT_DOT_YS, primitives);
       // Native tab staves carry their own dots (published tab repeats do),
-      // straddling the middle of the six-line staff the way the notation
+      // straddling the middle of the staff the way the notation
       // dots straddle the middle line.
       for (const td of tabDisplays) {
-        emitRepeatDots(m.repeatStartX, dotDx, displayTopOf(m.row, td.displayIndex), TAB_REPEAT_DOT_YS, primitives);
+        emitRepeatDots(m.repeatStartX, dotDx, displayTopOf(m.row, td.displayIndex), tabRepeatDotYs(td.lines, TAB_STRING_SPACING_SP), primitives);
       }
       tagElement(primitives, repeatStartInk, elementTargets ? { kind: 'repeat-start', measureIndex: writtenIndex(plan, i) } : undefined);
     }
@@ -2091,19 +2097,19 @@ function assembleSegment(
       onStaff(staffFrom, s);
     });
 
-    // Native tab staves (the `both` view): six lines, TAB clef, tab-style
+    // Native tab staves (the `both` view): a line per string, TAB clef, tab-style
     // time signature and fret digits — the emission shared with the
     // standalone tab layout (tabStaff.ts), driven by the SAME plan slots as
     // the part's notation staff, so columns align by construction.
     for (const td of tabDisplays) {
       const tabFrom = primitives.length;
       const tabTop = displayTopOf(m.row, td.displayIndex);
-      emitTabStaffLines(m.x, m.width, tabTop, primitives);
+      emitTabStaffLines(m.x, m.width, tabTop, td.lines, primitives);
       // Setup instructions (capo, non-standard tuning label) on the FIRST
       // bar only — same emission as the standalone tab view.
       if (i === 0) emitTabSystemHeader(td.ctx, tabTop, primitives, measureHeadingX(m));
-      if (m.firstInSystem && display.clefs !== 'hide') emitTabClef(m.clefX, tabTop, primitives);
-      if (m.showTimeSig) emitTabTimeSig(m.timeSigShown, m.timeSigCentreX, tabTop, primitives);
+      if (m.firstInSystem && display.clefs !== 'hide') emitTabClef(m.clefX, tabTop, td.lines, primitives);
+      if (m.showTimeSig) emitTabTimeSig(m.timeSigShown, m.timeSigCentreX, tabTop, td.lines, primitives);
       {
         const tabMark = (td.part.measures?.[writtenIndex(plan, i)] as { measureRepeat?: MeasureRepeatMark } | undefined)?.measureRepeat;
         if (tabMark) {
@@ -2112,7 +2118,7 @@ function assembleSegment(
             mark: tabMark,
             x: measureRepeatX(tabMark.number, m, spanEnd && spanEnd.row === m.row ? spanEnd.x + spanEnd.width : undefined),
             staffTop: tabTop,
-            staffHeight: TAB_STAFF_HEIGHT_SP,
+            staffHeight: tabStaffHeight(td.lines),
             // The notation staff above carries the labels in this view.
             labels: false,
             primitives
@@ -2187,7 +2193,7 @@ function assembleSegment(
       const repeatEndInk = primitives.length;
       for (const top of staffTops) emitRepeatDots(barX, dotDx, top, NOTATION_REPEAT_DOT_YS, primitives);
       for (const td of tabDisplays) {
-        emitRepeatDots(barX, dotDx, displayTopOf(m.row, td.displayIndex), TAB_REPEAT_DOT_YS, primitives);
+        emitRepeatDots(barX, dotDx, displayTopOf(m.row, td.displayIndex), tabRepeatDotYs(td.lines, TAB_STRING_SPACING_SP), primitives);
       }
       // Unconventional play counts print above the barline ("4x").
       emitRepeatTimes(m.repeatEnd.times, barX, staffTop, primitives);
@@ -2292,7 +2298,7 @@ function assembleSegment(
     // ottava brackets that ink includes are drawn after the loop too.
 
     if (anchoredTabIssues.length && tabAnchorTd) {
-      const tabBottom = displayTopOf(m.row, tabAnchorTd.displayIndex) + TAB_STAFF_HEIGHT_SP;
+      const tabBottom = displayTopOf(m.row, tabAnchorTd.displayIndex) + displayHeights[tabAnchorTd.displayIndex];
       const bySlot = new Map<number, MeasureIssue[]>();
       for (const v of anchoredTabIssues) {
         const slot = m.staves[tabAnchorTd.planStaff][v.at!.voiceIndex][v.at!.eventIndex];
@@ -2438,7 +2444,7 @@ function assembleSegment(
     if (source) staves[displayOfPlan[s]!] = { partIndex: Math.max(0, (mnx.parts ?? []).indexOf(source.part)), staffIndex: source.staff, projection: 'notation', lines: STAFF_LINES };
   });
   for (const td of tabDisplays)
-    staves[td.displayIndex] = { partIndex: Math.max(0, (mnx.parts ?? []).indexOf(td.part)), staffIndex: 1, projection: 'tab', lines: TAB_STAFF_LINES };
+    staves[td.displayIndex] = { partIndex: Math.max(0, (mnx.parts ?? []).indexOf(td.part)), staffIndex: 1, projection: 'tab', lines: td.lines };
   const bars: BarSp[] = plan.measures.flatMap((m, i) => m.hidden ? [] : [{ row: m.row, index: i, measure: writtenIndex(plan, i), x: m.x, width: m.width }]);
 
   return {
