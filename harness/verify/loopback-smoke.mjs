@@ -34,7 +34,7 @@ try {
   const app = "document.querySelector('mnx-studio')?.shadowRoot";
   const page = `${app}?.querySelector('mnx-studio-play')?.shadowRoot`;
   const player = `${page}?.querySelector('mnx-play-along')`;
-  const button = text => `[...${player}.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
+  const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
   const beat = `${player}.view.cursor.beat`;
@@ -87,7 +87,7 @@ try {
   assert.deepEqual(await c.evaluate('window.__asked'), { echoCancellation: false, noiseSuppression: false, autoGainControl: false });
   assert.ok(await c.evaluate(`${player}.level`) > -65, 'the level is not measured');
   const against = async () => { const errors = await c.evaluate(`(async () => { const p = ${player}, out = []; for (let i = 0; i < 80; i++) { await new Promise(r => setTimeout(r, 100));
-    const own = p.keepUp.estimate(0).places[0]; out.push((p.view.cursor.beat - own.beat) / own.beatsPerSecond); } return out; })()`);
+    const at = p.player.position; out.push((p.view.cursor.beat - Number(at.num) / Number(at.den) * 4) / (p.bpm / 60)); } return out; })()`);
   const middle = [...errors].sort((a, b) => a - b)[errors.length >> 1], worst = Math.max(...errors.map(Math.abs));
   console.log(`cursor against synth: middle ${middle.toFixed(3)} s, worst ${worst.toFixed(3)} s`); return { middle, worst }; };
   const { middle, worst } = await against();
@@ -98,7 +98,7 @@ try {
 
   // ── the synth moves, and nobody tells the follower ────────────────────────
   // Early in a bar, so that the next one is far enough away to tell.
-  await wait(`${player}.keepUp.estimate(0).places[0].beat % 4 < 1`);
+  await wait(`Number(${player}.player.position.num) / Number(${player}.player.position.den) * 4 % 4 < 1`);
   await click('Next bar');
   await wait(`Math.abs(${off}) > 0.8`);
   await wait(`Math.abs(${off}) < 0.3 && /with the synth|0\\.[12] s/.test(${status})`);

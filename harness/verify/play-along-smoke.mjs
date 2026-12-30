@@ -37,7 +37,7 @@ try {
   const app = "document.querySelector('mnx-studio')?.shadowRoot";
   const page = `${app}?.querySelector('mnx-studio-play')?.shadowRoot`;
   const player = `${page}?.querySelector('mnx-play-along')`;
-  const button = text => `[...${player}.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
+  const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
   const beat = `${player}.view.cursor.beat`;
@@ -68,15 +68,18 @@ try {
   await wait(`!!${player}.renderRoot.querySelector('.hand')`);
 
   // ── Keep up ───────────────────────────────────────────────────────────────
-  await c.evaluate(`(() => { const i = ${player}.renderRoot.querySelector('.tempo input'); i.value = '120'; i.dispatchEvent(new Event('change')); })()`);
+  // The tray's rate is the tempo, and says so.
+  await c.evaluate(`${player}.player.setRate(120 / ${player}.timeline.bpm)`);
+  await wait(`/^Rate · 1[12]\\d bpm$/.test(${player}.player.renderRoot.querySelector('.field.rate .lab').textContent)`);
+  const pace = await c.evaluate(`${player}.view.bpm / 60`);
   await click('Play');
   await wait(`!!${player}.renderRoot.querySelector('.count')`);
   assert.match(await c.evaluate(status), /Counting in to bar 1/);
   assert.equal(await c.evaluate(beat), 0, 'the cursor moved during the count-in');
   await wait(`${beat} > 1 && !${player}.renderRoot.querySelector('.count')`);
-  // The cursor keeps the tempo: two beats a second.
+  // The cursor keeps the tempo.
   const [from, to, seconds] = await c.evaluate(`(async () => { const a = ${beat}, t = performance.now(); await new Promise(r => setTimeout(r, 1000)); return [a, ${beat}, (performance.now() - t) / 1000]; })()`);
-  assert.ok(Math.abs((to - from) / seconds - 2) < 0.25, `the cursor moved ${(to - from) / seconds} beats a second at 120 bpm`);
+  assert.ok(Math.abs((to - from) / seconds - pace) < 0.25, `the cursor moved ${(to - from) / seconds} beats a second, not ${pace}`);
   assert.equal(await c.evaluate(`${player}.view.marks.size`), 0, 'Keep up marked notes it never listened for');
   await click('Next bar');
   await wait(`!!${player}.renderRoot.querySelector('.count') && ${beat} % 4 === 0 && ${beat} > 0`);
@@ -91,6 +94,30 @@ try {
   await wait(`${beat} === (Math.floor(${stood} / 4) - 1) * 4`);
   await new Promise(r => setTimeout(r, 300));
   assert.ok(await c.evaluate(`!!${button('Play')} && !${player}.renderRoot.querySelector('.count')`), 'a bar button started a paused player');
+
+  // ── the music is dragged, and the tray goes with it ───────────────────────
+  const drag = async (dx, during = '') => {
+    const { x, y } = JSON.parse(await c.evaluate(`JSON.stringify((r => ({ x: ${dx < 0 ? 'r.right - 40' : 'r.x + 40'}, y: r.y + r.height / 2 }))(${player}.renderRoot.querySelector('canvas').getBoundingClientRect()))`));
+    const mouse = (type, at) => c.send('Input.dispatchMouseEvent', { type, x: at, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    await mouse('mousePressed', x);
+    for (let i = 1; i <= 8; i++) await mouse('mouseMoved', x + dx * i / 8);
+    if (during) assert.ok(await c.evaluate(during), `not so during the drag: ${during}`);
+    await mouse('mouseReleased', x + dx);
+  };
+  const trayBar = `${player}.player.scorePosition.ordinal`;
+  await drag(1100);
+  await wait(`${beat} === 0 && ${trayBar} === 0`);
+  await drag(-1000, `${player}.dragging && /Let go to start from bar/.test(${status}) && ${trayBar} === 0`);
+  await wait(`${trayBar} > 0 && ${beat} === ${player}.timeline.bars[${trayBar}].from`);
+  assert.ok(await c.evaluate(`!!${button('Play')}`), 'dragging started a paused player');
+  // Playing, it is quiet while it is dragged and counts in again from where it is let go.
+  await click('Play');
+  await wait(`${player}.playing && !${player}.counting`);
+  await drag(1100, `${player}.player.playback.wantsPlayback === false`);
+  await wait(`${player}.counting && ${trayBar} === 0`);
+  await click('Stop');
+  await wait(`!${player}.playing && ${beat} === 0`);
+  if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/play-along.png`, Buffer.from(s.result.data, 'base64')); }
 
   // ── a file from this device ───────────────────────────────────────────────
   const input = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });

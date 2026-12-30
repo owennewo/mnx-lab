@@ -6,15 +6,18 @@
 // Without a piece it plays the built-in passages or a file from this device,
 // which is all a library with nothing in it has to offer.
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
 import { LibraryRequestError, type LibraryClient } from '../../../src/storage/libraryClient.ts';
 import { LOCAL_FILE_ACCEPT, openLocalFile } from '../../../src/importers/localFile.ts';
 import { documentTitle, type MnxStructure } from '../../../src/model/mnx.ts';
 import { PASSAGES } from '../../../src/playalong/passages.ts';
+import { compilePerformance } from '../../../src/audio/performance.ts';
+import type { MixLayers, Player } from '../../../src/elements/Player.ts';
+import '../../../src/elements/Player.ts';
 import type { PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
 import { libraryReturnHref, pieceHref, returnToLibrary } from './StudioApp.ts';
 import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettings.ts';
-import { writeMode } from './scorePreferences.ts';
+import { DEFAULT_LAYERS, writeMode } from './scorePreferences.ts';
 import { nextTheme, readTheme, setTheme, themeGlyph } from './theme.ts';
 
 const FILE = 'file';
@@ -31,6 +34,9 @@ export class PlayPage extends LitElement {
   @state() private error = '';
   @state() private theme = readTheme();
   @state() private settings = readPlayAlongSettings();
+  /** What the tray plays: the synth, a click, or neither. For this visit; a piece's own mix is kept with the piece. */
+  @state() private layers: MixLayers = DEFAULT_LAYERS;
+  @query('mnx-player') private player!: Player | null;
   private generation = 0;
 
   static styles = css`
@@ -45,6 +51,8 @@ export class PlayPage extends LitElement {
     .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
     .file:focus-within, a:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid #83b6ff; outline-offset: 2px; }
     mnx-play-along { flex: 1 1 auto; }
+    mnx-player { flex: none; padding: 8px 16px; border-top: 1px solid light-dark(#b9b9b9, #5b5d63); }
+    @media (max-width: 560px) { mnx-player { padding: 4px 8px; } }
     .notice { margin: 18vh auto 0; max-width: 34rem; padding: 0 24px; }
     @media (max-width: 560px) { header { gap: 8px; padding: 4px 8px; } .passages h1 { display: none; } .passages select { flex: 1; } }
     @media (max-height: 480px) { header { padding-block: 0; } }
@@ -52,6 +60,17 @@ export class PlayPage extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     if (changed.has('pieceId')) void (this.pieceId === null ? this.openPassage(this.chosen === FILE ? PASSAGES[0]!.id : this.chosen) : this.openPiece(this.pieceId));
+  }
+
+  /** The tray plays the same document the view shows. */
+  protected updated(changed: PropertyValues<this>) {
+    if (!(changed as Map<string, unknown>).has('document') || !this.player || !this.document) return;
+    const compiled = compilePerformance(this.document);
+    this.player.documentId = `play-${this.generation}`;
+    this.player.document = this.document;
+    this.player.writtenBarDurations = compiled.ok ? compiled.writtenBarDurations : undefined;
+    this.player.performance = compiled.ok ? compiled.performance : null;
+    this.requestUpdate();
   }
 
   /** One score at a time: an answer that arrives after another was asked for is dropped. */
@@ -116,8 +135,9 @@ export class PlayPage extends LitElement {
       ${this.error ? html`<div class="notice" role="alert"><p>Could not open this score. ${this.error}</p></div>` : nothing}
       ${this.loading && !this.document ? html`<p class="notice" role="status">Loading…</p>` : nothing}
       ${this.document
-        ? html`<mnx-play-along .document=${this.document} .settings=${this.settings}
-            @settings-change=${(e: CustomEvent<PlayAlongSettings>) => { this.settings = e.detail; writePlayAlongSettings(e.detail); }}></mnx-play-along>`
+        ? html`<mnx-play-along .player=${this.player} .document=${this.document} .settings=${this.settings}
+            @settings-change=${(e: CustomEvent<PlayAlongSettings>) => { this.settings = e.detail; writePlayAlongSettings(e.detail); }}></mnx-play-along>
+            <mnx-player .sourceControl=${false} .layers=${this.layers} @layers-change=${(e: CustomEvent<MixLayers>) => (this.layers = e.detail)}></mnx-player>`
         : nothing}
     `;
   }

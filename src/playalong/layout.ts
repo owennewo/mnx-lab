@@ -52,6 +52,8 @@ export class Layout {
     this.right = this.x(timeline.end);
   }
   x(beat: Beat): number { return LEFT + beat * this.perBeat; }
+  /** How much music a distance across the view holds. */
+  beats(pixels: number): Beat { return pixels / this.perBeat; }
   /** What the view scrolls to when the cursor is at this beat. */
   camera(beat: Beat): number { return this.x(beat) - this.width * CURSOR; }
   /** The room one note of the pulse at this beat has, in pixels. */

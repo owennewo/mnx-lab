@@ -17,15 +17,39 @@ The piece page has a switch between the two renderers (**Score** and **Follow** 
 only plays). The last one used opens the next piece, whichever piece it is, on that browser
 (`mnx-studio.mode`).
 
-- **Follow lies over the score** (`mnx-score-frame`'s `cover` slot). The score, the editor and the
-  player stay as they were underneath, paused and out of reach of keys and pointers.
+- **Follow lies over the score** (`mnx-score-frame`'s `cover` slot). The score and the editor stay as they
+  were underneath, out of reach of keys and pointers.
+- **The footer is the score's own `<mnx-player>`**, still in place, and it is what plays. So there is one
+  place, one rate, one loop and one mix, whichever view is showing, and flipping while the music plays does not stop it.
 - It is given **the page's own document**, so edits not saved yet are in it.
-- **The bar goes both ways**, as a place in the performance: on the second playing of a repeat,
-  Follow opens on the second playing. Coming back from the bar it opened at leaves the cursor on its
-  note; from another, the cursor goes to that bar's first note.
-- Changing how you follow keeps the bar too.
-- Follow plays the synth or listens. It does not play a piece's recordings.
-- A panel (Edit piece, Keys, Save) belongs to the score, so opening Save from Follow goes to Edit.
+- The place is a place in the performance: on the second playing of a repeat, both views are on the second
+  playing. Coming back from the bar it opened at leaves the cursor on its note; from another, the cursor goes there.
+- Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
+- The Mix panel opens beside Follow. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Edit.
+
+### The footer in Follow
+
+`PlayAlong` tells the player who is playing by setting `Player.follow` (`FollowTray`), and reads the place back from it.
+
+| | Keep up | Microphone | Loopback | Simulated |
+|---|---|---|---|---|
+| Play | counts a bar in, from the start of the bar it is in | **Listen** | opens the microphone, then plays | the simulated player |
+| Bar, beat, the bars | where the music is; a press goes there and counts in again | where the follower thinks you are; a press is a new start | where the sound is; the follower is not told of a press | where the follower thinks they are; a press sends the player |
+| Rate | the speed; the label is the tempo it makes | the tempo you are going to play at | the speed | their tempo |
+| Loop | as in the score, always counted in | Listen starts at its first bar, and that is all | as in the score, not counted in | they start at its first bar |
+| Recording | leads, if it is synced; no count-in | off | leads, heard by the microphone | off |
+| Synth | on or off | off: it would be heard as you | on or off | the simulated player's notes |
+| Click | on or off | off: it would be heard | off: it would be heard as notes | off |
+
+What is off keeps its place, says why, and is as it was on going back to Keep up. The sync bar is not offered.
+`#/play` has a footer of its own, with no recordings and no mix panel.
+
+### Moving
+
+The bars in the footer, the previous-bar and next-bar buttons (← →), Home, and dragging the music all go to the
+start of a bar. While it is dragged the footer is quiet and the bar it would start from is named; letting go
+starts there, playing or not as before. The follower is never told, except with the microphone, where the
+player is you and it is a new start.
 
 ## The parts
 
@@ -46,7 +70,7 @@ only plays). The last one used opens the next piece, whichever piece it is, on t
 | `src/playalong/hand.ts` | How long each finger stays down, where it goes next, and each chord's shape |
 | `src/playalong/motion.ts` | Estimates that jump about → one smooth cursor |
 | `src/playalong/painter.ts`, `view.ts` | One frame; the canvas, its marks and its camera |
-| `src/playalong/keepUp.ts` | Keep up: the synth leads and says where it is |
+| `src/playalong/keepUp.ts` | Where the footer is, as an estimate; and a synth of its own for calibration |
 | `src/playalong/simulation.ts` | A simulated player, and the listener between them and the follower |
 
 A place is a **beat**: quarter notes from the start of the *performance*, with repeats written
@@ -59,7 +83,7 @@ bar or a fermata needs no special case here.
 A follower is told the score, the bar play starts from and the target tempo, **once**. After that
 it has only what it hears. It is never told of a pause, a jump or a tempo change: with a real
 performer nobody could tell it, so a design that needed it would only work in the demo. That is
-also why the page has previous-bar and next-bar buttons and no scrubbing.
+also why moving to another bar (above) moves whoever plays, and never the follower.
 
 - `audioTime` is the moment an estimate describes. The view alone predicts from there to now; a
   follower that also adds its own delay moves the cursor early by that much.
@@ -70,11 +94,10 @@ also why the page has previous-bar and next-bar buttons and no scrubbing.
 
 ## Keep up
 
-Nobody listens; the player keeps up with the synth. It counts in — a bar, or before a pickup the
+Nobody listens; the player keeps up with the footer, whether that is the synth or a synced recording. The synth counts in — a bar, or before a pickup the
 part of the bar the pickup leaves out — and plays to the end at the chosen tempo, with the score's
-own tempo changes scaled to match. Pausing and playing again starts the bar again. The bar
-buttons leave it playing or paused as it was; playing, it counts in from the bar they land on. It sends the same `Estimate`s as a follower, with one
-certain place, so the cursor is a sharp line exactly where the sound is and no note is ever marked.
+own tempo changes scaled to match (`leadInRegion`). Pausing and playing again starts the bar again.
+`playerEstimate` puts the footer's place as a follower would, an `Estimate` with one certain place, so the cursor is a sharp line exactly where the sound is and no note is ever marked.
 
 ## The follower
 
@@ -113,7 +136,7 @@ You play, and the follower finds you. **Listen** opens the microphone and tells 
 and the tempo; the cursor waits there for the first note. There is no count-in and no click, which the
 microphone would hear. How it listens is under Loopback, below.
 
-- A bar button, or another tempo, is a **new start**: a new follower at that bar, waiting for its first note,
+- Another bar, or another tempo, is a **new start**: a new follower at that bar, waiting for its first note,
   with the microphone still open. It is not news given to the one that is following.
 - **Stop** closes the microphone, as does leaving the page or the mode. The next start is from the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
@@ -126,7 +149,7 @@ listening: the page knows where the synth is, so it can say how far off the foll
 place. That goes to the screen only. The follower gets the score, the bar and the tempo when listening
 starts, and nothing after, so the bar buttons, a pause or another tempo are things it has to notice.
 
-The sound is the synth of Keep up (`KeepUp`, not counted in, because a click would be heard as a note).
+The sound is the footer's, not counted in, because a click would be heard as a note.
 Listening starts with Play and goes on through a pause. It ends with **Stop listening**, at the end of the
 piece, with another mode or score, or when the page is out of sight.
 

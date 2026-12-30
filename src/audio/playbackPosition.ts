@@ -1,5 +1,6 @@
 import type { Performance, PerformanceMeasure } from './performanceTypes.ts';
 import type { ScorePosition } from './scorePosition.ts';
+import { displayedMeasureNumbers } from '../model/measureNumbers.ts';
 import type { MnxStructure } from '../model/mnx.ts';
 import { ZERO, add, subtract, multiply, divide, rational, compare, type Rational } from './time.ts';
 export function measureAt(
@@ -73,7 +74,7 @@ export function scorePlaybackPositionParts(performance: Performance, position: S
   return {
     ordinal: measure.ordinal,
     measureIndex: measure.measureIndex,
-    bar: String(document?.global.measures[measure.measureIndex]?.number ?? measure.measureIndex + 1),
+    bar: String((document && displayedMeasureNumbers(document)[measure.measureIndex]) ?? measure.measureIndex + 1),
     occurrence: measure.occurrence,
     occurrences: occurrencesOf(performance, measure.measureIndex),
     beat,
@@ -151,8 +152,9 @@ function widestReadoutSegments(performance: Performance, document?: MnxStructure
   let beat = 1n;
   let unit = 4;
   let nextUnitIndex = 0;
+  const numbers = document ? displayedMeasureNumbers(document) : [];
   for (const measure of performance.measures) {
-    const number = String(document?.global.measures[measure.measureIndex]?.number ?? measure.measureIndex + 1);
+    const number = String(numbers[measure.measureIndex] ?? measure.measureIndex + 1);
     if (number.length > bar.length) bar = number;
     occurrence = Math.max(occurrence, measure.occurrence);
     for (let i = nextUnitIndex; i <= measure.measureIndex; i++)

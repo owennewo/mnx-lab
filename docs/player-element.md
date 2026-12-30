@@ -111,6 +111,9 @@ from the score is the viewer's `hiddenParts`, and never silences it.
   Identical context updates
   are suppressed. `seek`, `onset` and `bar` are bubbling, composed events;
   onsets include the transport's scheduled audio time and written occurrence id.
+- `follow: FollowTray | null` — somebody is playing along ([play-along.md](play-along.md), The footer in
+  Follow): plays are counted in or must not be, and another player may have the transport's place. Null
+  everywhere else.
 - `partMix` — the per-part mix above.
 - The synth gets ready as the performance arrives (player-synth.md, Ready before play): its
   context starts suspended, and Play resumes it. Errors appear in an alert. Rate and volume

@@ -12,7 +12,7 @@ export function readPlayAlongSettings(raw: string | null = read(SETTINGS_KEY)): 
   try { stored = JSON.parse(raw ?? 'null'); } catch { /* not ours: the defaults */ }
   if (!stored || typeof stored !== 'object') return settings;
   if (stored.mode === 'simulated' || stored.mode === 'microphone' || stored.mode === 'loopback') settings.mode = stored.mode;
-  for (const key of ['sound', 'click', 'truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
+  for (const key of ['truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
   for (const key of ['lag', 'micLag'] as const) { const lag = stored[key]; if (typeof lag === 'number' && lag >= LAG_RANGE.least && lag <= LAG_RANGE.most) settings[key] = lag; }
   return settings;
 }

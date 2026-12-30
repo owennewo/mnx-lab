@@ -1,5 +1,5 @@
 import { normalizeClearance } from './clearance.ts';
-import type { MnxStructure, MnxPart } from '../model/mnx.ts';
+import type { MnxPart } from '../model/mnx.ts';
 /** Pure presentation controls. Omitted label modes preserve historical engraving. */
 export interface DisplayOptions {
   /** Legacy independent breathing room, 0–4 in half steps. Unset: Staff owns
@@ -42,14 +42,7 @@ export function normalizeDisplayOptions(input: unknown = {}, hide: readonly stri
   return result as DisplayOptions;
 }
 
-/** Declared numbers reset the displayed sequence, including a declared pickup 0. */
-export function displayedMeasureNumbers(mnx: MnxStructure): number[] {
-  let number = 0;
-  return mnx.global.measures.map(measure => {
-    number = measure.number ?? number + 1;
-    return number;
-  });
-}
+export { displayedMeasureNumbers } from '../model/measureNumbers.ts';
 
 export function instrumentName(part: MnxPart, firstSystem: boolean): string | null {
   const short = (part as MnxPart & { shortName?: string }).shortName;

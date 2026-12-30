@@ -37,7 +37,8 @@
 // library page, and Close video to the Mix panel's recording toggle, which it repeated.
 // 2026-12-30: the Edit / Follow switch. Follow lays the play-along view (docs/play-along.md) over
 // the score, on this page's own document, unsaved edits included, and the bar goes with the reader
-// both ways. The score and the editor stay as they were underneath.
+// both ways. The score and the editor stay as they were underneath, and the player is the same one:
+// the tray stays in reach and Follow is played by it, so the place, the loop, the rate and the mix are shared.
 // Every document change arrives through ONE door, `showDocument`, from the
 // editor binding's `onChange`; previews (an older version, the lyric editor's
 // scratch) set `this.doc` directly and are never told to the save session.
@@ -223,7 +224,6 @@ export class PiecePage extends LitElement {
   /** The play-along view's settings; null until its code has loaded. */
   @state() private followSettings: PlayAlongSettings | null = null;
   /** The bar Follow opened at, by its place in the performance. */
-  private followFrom = 0;
   @query('mnx-play-along') private playAlong!: PlayAlong | null;
   @query('mnx-document-viewer') private viewer!: DocumentViewer;
 
@@ -655,7 +655,6 @@ export class PiecePage extends LitElement {
     this.doc = null;
     this.error = '';
     this.playbackNoticeSaid = '';
-    this.followFrom = 0;
     this.loading = true;
     this.editOpen = false; this.recordingsOpen = false; this.mixOpen = false; this.saveOpen = false; this.keysOpen = false; this.selectedRecordingId = null; this.editingRecordingId = null; this.addingRecording = false;
     this.layers = DEFAULT_LAYERS; this.chosenRecordingId = null;
@@ -1156,13 +1155,14 @@ export class PiecePage extends LitElement {
       // A half-typed fret is an edit the reader has made: Follow shows it.
       this.editor?.refresh();
       this.editor?.closeInspector();
-      this.followFrom = this.barNow;
-      this.player?.pause();
+      // A move the player has not caught up with yet is where Follow opens.
+      const bar = this.barNow;
+      if (!this.binding?.cursor.playing && bar !== this.player?.scorePosition?.ordinal) this.goToBar(bar);
       void this.loadFollow();
     } else {
-      // Still in the bar it came from, the cursor keeps its note.
-      const bar = this.playAlong?.bar ?? this.followFrom;
-      if (bar !== this.followFrom) this.goToBar(bar);
+      // Playing, the playhead is the cursor. Paused in the bar it is in already, the cursor keeps its note.
+      const bar = this.playAlong?.bar ?? this.barNow;
+      if (!this.binding?.cursor.playing && bar !== this.barNow) this.goToBar(bar);
       // The score was out of reach until the frame is uncovered.
       void this.updateComplete.then(() => this.frame?.updateComplete).then(() => { if (this.mode === 'edit' && !this.playOnly) this.viewer?.focus({ preventScroll: true }); });
     }
@@ -1178,8 +1178,8 @@ export class PiecePage extends LitElement {
   // ── the side panels: one at a time ──────────────────────────────────────
 
   private openPanel(which: 'edit' | 'mix' | 'recording' | 'save' | 'keys' | null) {
-    // The panels are beside the score.
-    if (which) this.setMode('edit');
+    // The mix is the player's, which Follow has too; the other panels are the score's.
+    if (which && which !== 'mix' && which !== 'recording') this.setMode('edit');
     // The inspector gives way to a side panel; the lyrics are in the left column, and stay.
     this.editor?.closeInspector();
     this.keysOpen = which === 'keys';
@@ -1529,7 +1529,7 @@ export class PiecePage extends LitElement {
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
         ${following && this.followSettings
-          ? html`<mnx-play-along slot="cover" .startBar=${this.followFrom} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
+          ? html`<mnx-play-along slot="cover" .player=${this.player} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
               @settings-change=${(e: CustomEvent<PlayAlongSettings>) => void this.changeFollow(e.detail)}></mnx-play-along>`
           : nothing}
         <div class="editor-overlay"></div>
@@ -1557,7 +1557,7 @@ export class PiecePage extends LitElement {
           @mixer-toggle=${() => this.openPanel(this.mixOpen ? null : 'mix')}
           @volume-changed=${(e: CustomEvent<{ volume: number }>) => (this.masterVolume = e.detail.volume)}
           .partMix=${this.partMix} .sampleRate=${soundRate(this.sound)} .auditionNotes=${this.auditionNotes} .sourceControl=${false}
-          .syncEditable=${!!this.snapshot} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
+          .syncEditable=${!!this.snapshot && !following} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
           @playback-position=${(e: CustomEvent<{ sourceId?: string; kind?: string; syncWarning?: string }>) => {
             const { sourceId, kind, syncWarning } = e.detail;
             if (kind !== this.playbackKind) this.playbackKind = kind;

@@ -6,7 +6,7 @@
  * notes under the same ids. Everything is taken from the compiled performance — the synth's own
  * reading of the document — so the cursor, the sound and the ink cannot disagree about when.
  */
-import { displayedMeasureNumbers } from '../engine/displayOptions.ts';
+import { displayedMeasureNumbers } from '../model/measureNumbers.ts';
 import { resolveEventPositions, tabPositionContext } from '../engine/tab/guitarPositions.ts';
 import { ZERO, add, compare, createTempoMap, divide, subtract, type Rational } from '../audio/time.ts';
 import { beatGrid, documentMeter } from '../audio/practice.ts';

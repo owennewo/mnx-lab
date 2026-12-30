@@ -21,7 +21,7 @@ import type { Performance } from './performanceTypes.ts';
 import type { MnxStructure } from '../model/mnx.ts';
 import { defaultBeatUnit } from '../model/syncSegments.ts';
 import type { LoopRegion, LoopVisit } from './transport.ts';
-import { add, compare, multiply, rational, subtract, type Rational } from './time.ts';
+import { ZERO, add, compare, multiply, rational, subtract, type Rational } from './time.ts';
 
 export type PracticeThen = 'stop' | 'continue' | 'advance';
 /** Rates are fractions of the written tempo: start 0.7, step 0.05, every 2 repeats, up to 1. */
@@ -175,4 +175,32 @@ export function beatGrid(performance: Performance, meterOf: MeterOf = quarterBea
     }
   });
   return beats;
+}
+
+/** Fewer beats of warning than this and a bar more is counted. */
+const SHORTEST_COUNT = 2;
+
+/** The beats counted before a bar: a full bar, or before a pickup the part of the bar it leaves out. */
+export function countInBeats(played: number, full: number): number {
+  const before = played < full ? full - played : full;
+  return before < SHORTEST_COUNT ? before + full : before;
+}
+/**
+ * From a performed bar to the end, once, counted in first: how a player whose hands must be ready
+ * plays with no loop set.
+ */
+export function leadInRegion(performance: Performance, bar: number, meterOf: MeterOf = quarterBeats(performance), counted = true): LoopRegion {
+  const measure = performance.measures[bar];
+  if (!measure) throw new RangeError('There is no such bar to count in to.');
+  const { beat } = meterOf(bar), pulses = (o: number) => {
+    const m = performance.measures[o]!, played = { num: m.metricDuration.num * beat.den, den: m.metricDuration.den * beat.num };
+    return Math.max(1, Math.round(Number(played.num) / Number(played.den)));
+  };
+  // Only an opening bar is a pickup: its own time signature may be the short bar's, so the next bar says what a full one is.
+  const played = pulses(bar), full = bar === 0 && performance.measures[1] ? Math.max(played, pulses(1)) : Math.max(played, meterOf(bar).count);
+  const start = measure.position, last = performance.measures.at(-1)!, end = add(last.position, last.duration);
+  const visit: LoopVisit = {
+    start, end, lead: ZERO, counted, countIn: counted ? multiply(beat, rational(BigInt(countInBeats(played, full)))) : ZERO, beat, perBar: full, runOut: false,
+  };
+  return { start, end, visits: k => (k === 0 ? visit : null) };
 }

@@ -33,7 +33,7 @@ try {
   const app = "document.querySelector('mnx-studio')?.shadowRoot";
   const page = `${app}?.querySelector('mnx-studio-play')?.shadowRoot`;
   const player = `${page}?.querySelector('mnx-play-along')`;
-  const button = text => `[...${player}.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
+  const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
   const beat = `${player}.view.cursor.beat`;
@@ -95,7 +95,7 @@ try {
 
   // ── someone plays from the first bar ──────────────────────────────────────
   await click('Listen');
-  await wait(`!!${button('Stop')} && /Listening. Start from bar 1/.test(${status})`);
+  await wait(`!!${button('Stop listening')} && /Listening. Start from bar 1/.test(${status})`);
   const against = async (bar, seconds) => { const errors = await c.evaluate(`(async () => { const p = ${player}, out = []; for (let i = 0; i < ${seconds * 10}; i++) { await new Promise(r => setTimeout(r, 100));
     const at = performance.now() / 1000 - window.__began; if (at > 1) out.push(p.view.cursor.beat / ${BPS} - at - ${bar * BAR}); } return out; })()`);
     const middle = [...errors].sort((a, b) => a - b)[errors.length >> 1], worst = Math.max(...errors.map(Math.abs));
@@ -111,12 +111,12 @@ try {
   await click('Next bar');
   const from = await c.evaluate(beat);
   assert.ok(from % 4 === 0 && from >= 4, `the next start is at beat ${from}`);
-  assert.ok(await c.evaluate(`!!${button('Stop')}`), 'the bar button stopped the listening');
+  assert.ok(await c.evaluate(`!!${button('Stop listening')}`), 'the bar button stopped the listening');
   await wait(`/Listening. Start from bar/.test(${status})`);
   await c.evaluate(`window.__play(${from / BPS}, 4)`);
   await against(from / 4, 3.5);
   assert.equal(await c.evaluate('window.__opened'), 2, 'the microphone was opened again');
-  await click('Stop');
+  await click('Stop listening');
   await wait(`!!${button('Listen')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 
   console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; a bar button was a new start with the microphone still open; it was let go.');

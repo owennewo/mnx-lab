@@ -8,7 +8,10 @@ import type { HostPort } from '../../src/audio/hostBackend.ts';
 import { compilePerformance } from '../../src/audio/performance.ts';
 import { barAt, type Estimate, type Place } from '../../src/follow/contract.ts';
 import type { MnxStructure } from '../../src/model/mnx.ts';
-import { KeepUp, countInBeats, tempoRange } from '../../src/playalong/keepUp.ts';
+import { countInBeats } from '../../src/audio/practice.ts';
+import { formatPlaybackPosition } from '../../src/audio/playbackPosition.ts';
+import { rational } from '../../src/audio/time.ts';
+import { KeepUp, playerEstimate } from '../../src/playalong/keepUp.ts';
 import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
 import { Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
@@ -338,11 +341,29 @@ describe('Keep up', () => {
     expect([ended, keepUp.playing, keepUp.barStart]).toEqual([1, false, 0]);
     keepUp.dispose();
   });
+  describe('with the playback tray', () => {
+    const { timeline, performance, document } = four(), at = (state: 'playing' | 'paused', beat: bigint, loop?: object) =>
+      playerEstimate(timeline, performance, { state, rate: 0.5, scorePosition: null, transport: { position: rational(beat, 4n), ...(loop ? { loop } : {}) } as never }, 3);
+    it('is where the synth is, at the rate it is set to', () => {
+      expect(at('playing', 5n)).toMatchObject({ phase: 'following', stopped: 0, places: [{ beat: 5, probability: 1, beatsPerSecond: 1 }] });
+      expect(at('paused', 5n)).toMatchObject({ phase: 'following', stopped: 1 });
+    });
+    it('waits at the start of a bar, and through a count-in', () => {
+      expect(at('paused', 4n)).toMatchObject({ phase: 'waiting', stopped: 1 });
+      expect(at('playing', 4n, { counting: { beat: 2, of: 4 } })).toMatchObject({ phase: 'waiting', stopped: 1 });
+    });
+    it('is where a recording is by its sync, and nowhere without one', () => {
+      const recording = (scorePosition: { ordinal: number; metricOffset: ReturnType<typeof rational> } | null) => playerEstimate(timeline, performance, { state: 'playing', rate: 1, scorePosition, transport: undefined }, 0);
+      expect(recording({ ordinal: 2, metricOffset: rational(1n, 4n) })!.places[0]!.beat).toBe(9);
+      expect(recording(null)).toBeNull();
+    });
+    it('calls the bar after a pickup 1, as the score does', () => {
+      const pickup = structuredClone(document); pickup.global.measures[0]!.number = 0;
+      expect([0n, 4n, 8n].map(beat => formatPlaybackPosition(performance, rational(beat, 4n), pickup).split(' · ')[0])).toEqual(['# 0.1', '# 1.1', '# 2.1']);
+    });
+  });
   it('counts only the part of the bar a pickup leaves out, and never less than two beats', () => {
     expect([countInBeats(4, 4), countInBeats(1, 4), countInBeats(3, 4), countInBeats(1, 3)]).toEqual([4, 3, 5, 2]);
-  });
-  it('offers the tempos the synth can play', () => {
-    expect(tempoRange({ bpm: 100 })).toEqual({ min: 25, max: 200 });
   });
 });
 
