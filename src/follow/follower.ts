@@ -43,6 +43,8 @@ export const DEFAULTS = {
   heardAgain: 0.5,
   /** Notes are not independent evidence (a chord is misheard together): the weight of each one heard. */
   trust: 0.5,
+  /** The same before anything has been played: the first note is expected, and waiting for a second to be sure of it leaves the cursor behind. */
+  trustFirst: 0.8,
   /** A due chord of n notes going wholly unheard counts as n ** chord single notes doing so. */
   chord: 0.4,
   /** Per second: stopping; starting again after a stop; going back without stopping; going anywhere. */
@@ -212,7 +214,7 @@ export class Follower {
     // Belief can have crossed into the next beat.
     for (let block = this.blocks - 1; block > 0; block--) if (on[block - 1]) on[block] = 1;
     // What was heard, and what was due and was not.
-    const mass = this.mass; let sum = 0;
+    const mass = this.mass, trust = this.started ? o.trust : o.trustFirst; let sum = 0;
     const notes = heard.map(p => ({ due: this.duePitch.get(p), ring: this.ring.get(p) }));
     for (let block = 0; block < this.blocks; block++) {
       mass[block] = 0; if (!on[block]) continue;
@@ -220,10 +222,10 @@ export class Follower {
       for (let t = 0; t < T; t++) for (let i = t * N + from, end = t * N + to; i < end; i++) if (Q[i]) Q[i]! *= this.silence[i]!;
       for (const n of notes) for (let c = from; c < to; c++) {
         const plain = o.stray + (n.ring?.[c] ? o.ringing : 0), due = n.due?.[c] ?? 0;
-        H[c]! *= (o.strayPaused / o.stray) ** o.trust;
+        H[c]! *= (o.strayPaused / o.stray) ** trust;
         // Off every due note the tempo says nothing, and one factor does for all.
-        if (due < 1e-6) { const k = (plain / o.stray) ** o.trust; if (k !== 1) for (let t = 0; t < T; t++) Q[t * N + c]! *= k; }
-        else for (let t = 0; t < T; t++) { const i = t * N + c; if (Q[i]) Q[i]! *= ((plain + due * this.speeds[t]! * this.pace[c]! / B / o.step) / o.stray) ** o.trust; }
+        if (due < 1e-6) { const k = (plain / o.stray) ** trust; if (k !== 1) for (let t = 0; t < T; t++) Q[t * N + c]! *= k; }
+        else for (let t = 0; t < T; t++) { const i = t * N + c; if (Q[i]) Q[i]! *= ((plain + due * this.speeds[t]! * this.pace[c]! / B / o.step) / o.stray) ** trust; }
       }
       for (let c = from; c < to; c++) here += H[c]!;
       for (let t = 0; t < T; t++) for (let i = t * N + from, end = t * N + to; i < end; i++) here += Q[i]!;

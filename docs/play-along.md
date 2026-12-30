@@ -70,6 +70,12 @@ is in [experiments/performance-follower](../experiments/performance-follower/REA
 
 - **Speed** is the average over the tempos it still believes in at each place, with the score's own tempo
   changes applied.
+- **Setting off**: the first note is expected, so it is weighed more than later ones and is nearly always
+  enough. By the time it is known, the player is ahead by the listening delay: the cursor hurries to them for
+  half a second instead of easing, as it does after a stop. While it waits, the band already reaches as far ahead as they could
+  have got unheard. The price is that a stray wrong note before playing sets it off early about one time in nine.
+- **The band** is where the player may be, not a margin round the cursor, and it widens a little with the
+  age of what was last heard.
 - **Heard and missed** come from `NoteJudge`. A heard note is matched to the written one of its pitch near
   where the player was when it sounded. A written note is missed only once a **later** one has been heard,
   because until then the player may simply have stopped before it. Going back makes the notes ahead
