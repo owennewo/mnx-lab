@@ -1,7 +1,8 @@
 /**
  * <mnx-follow-panel> — what is said and done about whoever is playing along, over the footer whichever view is
- * showing (docs/play-along.md): where they are in words, the tempos, the microphone, calibration, and the simulated
- * player's orders. Nothing at all while the reader keeps up with the footer, which says it.
+ * showing (docs/play-along.md): the tempos; how to calibrate, while it is done; and, for the two ways that are tests,
+ * where they are in words and the buttons. Nothing at all while the reader keeps up with the footer, which says it,
+ * nor with the microphone until it listens: the score shows where they are.
  */
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
@@ -29,9 +30,6 @@ export class FollowPanel extends LitElement {
     }
     :host([hidden]) { display: none; }
     .notice { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); font-weight: 600; }
-    .level { flex: 1 1 auto; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .level meter { flex: 1 1 60px; max-width: 220px; height: 16px; }
-    .level span { min-width: 3.6em; }
     .tempo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 8px 16px 10px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; color: var(--soft); }
     .tempo b { color: var(--ink); font-weight: 700; }
     .tempo span::before { content: ''; display: inline-block; width: 4px; height: 13px; margin-right: 6px; border-radius: 2px; background: var(--ink); vertical-align: -2px; }
@@ -77,15 +75,21 @@ export class FollowPanel extends LitElement {
 
   /** The song's tempo, the one aimed for, and theirs, on one scale. */
   private tempos(session: FollowSession): TemplateResult {
-    const song = session.timeline!.bpm, target = session.bpm, you = session.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round;
+    const song = session.timeline!.bpm, target = session.bpm, you = session.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round, heard = this.heard(session);
     return html`<div class="tempo" role="group" aria-label="Tempo, in beats a minute">
       <span class="song">Song <b>${n(song)}</b></span><span class="target">Target <b>${n(target)}</b></span>
-      <span class="you">${session.settings.mode === 'microphone' ? 'You' : session.settings.mode === 'simulated' ? 'Player' : 'Heard'} ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b>` : html`<b>–</b>`} bpm</span>
+      <span class="you">${session.settings.mode === 'microphone' ? 'You' : session.settings.mode === 'simulated' ? 'Player' : 'Heard'}${heard ? `: ${heard}` : html` ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b> bpm` : html`<b>–</b> bpm`}`}</span>
       <div class="scale" aria-hidden="true">
         ${you ? html`<i class="spread" style=${`left:${at(you.low)};width:${at(you.high - you.low)}`}></i><i class="mean" style=${`left:${at(you.mean)}`}></i><i class="now" style=${`left:${at(you.now)}`}></i>` : nothing}
         <i class="mark song" style=${`left:${at(song)}`}></i><i class="mark target" style=${`left:${at(target)}`}></i>
       </div>
     </div>`;
+  }
+
+  /** Said in the place of their tempo when there is something about the microphone to know instead. */
+  private heard(session: FollowSession): string | null {
+    if (session.settings.mode !== 'microphone') return null;
+    return session.opening ? 'getting the microphone ready…' : session.silent ? 'no sound from the microphone' : session.playing && !session.played ? 'listening' : null;
   }
 
   private truth(session: FollowSession) {
@@ -94,17 +98,16 @@ export class FollowPanel extends LitElement {
   render() {
     const { session } = this;
     if (!session?.active) return nothing;
-    const { settings, timeline } = session, simulated = settings.mode === 'simulated', microphone = settings.mode === 'microphone', ready = timeline !== null && !session.calibration, lag = microphone ? settings.micLag : settings.lag;
+    const { settings, timeline, calibration } = session, { mode } = settings, simulated = mode === 'simulated', ready = timeline !== null && !calibration;
     const status = html`<p class="status">${session.status}</p>`;
+    // Nothing until there is something to say: with the microphone, that is once it listens.
+    const tempos = mode === 'microphone' ? !calibration && (session.playing || session.opening || session.played !== null) : mode !== 'keep-up';
     return html`
       ${session.notice ? html`<p class="notice" role="alert">${session.notice}</p>` : nothing}
-      ${timeline && settings.mode !== 'keep-up' ? this.tempos(session) : nothing}
-      ${microphone || settings.mode === 'loopback' ? html`<div class="bar acts">${status}
-        <label class="level">Microphone <meter min="-80" max="0" low="-65" high="-50" optimum="-20" .value=${session.level ?? -80}></meter> <span>${session.level === null ? 'off' : `${Math.round(session.level)} dB`}</span></label>
-        ${microphone ? nothing : html`<button type="button" ?disabled=${session.level === null || session.calibration !== null} @click=${() => session.hush()}>Stop listening</button>`}
-        <button type="button" ?disabled=${!timeline} title=${microphone ? 'Measure how late the microphone hears you, and allow for it' : 'Measure how late the microphone hears the synth, and allow for it'}
-          @click=${() => session.calibration ? session.hush() : void session.calibrate()}>${session.calibration ? 'Cancel' : lag === null ? 'Calibrate' : `Calibrate (${lag.toFixed(2)} s)`}</button>
-        ${microphone ? nothing : this.truth(session)}
+      ${timeline && tempos ? this.tempos(session) : nothing}
+      ${calibration ? html`<div class="bar acts">${status}<button type="button" @click=${() => session.hush()}>Cancel</button></div>`
+        : mode === 'loopback' ? html`<div class="bar acts">${status}
+        <button type="button" ?disabled=${session.level === null} @click=${() => session.hush()}>Stop listening</button>${this.truth(session)}
       </div>` : nothing}
       ${simulated ? html`<div class="bar acts" role="group" aria-label="Make the simulated player do something">${status}
         <button type="button" ?disabled=${!ready} aria-pressed=${session.auto} @click=${() => session.demo()}>Demo</button>

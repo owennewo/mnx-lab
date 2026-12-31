@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView, pressInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 const library = await startLocalLibrary();
 const { origin, session } = library;
@@ -38,9 +38,10 @@ try {
   const button = text => `[...${panel}.renderRoot.querySelectorAll('button'), ...${player}.session.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
+  const calibrate = () => c.evaluate(pressInView(`${page}.querySelector('mnx-score-frame')`, 'calibrate'));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
-  const status = `(${panel}.renderRoot.querySelector('.status') ?? ${player}.renderRoot.querySelector('.status')).textContent`;
+  const status = `${player}.session.status`;
   const beat = `${player}.session.following.cursor.beat`;
 
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -114,11 +115,11 @@ try {
 
   // ── a delay nobody reports, measured and allowed for ──────────────────────
   await c.evaluate('window.__late = 0.2');
-  await click('Calibrate');
+  await calibrate();
   await wait(`!!${button('Cancel')}`);
   await click('Cancel');
-  await wait(`!!${button('Calibrate')}`);
-  await click('Calibrate');
+  await wait(`!${button('Cancel')}`);
+  await calibrate();
   await wait(`/Calibrated/.test(${notice})`);
   const lag = await c.evaluate(`${player}.session.settings.lag`);
   console.log(`calibrated: ${lag} s with 0.2 s added`);

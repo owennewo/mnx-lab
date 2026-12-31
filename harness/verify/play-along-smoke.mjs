@@ -43,7 +43,7 @@ try {
   const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
-  const status = `(${panel}.renderRoot.querySelector('.status') ?? ${player}.renderRoot.querySelector('.status')).textContent`;
+  const status = `${player}.session.status`;
   const beat = `${player}.session.following.cursor.beat`;
   /** How many different colours the canvas holds: a blank one holds one. */
   const colours = `(() => { const v = ${player}.renderRoot.querySelector('canvas'), d = v.getContext('2d').getImageData(0, 0, v.width, v.height).data, seen = new Set();
