@@ -9,7 +9,7 @@ import fs from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome } from './browserHarness.mjs';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 const library = await startLocalLibrary();
 const { origin, session } = library;
@@ -53,6 +53,7 @@ try {
     const { x, y } = JSON.parse(await c.evaluate(`JSON.stringify((r => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(${mode(word)}.getBoundingClientRect()))`));
     for (const type of ['mousePressed', 'mouseReleased']) await c.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
+  const choose = (key, word) => c.evaluate(chooseInView(`${piece}.querySelector('mnx-score-frame')`, key, word));
   const following = `!!${follow}?.timeline && !!${follow}.view.layout`;
   const open = async id => {
     await c.evaluate(`location.hash = '#/piece/${id}'`);
@@ -75,8 +76,13 @@ try {
   const note = await c.evaluate(cursor);
   // A fret typed a moment ago, still waiting for a second digit, is an edit too.
   await key('Digit9', 57, '9');
+  // Where each thing in the header is, but Zoom, which is the score's.
+  const header = `JSON.stringify([...${frame}.querySelector('.strip.top').querySelectorAll('h1, .btn:not([aria-label=Zoom])'), ...${piece}.querySelectorAll('[slot=back], [slot=title-action], [slot=actions], [slot=chips]')].map(e => [e.getAttribute('aria-label') ?? e.localName, Math.round(e.getBoundingClientRect().x), Math.round(e.getBoundingClientRect().y)]))`;
+  const inEdit = await c.evaluate(header);
   await press('Follow');
   await wait(following);
+  assert.deepEqual(JSON.parse(await c.evaluate(header)), JSON.parse(inEdit), 'the header moved');
+  assert.equal(await c.evaluate(`${frame}.querySelectorAll('.btn[aria-label=Zoom]').length`), 0, 'Follow offers the score’s zoom');
   assert.equal(await c.evaluate(`${follow}.bar`), visit, 'Follow did not open at the cursor');
   assert.equal(await c.evaluate(`${follow}.document === ${page}.editor.document && ${page}.save.status !== 'clean' || ${page}.save.status`), true, 'Follow does not show the unsaved score');
   assert.ok(await c.evaluate(`${follow}.timeline.notes.some(n => n.text === '9' && n.beat >= ${follow}.timeline.bars[${visit}].from && n.beat < ${follow}.timeline.bars[${visit}].to)`), 'the fret just typed is not in Follow');
@@ -101,11 +107,19 @@ try {
   await key('ArrowLeft', 37); await key('ArrowLeft', 37);
   await wait(`${follow}.bar === ${from - 2}`);
   assert.equal(await c.evaluate(cursor), before, 'a key meant for Follow moved the cursor under it');
+  // Follow's settings are in View, under the same button.
+  await c.evaluate(`${frame}.querySelector('button[aria-label=View]').click()`);
+  await wait(`${frame}.querySelector('mnx-settings-pad')?.shadowRoot.querySelectorAll('.field').length === 6`);
+  // Over the music, where a press reaches it.
+  await wait(`(r => ${frame}.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.localName === 'mnx-settings-pad')(${frame}.querySelector('mnx-settings-pad').shadowRoot.querySelector('.card').getBoundingClientRect())`);
+  await new Promise(r => setTimeout(r, 1500));
+  await shot('edit-follow-view');
+  await c.evaluate(`${frame}.querySelector('button[aria-label=View]').click()`);
   // Another way of following stays in the bar.
-  await c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === 'Simulated').click()`);
+  await choose('mode', 'Simulated');
   await wait(`${follow}.settings.mode === 'simulated'`);
   assert.equal(await c.evaluate(`${follow}.bar`), from - 2, 'another mode went back to the start');
-  await c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === 'Keep up').click()`);
+  await choose('mode', 'Keep up');
   await wait(`${follow}.settings.mode === 'keep-up' && ${follow}.bar === ${from - 2}`);
   // The tray is the score's own: a bar on a later pass, a loop and the rate are one press there, and go with the reader.
   assert.equal(await c.evaluate(`${follow}.player === ${player} && !${frame}.querySelector('.strip.bottom').inert && ${player}.getClientRects().length > 0`), true, 'Follow has no footer');
@@ -122,14 +136,14 @@ try {
   const layer = name => `${player}.renderRoot.querySelector('[data-layer=${name}]')`;
   await c.evaluate(`${layer('click')}.click()`);
   await wait(`${layer('click')}.getAttribute('aria-pressed') === 'true'`);
-  await c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === 'Microphone').click()`);
+  await choose('mode', 'Microphone');
   await wait(`${layer('click')}.disabled && ${layer('synth')}.disabled && /microphone would hear/.test(${layer('click')}.title) && !!${player}.renderRoot.querySelector('button.primary[aria-label=Listen]')`);
   await shot('edit-follow-microphone');
   await c.evaluate(`${player}.renderRoot.querySelectorAll('.rail .lane')[0].click()`);
   await wait(`${follow}.bar === 0 && ${player}.scorePosition.ordinal === 0`);
   await c.evaluate(`${player}.goTo(${from - 2})`);
   await wait(`${follow}.bar === ${from - 2}`);
-  await c.evaluate(`[...${follow}.renderRoot.querySelectorAll('button')].find(b => b.textContent === 'Keep up').click()`);
+  await choose('mode', 'Keep up');
   await wait(`${layer('click')}.getAttribute('aria-pressed') === 'true' && !${layer('click')}.disabled && ${follow}.bar === ${from - 2}`);
   await c.evaluate(`${layer('click')}.click()`);
   // The mix opens beside Follow, which stays.
@@ -174,7 +188,10 @@ try {
   await c.evaluate(`${player}.pause()`);
 
   // ── a panel is Edit's; the save panel is reached from Follow ──────────────
-  assert.equal(await c.evaluate(`!!${piece}.querySelector('button.edit-piece') || !!${frame}.querySelector('.btn.tool')`), false, 'Follow offers the score’s tools');
+  await c.evaluate(`${piece}.querySelector('button.edit-piece').click()`);
+  await wait(`!${follow} && !!${piece}.querySelector('mnx-studio-edit-piece')`);
+  await press('Follow');
+  await wait(following);
   await c.evaluate(`${piece}.querySelector('button.save').click()`);
   await wait(`!${follow} && !!${piece}.querySelector('mnx-studio-save')`);
 

@@ -7,6 +7,7 @@ import type { Player } from './Player.ts';
 import type { PlaybackUpdate } from './mnxContext.ts';
 import './ZoomPad.ts';
 import './SettingsPad.ts';
+import type { PadRow } from './SettingsPad.ts';
 import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoomDefaults.ts';
 
 /**
@@ -76,6 +77,8 @@ import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoom
  * A host may lay something else over the score (slot `cover`, shown while `covered`): studio's
  * play-along view. The score stays mounted and laid out underneath, but takes no pointer and no
  * key, so coming back costs nothing. The lyrics, which belong to the score, are put away. The
+ * View opens the same card with the cover's rows in it (`coverRows`, changed by `row-change`), so the
+ * tools row is one row for both; Zoom is the score's and goes. The
  * player, a side panel and the video stay in reach: whatever covers the score is played by the
  * same player. Both strips show even when focused, since they hold the way back and Play.
  *
@@ -149,6 +152,8 @@ export class ScoreFrame extends LitElement {
   @property({ type: Boolean, reflect: true }) focused = false;
   /** The `cover` slot lies over the score; the player and the side panels stay in reach. */
   @property({ type: Boolean, reflect: true }) covered = false;
+  /** What View offers while the score is covered: the settings of what covers it. */
+  @property({ attribute: false }) coverRows: PadRow[] | null = null;
   /** A shortcut the host binds to the same toggle, printed in the mark's tooltip. */
   @property({ attribute: 'focus-shortcut' }) focusShortcut = '';
   /** True while the mark's own focusing holds the browser fullscreen. */
@@ -449,8 +454,8 @@ export class ScoreFrame extends LitElement {
       }
 
       .strip.top {
-        /* Above the bottom strip, so an open pad paints over the tray. */
-        z-index: 4;
+        /* Above the bottom strip and the cover, so an open pad paints over both. */
+        z-index: 5;
         padding-block: 8px;
         border-bottom: 1px solid var(--frame-line);
       }
@@ -976,7 +981,7 @@ export class ScoreFrame extends LitElement {
 
   protected willUpdate(changed: PropertyValues<this>) {
     // A pad hangs under the tools row; focusing takes the row and the pad with it.
-    if ((changed.has('focused') && this.focused) || (changed.has('covered') && this.covered)) this.pad = null;
+    if ((changed.has('focused') && this.focused) || changed.has('covered')) this.pad = null;
     if (changed.has('videoDividerPercent')) this.fitVideo();
   }
 
@@ -1095,7 +1100,7 @@ export class ScoreFrame extends LitElement {
         <div class="spacer"></div>
         ${this.pads
           ? html`
-              <div class="anchor">
+              ${this.covered ? nothing : html`<div class="anchor">
                 <button class="btn tool ${this.pad === 'zoom' ? 'on' : ''}" type="button" aria-label="Zoom" title="Zoom" aria-expanded=${this.pad === 'zoom'} @click=${() => this.togglePad('zoom')}>
                   ${ScoreFrame.magnifier}<span class="word">Zoom</span>
                 </button>
@@ -1111,7 +1116,7 @@ export class ScoreFrame extends LitElement {
                       ></mnx-zoom-pad>
                     </div>`
                   : nothing}
-              </div>
+              </div>`}
               <div class="anchor">
                 <button class="btn tool ${this.pad === 'settings' ? 'on' : ''}" type="button" aria-label="View" title="View" aria-expanded=${this.pad === 'settings'} @click=${() => this.togglePad('settings')}>
                   ${ScoreFrame.staffLines}<span class="word">View</span>
@@ -1126,6 +1131,7 @@ export class ScoreFrame extends LitElement {
                         .unrolled=${this.unrolled}
                         .spacingMode=${this.spacingMode}
                         .theme=${this.theme}
+                        .rows=${this.covered ? this.coverRows ?? [] : null}
                       ></mnx-settings-pad>
                     </div>`
                   : nothing}

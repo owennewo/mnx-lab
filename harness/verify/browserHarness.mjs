@@ -221,3 +221,18 @@ export const SETTLED = `(async () => {
 export async function settle(cdp) {
   if (!(await cdp.evaluate(SETTLED))) throw new Error('the page never settled (the DOM, an update, an animation or a scroll still moving after 10 s)');
 }
+/** Choose in View, the settings card in the frame's header: a row by its key, a value by its word. */
+export const chooseInView = (frame, key, word) => `(async () => {
+  const frame = ${frame}, root = frame.shadowRoot, open = root.querySelector('button[aria-label=View]');
+  if (open.getAttribute('aria-expanded') !== 'true') { open.click(); await frame.updateComplete; }
+  const pad = root.querySelector('mnx-settings-pad'); await pad.updateComplete;
+  const field = pad.shadowRoot.querySelector('.field[data-row=${key}]'), says = b => b.querySelector('.word').textContent.trim() === ${JSON.stringify(word)};
+  if (!says(field)) {
+    field.click(); await pad.updateComplete;
+    [...pad.shadowRoot.querySelectorAll('.menu button')].find(says)?.click();
+    await new Promise(r => setTimeout(r, 50));
+  }
+  const now = pad.shadowRoot.querySelector('.field[data-row=${key}]');
+  open.click(); await frame.updateComplete;
+  if (!says(now)) throw new Error(${JSON.stringify(`View does not say ${key}: `)} + ${JSON.stringify(word)});
+})()`;

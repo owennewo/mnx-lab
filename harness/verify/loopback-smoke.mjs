@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome } from './browserHarness.mjs';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 const library = await startLocalLibrary();
 const { origin, session } = library;
@@ -36,6 +36,7 @@ try {
   const player = `${page}?.querySelector('mnx-play-along')`;
   const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
+  const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
@@ -70,7 +71,7 @@ try {
   const off = `${player}.hearing.off`;
   await c.send('Page.navigate', { url: `${origin}/studio/#/play` });
   await wait(`!!${player}?.timeline`);
-  await click('Loopback');
+  await choose('mode', 'Loopback');
   await wait(`/speakers, not headphones/.test(${status})`);
   assert.ok(!requested.some(url => /listener\.worker|effetune/.test(url)), 'the listener loaded before it was wanted');
 

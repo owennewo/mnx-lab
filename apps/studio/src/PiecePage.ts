@@ -39,6 +39,8 @@
 // the score, on this page's own document, unsaved edits included, and the bar goes with the reader
 // both ways. The score and the editor stay as they were underneath, and the player is the same one:
 // the tray stays in reach and Follow is played by it, so the place, the loop, the rate and the mix are shared.
+// 2026-12-31: one header for both. View holds Follow's settings while Follow shows (playAlongRows.ts); Edit piece
+// and Keys keep their places there, and go to Edit as Save does. Only Zoom, which is the score's, goes.
 // Every document change arrives through ONE door, `showDocument`, from the
 // editor binding's `onChange`; previews (an older version, the lyric editor's
 // scratch) set `this.doc` directly and are never told to the save session.
@@ -56,6 +58,7 @@ import type { EditorIntent } from '../../../src/edit/intents.ts';
 import { refusalNotice, type RefusalContext, type RefusalReason } from '../../../src/edit/clipboardFeedback.ts';
 import type { EditorBinding } from '../../../src/elements/editorHost.ts';
 import { MemorySelectionClipboardStore } from '../../../src/edit/selectionClipboard.ts';
+import { backLink, backStyles } from './backLink.ts';
 import './KeysSheet.ts';
 import { SaveSession, StaleWriteError, type SaveState } from '../../../src/storage/saveSession.ts';
 import { indexedDbRecoveryStore } from '../../../src/storage/recoveryStore.ts';
@@ -69,6 +72,8 @@ import { bindPlayback } from '../../../src/elements/playbackHost.ts';
 import { normalizeDisplayPreferences } from '../../../src/elements/displayDefaults.ts';
 import { documentLyricLineCount } from '../../../src/engine/layout/lyricRuns.ts';
 import type { PlayAlong, PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
+import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
+import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
 import type { RecordingSource } from '../../../src/audio/playbackBackend.ts';
 import type { MixLayers, Player, SyncEdit } from '../../../src/elements/Player.ts';
@@ -97,7 +102,6 @@ import { activityWakeLock, type ActivityWakeLock } from '../../../src/elements/s
 
 import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACING_MODE_KEY, FOCUSED_KEY, SOUND_KEY, AUDITION_KEY, write, readSound, readAuditionNotes, soundRate, readView, readDisplay, readUnrolled, readSpacingMode, readStaffSp, readSpaceSp, readFocused, readMode, writeMode, type PieceMode, readParts, writeParts, normalizePiecePrefs, canonicalJson, DEFAULT_LAYERS, type PiecePreferences } from './scorePreferences.ts';
 
-const back = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 5l-7 7 7 7"></path></svg>`;
 /** Instruments: three faders, each knob at its own level. */
 const keysGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"></path></svg>`;
 const saveGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>`;
@@ -319,7 +323,7 @@ export class PiecePage extends LitElement {
     });
   };
 
-  static styles = css`
+  static styles = [backStyles, css`
     :host {
       display: block;
       height: 100%;
@@ -401,35 +405,6 @@ export class PiecePage extends LitElement {
       width: 15px;
       height: 15px;
     }
-    /* The way back as a breadcrumb: "Library /" on the title's line, in the
-       artist's grey, so the two read as one path rather than a small link
-       beside a large heading. Where the title takes a line of its own the
-       slash has nothing to lead into and the arrow says "back" instead. */
-    a[slot='back'] {
-      gap: 10px;
-      padding: 0 2px 0 8px;
-      font-size: 15px;
-      font-weight: 500;
-      color: var(--ink-3);
-    }
-    a[slot='back']:hover {
-      color: var(--ink);
-    }
-    a[slot='back'] svg {
-      display: none;
-    }
-    a[slot='back'] .crumb {
-      color: var(--ink-faint);
-      font-weight: 400;
-    }
-    @container (max-width: 820px) {
-      a[slot='back'] svg {
-        display: block;
-      }
-      a[slot='back'] .crumb {
-        display: none;
-      }
-    }
     /* A phone's one-row header: the way back is its arrow alone, and the save
        chip its glyph and tone; aria-label keeps the way back's name when the
        word is hidden, and the chip still opens the panel that words it. */
@@ -437,7 +412,6 @@ export class PiecePage extends LitElement {
       a[slot='back'] {
         padding: 0 4px;
       }
-      a[slot='back'] .word,
       button.save span {
         display: none;
       }
@@ -565,7 +539,7 @@ export class PiecePage extends LitElement {
       white-space: nowrap;
       cursor: pointer;
     }
-  `;
+  `];
 
   /** Whatever is unsaved goes to the library first; the recovery record covers what cannot. */
   private async reloadForUpdate() {
@@ -1458,8 +1432,10 @@ export class PiecePage extends LitElement {
         .spacingMode=${this.spacingMode}
         .effectiveStaffSp=${this.effectiveStaffSp}
         .densitySteps=${this.densitySteps}
-        .pads=${!!this.doc && !following}
+        .pads=${!!this.doc}
         .covered=${following}
+        .coverRows=${following && this.followSettings ? playAlongRows(this.followSettings) : null}
+        @row-change=${(e: CustomEvent<PadRowChange>) => { if (this.followSettings) void this.changeFollow(withPlayAlongRow(this.followSettings, e.detail)); }}
         .staffView=${false}
         .focused=${this.focused}
         .videoDividerPercent=${this.videoDividerPercent}
@@ -1473,15 +1449,15 @@ export class PiecePage extends LitElement {
         @zoom-change=${this.onZoomChange}
         @spacing-mode-change=${this.onSpacingModeChange}
       >
-        <a slot="back" aria-label="Library" href=${libraryReturnHref()} @click=${returnToLibrary}>${back}<span class="word">Library</span><span class="crumb" aria-hidden="true">/</span></a>
+        ${backLink('Library', libraryReturnHref(), returnToLibrary)}
         ${this.doc
-          ? html`${following ? nothing : html`<button slot="title-action" class="edit-piece" type="button" aria-label="Edit piece"
-              aria-expanded=${this.editOpen} @click=${() => this.openPanel(this.editOpen ? null : 'edit')}>${pencilGlyph}</button>`}
+          ? html`<button slot="title-action" class="edit-piece" type="button" aria-label="Edit piece"
+              aria-expanded=${this.editOpen} @click=${() => this.openPanel(this.editOpen ? null : 'edit')}>${pencilGlyph}</button>
             <span slot="actions" class="mode" role="group" aria-label="Mode">
               ${([['edit', this.playOnly ? 'Score' : 'Edit', this.playOnly ? 'The whole score' : 'The whole score, to read and edit'], ['follow', 'Follow', 'A few bars at a time, with a moving cursor']] as const).map(([mode, word, title]) =>
                 html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
             </span>
-            ${this.save && !this.playOnly && !following
+            ${this.save && !this.playOnly
               ? html`<span slot="actions" class="rule" aria-hidden="true"></span>
                 <button slot="actions" class="icon keys" type="button" aria-label="Keys" title="Keys" aria-pressed=${this.keysOpen} @click=${() => this.openPanel(this.keysOpen ? null : 'keys')}>
                   ${keysGlyph}

@@ -58,6 +58,18 @@ interface Choice {
   unavailable?: string;
 }
 
+/** A row a host supplies for a view of its own (studio's play-along): its choices, and the one in force. */
+export interface PadRow {
+  key: string;
+  label: string;
+  choices: Choice[];
+  value: string;
+  /** Not the default: the value takes the accent. */
+  changed?: boolean;
+}
+/** What `row-change` says: a host's row, and what was chosen. */
+export interface PadRowChange { key: string; value: string }
+
 const VIEW_WORDS: Record<ViewMode, string> = {
   notation: 'Notation',
   tab: 'Tab',
@@ -103,6 +115,10 @@ export class SettingsPad extends LitElement {
    * a fresh visit as modified.
    */
   @property() theme: 'auto' | 'light' | 'dark' | null = null;
+
+  /** The rows of another view shown in the score's place, instead of the score's own. Each choice
+   *  leaves as `row-change`. The THEME row stays: it is about the page, whatever is on it. */
+  @property({ attribute: false }) rows: PadRow[] | null = null;
 
   /**
    * Something more urgent is over the score (the selection tray). Forces the
@@ -203,6 +219,10 @@ export class SettingsPad extends LitElement {
     }));
   }
 
+  private emitRow(key: string, value: string) {
+    this.dispatchEvent(new CustomEvent<PadRowChange>('row-change', { detail: { key, value }, bubbles: true, composed: true }));
+  }
+
   // ── glyph primitives ────────────────────────────────────────────────────
   // Drawn, never imported — the cluster's rule. One 24-unit box, currentColor,
   // square caps, so every value glyph reads as part of one control vocabulary.
@@ -257,6 +277,9 @@ export class SettingsPad extends LitElement {
     const themeRing = svg`<circle cx="12" cy="12" r="7" fill="none"
       stroke="currentColor" stroke-width="1.6"></circle>`;
 
+    const microphone = svg`<rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"></rect>${S.stroke('M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21', 1.6)}`;
+    const shown = (row: string, drawing: TemplateResult) => ({ [`${row}.show`]: drawing, [`${row}.hide`]: svg`${drawing}${S.slash}` });
+
     const drawings: Record<string, TemplateResult> = {
       // STAFF — what kind of staff the page draws. The tab glyph's knock-out is
       // --surface, never white: this card sits on paper that goes dark too.
@@ -304,6 +327,16 @@ export class SettingsPad extends LitElement {
         ${S.stroke('M9.2 8.5 18.2 5.5', 3)}${beamHeads}`,
       'beams.flat': svg`${S.stroke('M9.2 19V7M18.2 19V7', 1.6)}
         ${S.stroke('M9.2 7h9', 3)}${beamHeads}`,
+      // FOLLOW — who plays: the page, you at a microphone, the page heard by one, or somebody made up.
+      'mode.keep-up': svg`<path d="M8 5l11 7-11 7z" fill="currentColor"></path>`,
+      'mode.microphone': svg`${microphone}`,
+      'mode.loopback': svg`${S.stroke('M3 9.5h3l4-3.5v12l-4-3.5H3z', 1.6)}${S.stroke('M14 9a4 4 0 0 1 0 6M17 6a8.5 8.5 0 0 1 0 12', 1.6)}`,
+      'mode.simulated': svg`<circle cx="12" cy="7.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"></circle>${S.stroke('M5 20c0-4 3-6 7-6s7 2 7 6', 1.6)}`,
+      // What Follow draws over the strings.
+      ...shown('colour', svg`${S.dot(7, 8, 3)}${S.dot(17, 8, 3)}${S.dot(12, 16.5, 3)}`),
+      ...shown('right', svg`${S.stroke('M4 7h16', 1.1)}${S.dot(12, 7, 2.6)}${S.stroke('M12 20v-6M9 16.5l3-3 3 3', 1.6)}`),
+      ...shown('tracks', svg`${S.staffLines([5, 12, 19])}${S.stroke('M5 12h9', 4.5)}${S.dot(17.5, 5, 2.4)}`),
+      ...shown('boxes', svg`${S.stroke('M5 5h14v14H5zM9.7 5v14M14.3 5v14M5 12h14', 1.3)}${S.dot(9.7, 8.5, 2)}${S.dot(14.3, 15.5, 2)}`),
       // THEME — the page itself. Auto takes half the ring rather than some
       // third mark, because "follow the machine" is one of these two answers
       // at any moment, not a state of its own.
@@ -953,7 +986,7 @@ export class SettingsPad extends LitElement {
                 </div>
                 <div class="body">
                   <div class="rows">
-                    ${this.staffRow()}
+                    ${this.rows ? this.rows.map(r => this.row(r.key, r.label, r.choices, r.value, value => this.emitRow(r.key, value), r.changed)) : html`${this.staffRow()}
                     ${this.repeatsRow()}
                     ${this.systemAlignmentRow()}
                     ${this.displayRow('lyrics', 'Lyrics', ['All verses', 'Current verse', 'Hide'])}
@@ -962,11 +995,11 @@ export class SettingsPad extends LitElement {
                     ${this.displayRow('title', 'Title', ['Show', 'Hide'])}
                     ${this.displayRow('barNumbers', 'Bar numbers', ['Every bar', 'Every system', 'Hide'])}
                     ${this.displayRow('instrumentNames', 'Instrument names', ['Every system', 'First system', 'Hide'])}
-                    ${this.displayRow('beams', 'Beams', ['Slanted', 'Flat'])}
+                    ${this.displayRow('beams', 'Beams', ['Slanted', 'Flat'])}`}
                     ${this.themeRow()}
                   </div>
-                  <p class="help">Current verse uses the first used verse in the document’s verse order until playback supplies a selected verse.</p>
-                  <p class="help">A system is one horizontal row of music, including notation and tab together in Both.</p>
+                  ${this.rows ? nothing : html`<p class="help">Current verse uses the first used verse in the document’s verse order until playback supplies a selected verse.</p>
+                  <p class="help">A system is one horizontal row of music, including notation and tab together in Both.</p>`}
                 </div>
               </div>
             `
