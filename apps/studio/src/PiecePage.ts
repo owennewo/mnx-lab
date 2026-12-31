@@ -460,7 +460,9 @@ export class PiecePage extends LitElement {
       margin: 0 2px;
       background: var(--frame-line, var(--line));
     }
-    /* Keys is for the editor's few: the faintest thing on the row. */
+    /* A phone has no room for it. */
+    @media (max-width: 480px) { span.rule[slot='actions'] { display: none; } }
+    /* Keys is for the editor's few, and Performances for afterwards: the faintest things on the row. */
     button.keys[slot='actions'] {
       border-color: transparent;
       color: var(--ink-faint);
