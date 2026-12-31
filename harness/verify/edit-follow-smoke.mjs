@@ -106,7 +106,9 @@ try {
   const before = await c.evaluate(cursor);
   await key('ArrowLeft', 37); await key('ArrowLeft', 37);
   await wait(`${follow}.session.bar === ${from - 2}`);
-  assert.equal(await c.evaluate(cursor), before, 'a key meant for Follow moved the cursor under it');
+  // The score's cursor stays on its note, or goes to the footer's bar: the footer moving takes it along, but not within 0.8 s of
+  // the score's own move, so on a slow machine it has gone already. An arrow of its own would leave it on another note of this bar.
+  assert.ok(await c.evaluate(`${cursor} === ${JSON.stringify(before)} || ${place} < ${from}`), 'a key meant for Follow moved the cursor under it');
   // Follow's settings are in View, under the same button.
   await c.evaluate(`${frame}.querySelector('button[aria-label=View]').click()`);
   await wait(`${frame}.querySelector('mnx-settings-pad')?.shadowRoot.querySelectorAll('.field').length === 6`);
