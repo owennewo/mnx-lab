@@ -11,7 +11,7 @@ interface Chord { readonly beat: number; readonly ids: readonly { id: string; mi
 const TOGETHER = 0.09;
 export const NOTE_BY_NOTE = {
   /** Where the next note heard comes from: the one after, further on, the same again; a bar's start: this one, the last, the one after; the top; anywhere. */
-  next: 0.8, second: 0.07, third: 0.02, fourth: 0.008, same: 0.06, barAgain: 0.012, barBefore: 0.008, barAfter: 0.002, top: 0.002, anywhere: 0.0002,
+  next: 0.8, second: 0.12, third: 0.04, fourth: 0.008, same: 0.06, barAgain: 0.03, barBefore: 0.02, barAfter: 0.002, top: 0.002, anywhere: 0.0002,
   /** After a silence several times too long, going back is this many times likelier. */
   afterStop: 2,
   /** A note that is not in the chord they are at: after moving to it, and while staying. */
@@ -117,16 +117,17 @@ export class NoteFollower {
     }
     if (now[best]! < 0.6) return;
     if (this.entry < 0 || best < before || best > before + 4) { this.entry = best; if (best < before) for (let i = best; i < N; i++) for (const { id } of chords[i]!.ids) this.decided.delete(id); }
-    const match = (id: string, m: number, sure: boolean) => {
+    const match = (id: string, m: number, sure: boolean, since: number) => {
       if (this.decided.has(id)) return;
       let k = this.loose.length - 1;
       while (k >= 0 && this.loose[k]!.midi !== m) k--;
+      if (k >= 0 && this.loose[k]!.time < since - TOGETHER) k = -1;
       if (k < 0 && !sure) return;
       this.decided.add(id);
       results.push(k < 0 ? { id, result: 'missed' } : { id, result: 'heard', at: this.loose.splice(k, 1)[0]!.time });
     };
-    for (const { id, midi: m } of chords[best]!.ids) match(id, m, false);
-    for (let i = best - 1; i >= this.entry; i--) for (const { id, midi: m } of chords[i]!.ids) match(id, m, true);
+    for (const { id, midi: m } of chords[best]!.ids) match(id, m, false, at[best]!);
+    for (let i = best - 1; i >= this.entry; i--) for (const { id, midi: m } of chords[i]!.ids) match(id, m, true, left);
     // Anything older belongs to nothing still to come.
     this.loose = this.loose.filter(n => n.time > at[best]! - TOGETHER);
   }

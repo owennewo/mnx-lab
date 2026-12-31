@@ -22,7 +22,7 @@
  * music all move whoever plays, never the follower. With the microphone, where that is you, it is a
  * new start.
  */
-import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, query, state } from 'lit/decorators.js';
 import { compilePerformance } from '../audio/performance.ts';
 import { Plucker } from '../audio/native/pluck.ts';
@@ -30,8 +30,9 @@ import type { Performance } from '../audio/performanceTypes.ts';
 import type { ScorePosition } from '../audio/scorePosition.ts';
 import { add, rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
-import { barAt, barsOnly, type Beat, type FollowScore, type Start } from '../follow/contract.ts';
+import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type Start } from '../follow/contract.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
+import { PlayingTempo, type TempoSpread } from '../follow/playingTempo.ts';
 import { playerEstimate } from '../playalong/keepUp.ts';
 import { clamp, lastFrom } from '../playalong/layout.ts';
 import type { Palette, Show } from '../playalong/painter.ts';
@@ -79,6 +80,8 @@ export class PlayAlong extends LitElement {
   /** What plays the score, and where it is in it: the host's playback tray, which has the same document. */
   @property({ attribute: false }) player: Player | null = null;
   @state() private bpm = 0;
+  /** How fast they have been playing, since listening began. */
+  @state() private played: TempoSpread | null = null;
   @state() private problem = '';
   @state() private playing = false;
   @state() private loading = false;
@@ -116,6 +119,9 @@ export class PlayAlong extends LitElement {
   private microphone: MicrophoneFollower | null = null;
   /** Counts the times listening was started or stopped, so a late start knows it is not wanted. */
   private listening = 0;
+  private measured = new PlayingTempo();
+  /** Where each note of the score is, made when first wanted. */
+  private beats: Map<string, Beat> | null = null;
   /** The microphone and the listener are being got ready. */
   private opening = false;
   /** Loopback: seconds the synth has played since listening began, the loudest it has been heard, and how far off the cursor is, in seconds, eased. */
@@ -147,6 +153,7 @@ export class PlayAlong extends LitElement {
       --finger-1: light-dark(#cc1f36, #ff8590);
       --finger-2: light-dark(#1a62c4, #83b6ff);
       --finger-3: light-dark(#00756a, #57d3c4);
+      --you: light-dark(#1a62c4, #79b0ff);
       --finger-4: light-dark(#a04e00, #ffb35c);
       --finger-t: light-dark(#7b2cbf, #d0a0ff);
       display: flex;
@@ -171,7 +178,20 @@ export class PlayAlong extends LitElement {
     .level meter { flex: 1 1 60px; max-width: 220px; height: 16px; }
     .level span { min-width: 3.6em; }
     .problem { margin: auto; max-width: 34rem; padding: 24px; }
-    .notice, .bar { flex: none; }
+    .notice, .bar, .tempo { flex: none; }
+    .tempo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 8px 16px 10px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; color: var(--soft); }
+    .tempo b { color: var(--ink); font-weight: 700; }
+    .tempo span::before { content: ''; display: inline-block; width: 4px; height: 13px; margin-right: 6px; border-radius: 2px; background: var(--ink); vertical-align: -2px; }
+    .tempo .target::before { background: #d99a10; }
+    .tempo .you::before { width: 11px; height: 11px; border-radius: 50%; background: var(--you); vertical-align: -1px; }
+    .scale { position: relative; flex: 1 1 100%; height: 16px; margin-top: 3px; }
+    .scale::before { content: ''; position: absolute; inset: 7px 0; background: var(--line); }
+    .scale i { position: absolute; top: 0; height: 16px; }
+    .scale .spread { top: 4px; height: 8px; min-width: 4px; border-radius: 4px; background: var(--you); opacity: 0.4; }
+    .scale .mean { top: 2px; width: 2px; height: 12px; margin-left: -1px; background: var(--you); }
+    .scale .now { top: 2px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--you); box-shadow: 0 0 0 2px var(--paper); transition: left 0.25s; }
+    .scale .mark { width: 4px; margin-left: -2px; border-radius: 2px; background: var(--ink); }
+    .scale .mark.target { background: #d99a10; }
     .status { margin: 0; }
     .acts .status { flex: 1 1 320px; font-weight: 600; }
     .said { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; padding: 6px 14px; border-radius: 16px; background: #f4b93a; color: #151515; font-weight: 600; text-align: center; pointer-events: none; }
@@ -346,7 +366,7 @@ export class PlayAlong extends LitElement {
   // ── the score ───────────────────────────────────────────────────────────
   private read() {
     this.problem = '';
-    this.timeline = this.performance = null;
+    this.timeline = this.performance = this.beats = null;
     if (this.document) {
       const compiled = compilePerformance(this.document);
       const made = compiled.ok ? makeTimeline(this.document, compiled.performance)
@@ -392,11 +412,12 @@ export class PlayAlong extends LitElement {
   private async listen(from: Beat, lag: number | null): Promise<boolean> {
     const turn = ++this.listening, mine = () => this.listening === turn;
     this.notice = '';
+    this.unmeasure();
     this.opening = this.loading = true;
     this.wake();
     try {
       const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
-        estimate: estimate => { if (mine()) { this.view?.receive(estimate); this.wake(); } },
+        estimate: estimate => { if (mine()) { this.receive(estimate); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
       });
@@ -437,11 +458,22 @@ export class PlayAlong extends LitElement {
     this.microphone = null;
     this.level = null;
   }
+  private unmeasure() { this.measured = new PlayingTempo(); this.played = null; }
+  /** What a follower says: to the picture, and the notes it heard to the measure of their tempo. */
+  private receive(estimate: Estimate) {
+    this.view?.receive(estimate);
+    const heard = estimate.notes.filter(n => n.at !== undefined);
+    if (!heard.length || !this.timeline) return;
+    const beats = this.beats ??= new Map(this.timeline.notes.map(n => [n.id, n.beat]));
+    for (const { id, at } of heard.sort((a, b) => a.at! - b.at!)) { const beat = beats.get(id); if (beat !== undefined) this.measured.add(beat, at!, tempoScaleAt(this.timeline, beat)); }
+    this.played = this.measured.spread;
+  }
   private rehearse(from: Beat) {
     this.clock = 0;
+    this.unmeasure();
     this.follower?.dispose();
     const start: Start = { score: this.timeline!, from, bpm: this.bpm };
-    this.follower = new FollowerLink(start, estimate => this.view?.receive(estimate), message => { this.pause(); this.problem = `The follower stopped: ${message}`; });
+    this.follower = new FollowerLink(start, estimate => this.receive(estimate), message => { this.pause(); this.problem = `The follower stopped: ${message}`; });
     this.rehearsal = new Rehearsal(start, this.follower);
     this.auto = true;
     this.halted = false;
@@ -717,6 +749,19 @@ export class PlayAlong extends LitElement {
     return plucks && plucks === holds ? [`Both hands ${holds}`] : [plucks && `Right hand ${plucks}`, holds && `Left hand ${holds}`].filter((line): line is string => !!line);
   }
 
+  /** The song's tempo, the one aimed for, and theirs, on one scale. */
+  private tempos(): TemplateResult {
+    const song = this.timeline!.bpm, target = this.bpm, you = this.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round;
+    return html`<div class="tempo" role="group" aria-label="Tempo, in beats a minute">
+      <span class="song">Song <b>${n(song)}</b></span><span class="target">Target <b>${n(target)}</b></span>
+      <span class="you">You ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b>` : html`<b>–</b>`} bpm</span>
+      <div class="scale" aria-hidden="true">
+        ${you ? html`<i class="spread" style=${`left:${at(you.low)};width:${at(you.high - you.low)}`}></i><i class="mean" style=${`left:${at(you.mean)}`}></i><i class="now" style=${`left:${at(you.now)}`}></i>` : nothing}
+        <i class="mark song" style=${`left:${at(song)}`}></i><i class="mark target" style=${`left:${at(target)}`}></i>
+      </div>
+    </div>`;
+  }
+
   // ── the controls ────────────────────────────────────────────────────────
   private choice(value: PlayAlongMode, label: string) {
     return html`<button type="button" aria-pressed=${this.settings.mode === value} @click=${() => this.change({ mode: value })}>${label}</button>`;
@@ -742,6 +787,7 @@ export class PlayAlong extends LitElement {
         ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       </div>
       ${this.notice ? html`<p class="notice" role="alert">${this.notice}</p>` : nothing}
+      ${this.timeline && this.settings.mode !== 'keep-up' ? this.tempos() : nothing}
       ${loopback || microphone ? html`<div class="bar acts">${status}
         <label class="level">Microphone <meter min="-80" max="0" low="-65" high="-50" optimum="-20" .value=${this.level ?? -80}></meter> <span>${this.level === null ? 'off' : `${Math.round(this.level)} dB`}</span></label>
         ${microphone ? nothing : html`<button type="button" ?disabled=${this.level === null || this.calibration !== null} @click=${() => { this.pause(); this.stopListening(); this.wake(); }}>Stop listening</button>`}

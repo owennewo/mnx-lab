@@ -9,7 +9,7 @@ export class FollowerLink implements Listening {
     this.worker.onmessage = (event: MessageEvent<Estimate>) => onEstimate(event.data);
     this.worker.onerror = event => { event.preventDefault(); onProblem(event.message || 'the follower could not be loaded'); };
     // The contract's fields only: a page's score carries much more, and all of it would be copied.
-    this.send({ start: { from, bpm, score: { bars, end, tempo, notes: notes.map(({ id, beat, duration, midi }) => ({ id, beat, duration, midi })) } } });
+    this.send({ start: { from, bpm, score: { bars, end, tempo, notes: notes.map(({ id, beat, duration, midi, faint }) => ({ id, beat, duration, midi, faint })) } } });
   }
   hear(until: number, notes: readonly HeardNote[]) { this.send({ until, notes }); }
   dispose() { this.worker.terminate(); }

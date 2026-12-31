@@ -52,7 +52,7 @@ async function listen({ start, port, origin }: NonNullable<typeof begun>, sample
     if (until < told + EVERY || until <= 0) return;
     told = until;
     const estimate = follower.hear(until, heard), from = zero;
-    scope.postMessage({ estimate: { ...estimate, audioTime: estimate.audioTime + from }, heard: heard.map(n => ({ midi: n.midi, time: n.time + from })), turn });
+    scope.postMessage({ estimate: { ...estimate, audioTime: estimate.audioTime + from, notes: estimate.notes.map(n => n.at === undefined ? n : { ...n, at: n.at + from }) }, heard: heard.map(n => ({ midi: n.midi, time: n.time + from })), turn });
     heard = [];
   } });
   let given = 0, power = 0, measured = 0;
