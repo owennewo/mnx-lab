@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
-import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome } from './browserHarness.mjs';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 const fixture = fileURLToPath(new URL('../../converters/fixtures/House-of-the-Rising-Sun.gpx', import.meta.url));
 const library = await startLocalLibrary();
@@ -39,6 +39,7 @@ try {
   const player = `${page}?.querySelector('mnx-play-along')`;
   const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
+  const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
@@ -60,13 +61,13 @@ try {
   assert.match(await c.evaluate(key), /Right hand from the score. Left hand guessed. Left hand colours/);
   /** The canvas as it stands, to tell whether a choice changed it. */
   const picture = `${player}.renderRoot.querySelector('canvas').toDataURL()`;
-  for (const choice of ['Right fingers', 'Finger tracks', 'Chord boxes', 'Colour']) {
+  for (const choice of ['right', 'tracks', 'boxes', 'colour']) {
     await c.evaluate(`void (window.__before = ${picture})`);
-    await click(choice);
-    await wait(`${button(choice)}.getAttribute('aria-pressed') === 'false' && ${picture} !== window.__before`);
+    await choose(choice, 'Hide');
+    await wait(`${player}.settings.${choice} === false && ${picture} !== window.__before`);
   }
   assert.doesNotMatch(await c.evaluate(key), /colours/, 'a key to colours that are not shown');
-  for (const choice of ['Finger tracks', 'Chord boxes', 'Colour']) await click(choice);
+  for (const choice of ['tracks', 'boxes', 'colour']) await choose(choice, 'Show');
   await wait(`/colours/.test(${key})`);
 
   // ── Keep up ───────────────────────────────────────────────────────────────
@@ -131,8 +132,8 @@ try {
   assert.match(await c.evaluate(key), /place. Left hand guessed/);
 
   // ── the simulated player ──────────────────────────────────────────────────
-  await click('Simulated');
-  await click('Chord boxes');
+  await choose('mode', 'Simulated');
+  await choose('boxes', 'Hide');
   await click('Play');
   await wait(`${player}.view.marks.size > 4 && ${beat} > 2`);
   await wait(`/Song 160.*Target \\d+.*Player \\d+ now\\. Average \\d+, mostly \\d+ to \\d+ bpm/s.test(${player}.renderRoot.querySelector('.tempo').textContent)`);
@@ -152,6 +153,7 @@ try {
   await wait(`!!${player}?.timeline`);
   assert.deepEqual(await c.evaluate(`['mode', 'right', 'tracks', 'boxes', 'colour'].map(k => ${player}.settings[k])`), ['simulated', false, true, false, true], 'the choices were not remembered');
   assert.equal(await c.evaluate(`document.documentElement.scrollWidth > innerWidth || ${player}.scrollWidth > innerWidth`), false, 'the page overflows a phone sideways');
+  if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/play-along-phone.png`, Buffer.from(s.result.data, 'base64')); }
   assert.ok(await c.evaluate(`${player}.renderRoot.querySelector('.stage').clientHeight`) >= 190, 'a phone leaves the music no room');
   assert.deepEqual(requested.filter(url => /editorHost/.test(url)), [], 'the play-along page loaded the editor');
   await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
@@ -163,9 +165,9 @@ try {
   await c.evaluate(`{ const i = ${form}.querySelector('label input'); i.value = ${JSON.stringify(title)}; i.dispatchEvent(new Event('input')); ${form}.querySelector('form').requestSubmit(); }`);
   await wait(`/^#\\/piece\\/[0-9a-f]{16}$/.test(location.hash)`);
   await c.evaluate(`localStorage.setItem('mnx-studio.mode', 'follow'); location.hash = location.hash.replace('piece', 'play')`);
-  await wait(`${page}?.querySelector('h1')?.textContent === ${JSON.stringify(title)} && !!${player}?.timeline`);
+  await wait(`${page}?.querySelector('mnx-score-frame')?.shadowRoot.querySelector('h1')?.textContent === ${JSON.stringify(title)} && !!${player}?.timeline`);
   // Its way to the score is to the score, whatever mode pieces were last open in.
-  await c.evaluate(`[...${page}.querySelectorAll('header a')].find(a => a.textContent === 'Score').click()`);
+  await c.evaluate(`${page}.querySelector('a[slot=back][aria-label=Score]').click()`);
   await wait(`${app}?.querySelector('mnx-studio-piece')?.mode === 'edit'`);
 
   console.log('Play-along smoke passed: counted in, kept the tempo, stepped by bars, stood still paused; followed a simulated player to a stop; opened a file and a library piece; remembered its settings; no editor loaded.');

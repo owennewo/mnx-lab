@@ -26,6 +26,9 @@ only plays). The last one used opens the next piece, whichever piece it is, on t
   playing. Coming back from the bar it opened at leaves the cursor on its note; from another, the cursor goes there.
 - Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
 - The Mix panel opens beside Follow. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Edit.
+- **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card, with Follow's
+  rows in it: who plays (Keep up, Microphone, Loopback, Simulated), what is drawn over the strings, and the theme
+  ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so it is not offered.
 
 ### The footer in Follow
 
@@ -45,7 +48,7 @@ Which bar it is stands under the strings, so it is not said again. A simulated p
 bar with its buttons; anything else worth saying is laid over the music while it is so.
 
 What is off keeps its place, says why, and is as it was on going back to Keep up. The sync bar is not offered.
-`#/play` has a footer of its own, with no recordings and no mix panel.
+`#/play` has the same header, and a footer of its own with no recordings and no mix panel.
 
 ### Moving
 

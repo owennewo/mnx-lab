@@ -14,6 +14,8 @@
  *     microphone — to test the listening, since the page knows
  *     where the sound truly is. The follower is never told.
  *
+ * Its settings are the host's too: how to follow and what to show are rows of the score's View card (playAlongRows.ts).
+ *
  * The transport is the host's `<mnx-player>`, the one the engraved score has: there is one place, one
  * tempo, one loop and one mix whichever view is showing. This element tells it who is playing
  * (`Player.follow`) and reads where the music is back from it.
@@ -198,24 +200,18 @@ export class PlayAlong extends LitElement {
     /* Which bar it is stands under the strings already: said only to who cannot see them. */
     .said.plain { width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
-    .top, .acts { background: #f4b93a; color: #151515; }
+    .acts { background: #f4b93a; color: #151515; }
     button {
       font: 600 15px/1 Archivo, system-ui, sans-serif; min-height: 44px; padding: 0 13px; border: 2px solid currentColor; border-radius: 22px;
       background: transparent; color: inherit; cursor: pointer; touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center;
     }
     button:focus-visible { outline: 3px solid #1a62c4; outline-offset: 2px; }
     button:disabled { opacity: 0.4; cursor: default; }
-    .top button[aria-pressed='true'], .acts button[aria-pressed='true'] { background: #151515; color: #fff; border-color: #151515; }
-    .seg { display: flex; flex: 1 1 250px; max-width: 420px; border: 2px solid #151515; border-radius: 10px; overflow: hidden; }
-    .seg button { flex: 1; min-height: 40px; border: 0; border-radius: 0; white-space: nowrap; }
-    .seg button:focus-visible { outline-offset: -4px; }
+    .acts button[aria-pressed='true'] { background: #151515; color: #fff; border-color: #151515; }
     .acts button { flex: 1 1 auto; padding: 0 10px; }
-    .show { flex-wrap: wrap; }
-    .group { display: inline-flex; align-items: center; gap: 6px; }
     @media (max-width: 480px) {
       .bar { padding: 6px 8px; gap: 6px; }
       .acts button { font-size: 14px; padding: 0 7px; }
-      .seg button { font-size: 14px; padding: 0 4px; }
     }
     @media (max-height: 480px) {
       .stage { min-height: 120px; }
@@ -763,11 +759,8 @@ export class PlayAlong extends LitElement {
   }
 
   // ── the controls ────────────────────────────────────────────────────────
-  private choice(value: PlayAlongMode, label: string) {
-    return html`<button type="button" aria-pressed=${this.settings.mode === value} @click=${() => this.change({ mode: value })}>${label}</button>`;
-  }
-  private option(key: 'truth' | (typeof SHOWN)[number], label: string) {
-    return html`<button type="button" aria-pressed=${this.settings[key]} @click=${() => this.change({ [key]: !this.settings[key] })}>${label}</button>`;
+  private truth() {
+    return html`<button type="button" aria-pressed=${this.settings.truth} @click=${() => this.change({ truth: !this.settings.truth })}>Show true place</button>`;
   }
   render() {
     const simulated = this.settings.mode === 'simulated', loopback = this.settings.mode === 'loopback', microphone = this.settings.mode === 'microphone', ready = this.timeline !== null && !this.calibration, lag = microphone ? this.settings.micLag : this.settings.lag;
@@ -776,10 +769,6 @@ export class PlayAlong extends LitElement {
     const status = html`<p class="status">${this.status}</p>`;
     return html`
       <span class="probe" hidden></span>
-      <div class="bar top">
-        <div class="seg" role="group" aria-label="What to follow">${this.choice('keep-up', 'Keep up')}${this.choice('microphone', 'Microphone')}${this.choice('loopback', 'Loopback')}${this.choice('simulated', 'Simulated')}</div>
-        <span class="group show" role="group" aria-label="What to show">${this.option('colour', 'Colour')}${this.option('right', 'Right fingers')}${this.option('tracks', 'Finger tracks')}${this.option('boxes', 'Chord boxes')}</span>
-      </div>
       <div class=${`stage${ready ? ' ready' : ''}${this.dragging ? ' dragging' : ''}`}>
         <canvas role="img" aria-label=${title} @pointerdown=${this.onDown} @pointermove=${this.onMove} @pointerup=${this.onUp} @pointercancel=${this.onUp}></canvas>
         ${this.counting ? html`<div class="count"><b>${this.counting.beat}</b></div>` : nothing}
@@ -793,13 +782,13 @@ export class PlayAlong extends LitElement {
         ${microphone ? nothing : html`<button type="button" ?disabled=${this.level === null || this.calibration !== null} @click=${() => { this.pause(); this.stopListening(); this.wake(); }}>Stop listening</button>`}
         <button type="button" ?disabled=${!this.timeline} title=${microphone ? 'Measure how late the microphone hears you, and allow for it' : 'Measure how late the microphone hears the synth, and allow for it'}
           @click=${() => { if (this.calibration) { this.stopListening(); this.follow(); } else void this.calibrate(); }}>${this.calibration ? 'Cancel' : lag === null ? 'Calibrate' : `Calibrate (${lag.toFixed(2)} s)`}</button>
-        ${microphone ? nothing : this.option('truth', 'Show true place')}
+        ${microphone ? nothing : this.truth()}
       </div>` : nothing}
       ${simulated ? html`<div class="bar acts" role="group" aria-label="Make the simulated player do something">${status}
         <button type="button" ?disabled=${!ready} aria-pressed=${this.auto} @click=${() => { if (this.auto) this.act('steady'); else { this.rehearsal?.demo(this.clock); void this.play(); } }}>Demo</button>
         ${ACTIONS.map(([action, label]) => html`<button type="button" ?disabled=${!ready} @click=${() => this.act(action)}>${label}</button>`)}
         <button type="button" ?disabled=${!ready} @click=${() => this.act(this.halted ? 'carry' : 'stop')}>${this.halted ? 'Carry on' : 'Stop playing'}</button>
-        ${this.option('truth', 'Show true place')}
+        ${this.truth()}
       </div>` : nothing}`;
   }
 }

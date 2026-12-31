@@ -12,7 +12,7 @@ import fs from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome } from './browserHarness.mjs';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 import { createServer } from 'vite';
 import { render } from '../../synth/web/host/node.js';
@@ -35,6 +35,7 @@ try {
   const player = `${page}?.querySelector('mnx-play-along')`;
   const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
+  const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
   const status = `${player}.renderRoot.querySelector('.status').textContent`;
@@ -77,7 +78,7 @@ try {
   await wait(`!!${player}?.timeline`);
   await c.evaluate(`window.__pcm = ${JSON.stringify(Buffer.from(pcm.buffer).toString('base64'))}; { const s = ${page}.querySelector('select'); s.value = 'ukulele-picking'; s.dispatchEvent(new Event('change')); }`);
   await wait(`${player}.timeline.strings.length === 4`);
-  await click('Microphone');
+  await choose('mode', 'Microphone');
   await wait(`/Press Listen, then start from bar 1/.test(${status}) && !!${button('Listen')}`);
 
   // ── the keys: how late the microphone is ──────────────────────────────────
