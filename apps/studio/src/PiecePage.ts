@@ -71,7 +71,7 @@ import { openLocalFile } from '../../../src/importers/localFile.ts';
 import { bindPlayback } from '../../../src/elements/playbackHost.ts';
 import { normalizeDisplayPreferences } from '../../../src/elements/displayDefaults.ts';
 import { documentLyricLineCount } from '../../../src/engine/layout/lyricRuns.ts';
-import type { PlayAlong, PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
+import type { PlayAlong, PlayAlongSettings, PlayedPerformance } from '../../../src/elements/PlayAlong.ts';
 import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
@@ -86,6 +86,8 @@ import { libraryReturnHref, returnToLibrary } from './StudioApp.ts';
 import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
 import { isKitPart, type PartMix } from '../../../src/audio/partMix.ts';
 import './EditPieceSheet.ts';
+import './PerformancesSheet.ts';
+import { keepPerformance, whereabouts } from './performances.ts';
 import './RecordingsSheet.ts';
 import './MixSheet.ts';
 import './SaveSheet.ts';
@@ -103,6 +105,7 @@ import { activityWakeLock, type ActivityWakeLock } from '../../../src/elements/s
 import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACING_MODE_KEY, FOCUSED_KEY, SOUND_KEY, AUDITION_KEY, write, readSound, readAuditionNotes, soundRate, readView, readDisplay, readUnrolled, readSpacingMode, readStaffSp, readSpaceSp, readFocused, readMode, writeMode, type PieceMode, readParts, writeParts, normalizePiecePrefs, canonicalJson, DEFAULT_LAYERS, type PiecePreferences } from './scorePreferences.ts';
 
 /** Instruments: three faders, each knob at its own level. */
+const performancesGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>`;
 const keysGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"></path></svg>`;
 const saveGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>`;
 /** Cut and copied selections, for this tab: a bar copied in one piece can be pasted into the next. */
@@ -154,6 +157,9 @@ export class PiecePage extends LitElement {
   @state() private recordingsOpen = false;
   /** The Mix panel: what plays and how it sounds, opened from the tray. */
   @state() private mixOpen = false;
+  /** The Performances panel, and how many have been saved since the page opened. */
+  @state() private performancesOpen = false;
+  @state() private performed = 0;
   /** The player's master volume, mirrored for the Mix panel's Master row. */
   @state() private masterVolume = 0.7;
   @state() private saveOpen = false;
@@ -630,7 +636,7 @@ export class PiecePage extends LitElement {
     this.error = '';
     this.playbackNoticeSaid = '';
     this.loading = true;
-    this.editOpen = false; this.recordingsOpen = false; this.mixOpen = false; this.saveOpen = false; this.keysOpen = false; this.selectedRecordingId = null; this.editingRecordingId = null; this.addingRecording = false;
+    this.editOpen = false; this.recordingsOpen = false; this.mixOpen = false; this.saveOpen = false; this.keysOpen = false; this.performancesOpen = false; this.selectedRecordingId = null; this.editingRecordingId = null; this.addingRecording = false;
     this.layers = DEFAULT_LAYERS; this.chosenRecordingId = null;
     this.videoDividerPercent = null;
     this.lyricsChoice = null; this.prefsRead = false;
@@ -1151,9 +1157,9 @@ export class PiecePage extends LitElement {
 
   // ── the side panels: one at a time ──────────────────────────────────────
 
-  private openPanel(which: 'edit' | 'mix' | 'recording' | 'save' | 'keys' | null) {
-    // The mix is the player's, which Follow has too; the other panels are the score's.
-    if (which && which !== 'mix' && which !== 'recording') this.setMode('edit');
+  private openPanel(which: 'edit' | 'mix' | 'recording' | 'save' | 'keys' | 'performances' | null) {
+    // The mix is the player's, which Follow has too, and the performances are Follow's; the other panels are the score's.
+    if (which && which !== 'mix' && which !== 'recording' && which !== 'performances') this.setMode('edit');
     // The inspector gives way to a side panel; the lyrics are in the left column, and stay.
     this.editor?.closeInspector();
     this.keysOpen = which === 'keys';
@@ -1161,6 +1167,15 @@ export class PiecePage extends LitElement {
     this.editOpen = which === 'edit';
     this.mixOpen = which === 'mix';
     this.recordingsOpen = which === 'recording';
+    this.performancesOpen = which === 'performances';
+  }
+  /** What was played stops being the page's once the library, or this browser, has it. */
+  private async onPerformance(performance: PlayedPerformance) {
+    const kept = await keepPerformance(this.client, performance);
+    if (this.pieceId !== performance.where.piece) return;
+    this.performed++;
+    if (kept === 'saved') this.showNotice('Performance saved');
+    else this.showNotice(kept === 'waiting' ? 'The library could not be reached. Your performance is kept in this browser and will be saved later.' : 'Your performance could not be saved.', 'warning');
   }
   // ── the lyrics in the left column ───────────────────────────────────────
 
@@ -1457,9 +1472,14 @@ export class PiecePage extends LitElement {
               ${([['edit', this.playOnly ? 'Score' : 'Edit', this.playOnly ? 'The whole score' : 'The whole score, to read and edit'], ['follow', 'Follow', 'A few bars at a time, with a moving cursor']] as const).map(([mode, word, title]) =>
                 html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
             </span>
+            <span slot="actions" class="rule" aria-hidden="true"></span>
+            ${this.snapshot
+              ? html`<button slot="actions" class="icon keys" type="button" aria-label="Performances" title="Performances: what you played with the microphone" aria-pressed=${this.performancesOpen} @click=${() => this.openPanel(this.performancesOpen ? null : 'performances')}>
+                  ${performancesGlyph}
+                </button>`
+              : nothing}
             ${this.save && !this.playOnly
-              ? html`<span slot="actions" class="rule" aria-hidden="true"></span>
-                <button slot="actions" class="icon keys" type="button" aria-label="Keys" title="Keys" aria-pressed=${this.keysOpen} @click=${() => this.openPanel(this.keysOpen ? null : 'keys')}>
+              ? html`<button slot="actions" class="icon keys" type="button" aria-label="Keys" title="Keys" aria-pressed=${this.keysOpen} @click=${() => this.openPanel(this.keysOpen ? null : 'keys')}>
                   ${keysGlyph}
                 </button>`
               : nothing}`
@@ -1506,6 +1526,8 @@ export class PiecePage extends LitElement {
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
         ${following && this.followSettings
           ? html`<mnx-play-along slot="cover" .player=${this.player} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
+              .keep=${this.snapshot ? whereabouts(this.pieceId, title, this.viewing?.id ?? this.session?.baseRenditionId ?? this.snapshot.piece.canonical_rendition_id ?? null, !this.viewing && !!this.session?.dirty) : null}
+              @performance-played=${(e: CustomEvent<PlayedPerformance>) => void this.onPerformance(e.detail)}
               @settings-change=${(e: CustomEvent<PlayAlongSettings>) => void this.changeFollow(e.detail)}></mnx-play-along>`
           : nothing}
         <div class="editor-overlay"></div>
@@ -1592,6 +1614,10 @@ export class PiecePage extends LitElement {
               @lyric-editor-caret=${(e: CustomEvent<LyricPlace>) => { if (!this.binding?.cursor.playing) this.seekTo(e.detail); }}
               @lyric-editor-target=${(e: CustomEvent<LyricTargetDetail>) => void this.retargetLyrics(e.detail)}
               @lyric-editor-close=${() => (this.lyricsOpen = false)}></mnx-lyric-text-editor>`)
+          : nothing}
+        ${this.performancesOpen && this.doc
+          ? html`<mnx-studio-performances slot="side" .client=${this.client} .pieceId=${this.pieceId} .latest=${this.performed}
+              @close=${() => (this.performancesOpen = false)}></mnx-studio-performances>`
           : nothing}
         ${this.keysOpen && this.editor
           ? html`<mnx-studio-keys slot="side"

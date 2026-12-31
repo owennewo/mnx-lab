@@ -1,0 +1,148 @@
+// Performances (docs/play-along.md): a piece played with the microphone in Follow is saved with its log, is listed
+// beside the piece, plays back in the browser, can be pinned and deleted, and comes out through the operator's tool.
+// One that could not be sent waits in the browser and goes when studio next opens.
+//
+// The player is mnx-lab's synth, rendered in Node, played into a `getUserMedia` of this test's own.
+// Its own private library. Usage: npm run smoke:performances
+import { chromeBin, TEST_BROWSER_FLAGS } from './chromeBin.mjs';
+import os from 'node:os';
+import fs from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { once } from 'node:events';
+import assert from 'node:assert/strict';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
+import { startLocalLibrary } from './localLibrary.mjs';
+import { createServer } from 'vite';
+import { render } from '../../synth/web/host/node.js';
+const library = await startLocalLibrary();
+const { origin, session } = library;
+const bytes = new Uint8Array(await fs.readFile(new URL('../../converters/fixtures/Sun-did-glide.gp', import.meta.url)));
+const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
+const manifest = { expected_revision: null, source: { kind: 'soundslice', id: 'Played' }, recordings: [], tags: [],
+  renditions: [{ id: 'played-gp', format: 'gp', role: 'export', producer: 'soundslice-cli', producer_version: null, producer_options: null, filename: 'score.gp', sha256, file: 'score' }],
+  canonical: { mode: 'initialize', rendition_id: 'played-gp' }, derived_tags: [{ dimension: 'title', value: 'Sun did glide', source_ref: 'sidecar' }] };
+const form = new FormData(); form.set('manifest', JSON.stringify(manifest)); form.set('score', new Blob([bytes]), 'score.gp');
+const stored = await fetch(`${origin}/api/library/ingest`, { method: 'POST', headers: { Authorization: `Bearer ${library.writeToken}`, 'Cf-Access-Jwt-Assertion': session.machine }, body: form });
+assert.equal(stored.status, 200);
+const id = (await stored.json()).snapshot.piece.id;
+const profile = await fs.mkdtemp(`${os.tmpdir()}/mnx-performances-browser-`), out = await fs.mkdtemp(`${os.tmpdir()}/mnx-performances-out-`);
+const chrome = spawn(chromeBin(), [...TEST_BROWSER_FLAGS, '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--autoplay-policy=no-user-gesture-required',
+  '--window-size=1280,800', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+let ws;
+try {
+  ws = new WebSocket(await connect(await devtoolsPort(profile))); await once(ws, 'open');
+  const c = client(ws);
+  for (const domain of ['Runtime', 'Page', 'Network']) await c.send(`${domain}.enable`);
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  await c.send('Emulation.setFocusEmulationEnabled', { enabled: true });
+  await c.send('Network.setCookie', { name: 'CF_Authorization', value: session.browser, url: origin, httpOnly: true, sameSite: 'Lax' });
+  const wait = expression => until(c, expression, { timeoutMs: 25000, describe: STUDIO_STATE });
+  const page = "document.querySelector('mnx-studio')?.shadowRoot?.querySelector('mnx-studio-piece')", piece = `${page}?.shadowRoot`;
+  const follow = `${piece}?.querySelector('mnx-play-along')`, player = `${piece}?.querySelector('mnx-player')`, sheet = `${piece}?.querySelector('mnx-studio-performances')`;
+  const within = (host, text) => `[...${host}.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
+  const shot = async name => { if (!process.env.SHOTS) return; const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
+
+  // ── the player: the piece's own score, played by the synth ────────────────
+  const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false } });
+  const [{ compilePerformance }, { performanceToStream }, { hostSetup }] = await Promise.all(['performance', 'contractStream', 'hostSetup'].map(name => vite.ssrLoadModule(`/src/audio/${name}.ts`)));
+  await vite.close();
+  const score = JSON.parse(await fs.readFile(new URL('../../converters/fixtures/Sun-did-glide.mnx.json', import.meta.url), 'utf8')), compiled = compilePerformance(score), routed = hostSetup(compiled.performance, score);
+  const { audio: [left, right] } = render({ setup: routed.setup, notes: performanceToStream(compiled.performance, { partOf: routed.partOf, document: score }).notes.filter(n => n.at < 13), seconds: 14, rate: 48000 });
+  const pcm = Int16Array.from(left, (v, i) => Math.max(-1, Math.min(1, v + right[i])) * 32000);
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    localStorage.setItem('mnx-studio.mode', 'follow');
+    let hub, wire;
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (!hub) { hub = new AudioContext({ sampleRate: 48000 }); wire = hub.createMediaStreamDestination(); }
+      await hub.resume();
+      return wire.stream.clone();
+    };
+    window.__play = pcm => {
+      const raw = atob(pcm), b = hub.createBuffer(1, raw.length / 2, 48000), out = b.getChannelData(0);
+      for (let i = 0; i < out.length; i++) out[i] = ((raw.charCodeAt(2 * i) | raw.charCodeAt(2 * i + 1) << 8) << 16 >> 16) / 32768;
+      const source = hub.createBufferSource(); source.buffer = b; source.connect(wire); source.start(); window.__began = performance.now();
+    };` });
+  await c.send('Page.navigate', { url: `${origin}/studio/#/piece/${id}` });
+  await wait(`!!${follow}?.timeline && !!${player}?.performance`);
+  await c.evaluate(chooseInView(`${piece}.querySelector('mnx-score-frame')`, 'mode', 'Microphone'));
+  const press = text => c.evaluate(`${within(player, text)}.click()`);
+  await wait(`/saved for 30 days/.test(${follow}.renderRoot.querySelector('.status').textContent) && !!${within(player, 'Listen')}`);
+  /** Play this many seconds, then stop listening. */
+  const perform = async seconds => {
+    await press('Listen');
+    await wait(`/Listening. Start/.test(${follow}.renderRoot.querySelector('.status').textContent)`);
+    await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, seconds * 96000).toString('base64'))})`);
+    await wait(`performance.now() - window.__began > ${seconds * 1000 + 500}`);
+    const reached = await c.evaluate(`${follow}.view.cursor.beat`);
+    await press('Stop listening');
+    return reached;
+  };
+
+  // ── too short to keep, then one that is kept ──────────────────────────────
+  await perform(3);
+  await c.evaluate(`${player}.goTo(0)`);
+  const reached = await perform(13);
+  await wait(`/Performance saved/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
+  await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
+  await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1 && !!${follow}`);
+  await shot('performances');
+  const sound = `${sheet}.renderRoot.querySelector('audio')`;
+  await c.evaluate(`Object.assign(${sound}, { preload: 'auto' }).load()`);
+  await wait(`${sound}.duration > 13`);
+  await c.evaluate(`void Object.assign(${sound}, { currentTime: 9 }).play()`);
+  await wait(`${sound}.currentTime > 9.3 && !${sound}.error`);
+  await c.evaluate(`${sound}.pause()`);
+  await c.evaluate(`${within(sheet, 'Pin')}.click()`);
+  await wait(`/Kept until you delete it/.test(${sheet}.renderRoot.textContent) && !!${within(sheet, 'Pinned')}`);
+
+  // ── what Claude reads ─────────────────────────────────────────────────────
+  const credentials = `${out}/session.json`;
+  await fs.writeFile(credentials, JSON.stringify(session), { mode: 0o600 });
+  const { stdout } = await promisify(execFile)(process.execPath, ['tools/performances.mjs', '--latest', '--piece', 'sun did', '--out', out, '--endpoint', origin, '--local-session-file', credentials], { env: { ...process.env, LIBRARY_WRITE_TOKEN: library.writeToken } });
+  const name = (await fs.readdir(out)).find(f => f.endsWith('.flac')), log = JSON.parse(await fs.readFile(`${out}/${name.replace('.flac', '.json')}`, 'utf8'));
+  assert.match(stdout, /^Sun did glide, played/);
+  assert.equal(log.where.piece, id); assert.equal(log.where.rendition, 'played-gp'); assert.equal(log.where.edited, false);
+  const notes = log.starts[0].steps.reduce((n, step) => n + (step.length - 1) / 2, 0), size = (await fs.stat(`${out}/${name}`)).size;
+  assert.ok(notes > 10, `the log has ${notes} notes`);
+  assert.ok(Math.abs(log.shown.at(-1)[1] - reached) < 1, `the log ends at beat ${log.shown.at(-1)[1]}, the page was at ${reached}`);
+  // The sound and the log agree: the first note is heard in the file where the log says.
+  const { readSamples } = await import('../../src/audio/flac.ts'), samples = readSamples(new Uint8Array(await fs.readFile(`${out}/${name}`)));
+  const loud = samples.findIndex(v => Math.abs(v) > 600) / 48000, first = log.starts[0].zero + log.starts[0].steps.find(s => s.length > 1)[2] + log.latency;
+  assert.ok(Math.abs(loud - first) < 0.12, `sound starts at ${loud} s of the file, the first note at ${first} s of the log`);
+  console.log(`${(samples.length / 48000).toFixed(1)} s, ${notes} notes, ${size} bytes with a log of ${JSON.stringify(log).length}`);
+
+  // ── the library cannot be reached: it waits here, and goes the next time ──
+  await c.send('Network.setBlockedURLs', { urls: ['*/performances/*'] });
+  await c.evaluate(`${player}.goTo(0)`);
+  await perform(12);
+  await wait(`/will be saved later/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
+  await c.send('Network.setBlockedURLs', { urls: [] });
+  c.logs.length = 0;
+  await c.send('Page.reload');
+  await wait(`!!${follow}?.timeline`);
+  await wait(`fetch('/api/library/pieces/${id}/performances').then(r => r.json()).then(r => r.performances.length === 2)`);
+  await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
+  await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 2 && /Goes in 30 days/.test(${sheet}.renderRoot.textContent)`);
+
+  // ── deleted, after asking; and a phone ────────────────────────────────────
+  await c.evaluate(`${sheet}.renderRoot.querySelector('li button[aria-label^="Delete performance"]').click()`);
+  await wait(`/Delete it for good/.test(${sheet}.renderRoot.textContent)`);
+  await c.evaluate(`${within(sheet, 'Delete')}.click()`);
+  await wait(`${sheet}.renderRoot.querySelectorAll('li').length === 1 && /Kept until/.test(${sheet}.renderRoot.textContent)`);
+  await c.evaluate(`${within(sheet, 'Close performances')}.click()`);
+  await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
+  await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await c.send('Page.reload');
+  await wait(`${page}?.playOnly === true && !!${follow}?.timeline`);
+  await shot('performances-phone');
+  const reachable = `(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })(${piece}.querySelector('button[aria-label=Performances]'))`;
+  assert.ok(await c.evaluate(reachable), 'Performances is off the side of a phone');
+  assert.equal(await c.evaluate('document.documentElement.scrollWidth > innerWidth'), false, 'the page overflows a phone sideways');
+  await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
+  await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1`);
+  await shot('performances-phone-list');
+
+  console.log('Performances smoke passed: a short try was not kept; a performance was saved, played back, pinned, read by the operator’s tool and deleted; one waited in the browser while the library was away.');
+  if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
+} finally { ws?.close(); await stopChrome(chrome); for (const dir of [profile, out]) await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }

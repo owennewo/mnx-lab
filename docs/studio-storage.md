@@ -422,6 +422,9 @@ renditions/<sha256>                 the file, any format; format and name live i
 recordings/<sha256>                 uploaded audio/video
 ```
 
+`performances/<owner>/<id>` is the exception to all of this: what the owner played in Follow, one file to one row, deleted with it after 30 days unless pinned
+([play-along.md](play-along.md#performances)).
+
 Filenames and MIME types live on the D1 row, not in object metadata; the row is the record
 and a blob may be shared by several rows. Nothing under either prefix is ever overwritten or
 deleted by the app; garbage collection of unreferenced blobs is an explicit, separate sweep.

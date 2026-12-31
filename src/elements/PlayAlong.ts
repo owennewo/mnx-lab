@@ -34,6 +34,8 @@ import { add, rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
 import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type Start } from '../follow/contract.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
+import type { Kept } from '../follow/listener.worker.ts';
+import type { Whereabouts } from '../follow/performanceLog.ts';
 import { PlayingTempo, type TempoSpread } from '../follow/playingTempo.ts';
 import { playerEstimate } from '../playalong/keepUp.ts';
 import { clamp, lastFrom } from '../playalong/layout.ts';
@@ -60,6 +62,9 @@ export interface PlayAlongSettings extends Show {
 }
 export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', truth: false, lag: null, micLag: null, colour: true, right: true, tracks: true, boxes: true });
 
+/** `performance-played`: what was played with the microphone, once it stops, and the `keep` it began with. */
+export interface PlayedPerformance extends Kept { readonly where: Whereabouts }
+
 const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
 const SHOWN = ['colour', 'right', 'tracks', 'boxes'] as const;
 const ACTIONS: readonly (readonly [PlayerAction, string])[] = [['faster', 'Speed up'], ['slower', 'Slow down'], ['hesitate', 'Hesitate'], ['wrong', 'Wrong notes']];
@@ -81,6 +86,8 @@ export class PlayAlong extends LitElement {
   @property({ attribute: false }) settings: PlayAlongSettings = { ...DEFAULT_PLAY_ALONG };
   /** What plays the score, and where it is in it: the host's playback tray, which has the same document. */
   @property({ attribute: false }) player: Player | null = null;
+  /** Keep what is played with the microphone, and write this in its file; null keeps nothing. */
+  @property({ attribute: false, hasChanged: (a, b) => JSON.stringify(a) !== JSON.stringify(b) }) keep: Whereabouts | null = null;
   @state() private bpm = 0;
   /** How fast they have been playing, since listening began. */
   @state() private played: TempoSpread | null = null;
@@ -406,7 +413,7 @@ export class PlayAlong extends LitElement {
   }
   /** Open the microphone and start following from the bar about to be played. False: it could not, or is no longer wanted. */
   private async listen(from: Beat, lag: number | null): Promise<boolean> {
-    const turn = ++this.listening, mine = () => this.listening === turn;
+    const turn = ++this.listening, mine = () => this.listening === turn, where = this.settings.mode === 'microphone' ? this.keep : null;
     this.notice = '';
     this.unmeasure();
     this.opening = this.loading = true;
@@ -416,7 +423,8 @@ export class PlayAlong extends LitElement {
         estimate: estimate => { if (mine()) { this.receive(estimate); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
-      });
+        kept: performance => { if (where) this.dispatchEvent(new CustomEvent<PlayedPerformance>('performance-played', { detail: { ...performance, where } })); },
+      }, where);
       if (!mine()) { microphone.close(); return false; }
       this.microphone = microphone;
       this.opening = false;
@@ -684,6 +692,7 @@ export class PlayAlong extends LitElement {
     // A paused simulation stands still, cursor and all.
     if (this.tray || (this.playing && !this.opening)) view.frame(time, dt);
     else view.slide(dt);
+    if (this.playing && !this.opening) this.microphone?.show(now, view.cursor.beat);
     this.status = this.describe(view);
     this.remark = !/^(Bar|Counting) /.test(this.status);
     this.offer();
@@ -711,7 +720,7 @@ export class PlayAlong extends LitElement {
     if (this.calibration) return this.taps === null ? 'Getting the microphone ready…'
       : this.taps < TapCalibration.taps ? `Tap any key ${TapCalibration.taps} times, about once a second, so the microphone hears it. ${this.taps} so far.` : 'Working it out…';
     if (this.opening) return 'Getting the microphone ready…';
-    if (!this.playing) return `Press Listen, then start from ${lower(bar)}.${this.settings.micLag === null ? ' Calibrate once for the best timing.' : ''}`;
+    if (!this.playing) return `Press Listen, then start from ${lower(bar)}.${this.settings.micLag === null ? ' Calibrate once for the best timing.' : ''}${this.keep ? ' What you play is saved for 30 days.' : ''}`;
     return view.cursor.waiting ? `Listening. Start from ${lower(bar)} when you are ready.` : `${bar}. The cursor is ${this.sureness(view)}.`;
   }
 

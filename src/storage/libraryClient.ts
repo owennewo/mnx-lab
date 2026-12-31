@@ -25,6 +25,8 @@ export type PiecePrefs = Record<string, unknown>;
 export interface LibrarySnapshot { piece: { id: string; revision: number; canonical_rendition_id?: string | null }; tags: ShownTag[]; recordings: LibraryRecording[]; renditions?: LibraryRendition[];
   /** Absent on a snapshot from a route that does not carry them; null until the owner changes something. */
   prefs?: PiecePrefs | null }
+/** Something played with the microphone. `expires_at` null: it is pinned. */
+export interface LibraryPerformance { id: string; piece_id: string; rendition_id: string | null; bytes: number; duration_s: number; played_at: string; expires_at: string | null }
 export interface DeletedPiece { id: string; revision: number; deleted_at: string; title: string | null; artist: string | null }
 /** A `.gp` Studio wrote, with what produced it. */
 export interface StudioScoreFile { filename: string; bytes: Uint8Array; producerVersion: string | null; producerOptions: Record<string, unknown> | null }
@@ -127,11 +129,11 @@ export class LibraryClient {
     const filename = encoded ? decodeURIComponent(encoded) : `piece.${format || 'bin'}`;
     return { bytes: await r.arrayBuffer(), format, filename, revision: Number(r.headers.get('x-library-revision') ?? 0), renditionId: r.headers.get('x-library-rendition') ?? undefined };
   }
-  private async recordingRequest<T>(path: string, method: string, payload: unknown, signal?: AbortSignal, file?: File): Promise<T> {
+  private async recordingRequest<T>(path: string, method: string, payload: unknown, signal?: AbortSignal, file?: Blob, headers: Record<string, string> = { 'X-Recording-Upload': '1' }): Promise<T> {
     let response: Response;
     try { response = await this.transport(`/api/library${path}`, { method, credentials: 'same-origin', cache: 'no-store', redirect: 'manual',
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(file ? 300000 : 30000)]) : AbortSignal.timeout(30000),
-      headers: file ? { 'Content-Type': 'application/octet-stream', 'X-Recording-Upload': '1' } : { 'Content-Type': 'application/json' },
+      headers: file ? { 'Content-Type': 'application/octet-stream', ...headers } : { 'Content-Type': 'application/json' },
       body: file ?? JSON.stringify(payload) }); }
     catch (error) { if (signal?.aborted) throw new Error('Upload cancelled.'); throw new LibraryRequestError(0, 'The request did not finish. Retry to check whether it saved.'); }
     if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) throw new LibraryRequestError(401);
@@ -156,6 +158,15 @@ export class LibraryClient {
     await this.recordingRequest(`/pieces/${encodeURIComponent(piece)}/uploads/${encodeURIComponent(id)}`, 'POST', { expected_revision: revision, ...change, sha256, bytes: file.size, mime }, signal);
     signal.throwIfAborted(); progress('Uploading audio…');
     return this.recordingRequest<{ snapshot: LibrarySnapshot }>(`/uploads/${encodeURIComponent(id)}`, 'PUT', null, signal, file);
+  }
+  performances(piece: string) { return this.get<{ performances: LibraryPerformance[] }>(`/pieces/${encodeURIComponent(piece)}/performances`); }
+  performanceUrl(id: string) { return `/api/library/performances/${encodeURIComponent(id)}/audio`; }
+  pinPerformance(id: string, pinned: boolean) { return this.send<{ ok: true }>('PATCH', `/performances/${encodeURIComponent(id)}`, { pinned }); }
+  deletePerformance(id: string) { return this.send<void>('DELETE', `/performances/${encodeURIComponent(id)}`, {}); }
+  /** Safe to send again under the same id. */
+  async addPerformance(piece: string, id: string, file: Blob, made: { played_at: string; duration_s: number; rendition_id: string | null }) {
+    const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())), b => b.toString(16).padStart(2, '0')).join('');
+    await this.recordingRequest(`/pieces/${encodeURIComponent(piece)}/performances/${encodeURIComponent(id)}`, 'PUT', null, new AbortController().signal, file, { 'X-Performance': JSON.stringify({ ...made, sha256 }) });
   }
   signOut() { location.assign('/cdn-cgi/access/logout'); }
 }

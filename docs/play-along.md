@@ -71,6 +71,7 @@ player is you and it is a new start.
 | `src/elements/microphoneFollower.ts`, `src/follow/listener.worker.ts` | The follower with a microphone for ears |
 | `src/elements/calibration.ts`, `src/follow/lag.ts`, `src/audio/tapOnsets.ts` | How late the synth is heard, or a tap, measured |
 | `src/audio/noteOnsets.ts`, `clockMatch.ts` | Pitch strengths → notes that began; one clock read by another |
+| `src/audio/flac.ts`, `src/follow/performanceLog.ts`, `src/storage/performanceOutbox.ts` | A performance: its file, the log in it, and its way to the library |
 | `src/audio/native/microphone.ts`, `capture.worklet.js` | The microphone, as blocks of samples |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
 | `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
@@ -162,6 +163,24 @@ microphone would hear. How it listens is under Loopback, below.
 - **Stop** closes the microphone, as does leaving the page or the mode. The next start is from the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
   ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
+
+### Performances
+
+What is played with the microphone on a library piece is saved to the library, if there are more than ten seconds from its first note
+to its last. **Performances**, in the piece's header, lists them to play back, pin and delete. Each goes 30 days after it was
+played unless it is pinned; unpinned, it has 30 days again. Passages, files from the device, Loopback and calibration are never saved.
+
+- **One FLAC file**, mono, 16-bit, at the microphone's own rate, about 2 MB a minute. Browsers cannot write FLAC, so
+  `FlacWriter` does, in the listener's worker. The samples are rounded to 16 bits *before* they are listened to, so the file is exactly what was heard.
+- **The log is inside it** (`PerformanceLog`, in a block other players pass over): each start with its score, bar and tempo, every note heard and when the follower
+  was told, how the two clocks moved, and where the cursor was. The notes the follower was given are there in full, because Follow can show edits
+  that no saved version has. `hearAgain` gives a follower the same steps: the one that was there then (`where.build`) says exactly the same again.
+- **On its way**: put in this browser first (`PerformanceOutbox`) and taken out once the library has it; what could not be sent goes when studio
+  next opens. It is kept when listening stops, so closing the page while still listening loses it. The sound stops being kept at 60 MB, about half an hour.
+- **In the library**: the `performances` table and `performances/<owner>/<id>` in R2. Unlike a recording, the file belongs to one row and is really deleted with
+  it. Nothing runs on a clock: an expired one is out of reach at once, and is cleared away when the owner next lists or saves one. `sync:library` leaves them where they were played.
+- **To look into one**: `npm run performances -- --latest --piece <title> --out <dir outside the repo>` writes the sound and its log
+  ([tools/performances.mjs](../tools/performances.mjs) says how to reach the library on this computer).
 
 ## Loopback
 
