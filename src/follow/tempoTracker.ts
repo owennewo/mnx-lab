@@ -5,7 +5,7 @@
  * apart that pair is. Each pair of pitches votes for the tempos that would put them that far apart in
  * time; the true tempo gets votes from every pair, and the others are scattered.
  */
-import type { FollowScore, HeardNote } from '../../src/follow/contract.ts';
+import type { FollowScore, HeardNote } from './contract.ts';
 
 /** Notes this close together were struck together (seconds). */
 const TOGETHER = 0.09;

@@ -33,6 +33,7 @@ export const DEFAULTS = {
   step: 0.05, cellsPerBeat: 16,
   /** Tempo ratios to the target: `tempi` of them, `tempoStep` apart (log), and how often one drifts to the next (per second). */
   tempi: 11, tempoStep: 0.07, /** Tempos taken from above the target and put below it. */ slower: 0, tempoDrift: 1.2, startSpread: 0.1,
+  /** How much of the belief when they first set off is that they keep to about the target, whatever `startSpread` is. */ startSteady: 0,
   /** Share of due notes the listener hears, and how tightly (seconds; a slower tail for rolled chords and rubato). */
   heard: 0.75, spread: 0.045, tail: 0.15, tailSpread: 0.14,
   /** Notes nobody wrote, per second per pitch: anywhere, and for a pitch still ringing or its octave. */
@@ -107,10 +108,10 @@ export class Follower {
     this.pace = Float64Array.from({ length: this.cells }, (_, c) => score.tempo ? tempoScaleAt({ tempo: score.tempo }, c / C) : 1);
     const ratio = this.ratios = Float64Array.from({ length: o.tempi }, (_, i) => (i - (o.tempi - 1) / 2 - o.slower) * o.tempoStep);
     this.speeds = Float64Array.from(ratio, r => Math.exp(r) * this.beatsPerSecond * o.step * C);
-    const spread = Array.from(ratio, r => Math.exp(-0.5 * (r / o.startSpread) ** 2));
-    const total = spread.reduce((a, b) => a + b);
-    this.startTempo = Float64Array.from(spread, x => x / total);
-    this.toldTempo = this.startTempo.slice();
+    const near = (width: number) => { const p = Array.from(ratio, r => Math.exp(-0.5 * (r / width) ** 2)), sum = p.reduce((a, b) => a + b); return p.map(x => x / sum); };
+    const steady = near(DEFAULTS.startSpread);
+    this.toldTempo = Float64Array.from(near(o.startSpread));
+    this.startTempo = this.toldTempo.map((x, i) => (1 - o.startSteady) * x + o.startSteady * steady[i]!);
     this.playing = new Float64Array(this.cells * o.tempi);
     this.scratch = new Float64Array(this.cells * o.tempi);
     this.paused = new Float64Array(this.cells);

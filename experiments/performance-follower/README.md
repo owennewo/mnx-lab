@@ -7,7 +7,7 @@ recordings as fake microphone input. No renderer, microphone or browser. It is s
 `experiments/performance-listening/` and does not run under that experiment's process.
 
 The follower lives in [src/follow/](../../src/follow/follower.ts) and drove the play-along page until 2026-12-31, when
-[another took its place](#three-followers-against-todays-2026-12-31)
+[a wider one took its place](#four-followers-compared-2026-12-31)
 ([docs/play-along.md](../../docs/play-along.md)). What is left here measures it on recordings.
 
 ## The owner's design (2026-12-29)
@@ -64,7 +64,7 @@ away from interruptions.
 - **The better transcriber does not follow better.** MuScriptor's notes give 95.1% inside the zone and 97.1% in view.
 - **Cost**: 36 ms per second of audio on the laptop with six runs at once, 83 at worst. Not timed on the tablet.
 
-## Three followers against today's (2026-12-31)
+## Four followers compared (2026-12-31)
 
 The owner found the follower above lost absolute beginners, and asked for three alternatives, compared "at a range of playing
 abilities", and whether "independently tracking bpm might help the follower". [compare.ts](compare.ts) runs them over made-up
@@ -73,7 +73,7 @@ players ([players.ts](players.ts)) with the page's own cursor.
 - **Timed** (`today`): the one above. It believes in 0.70 to 1.42 times the tempo it was told, and takes anything slower for stopping.
 - **Any speed**: the same with 0.05 to 1.7 times.
 - **Tracked**: any speed, steered by a tempo measured without knowing the place, from how far apart in the score each pair of pitches heard is ([tempoTracker.ts](tempoTracker.ts)).
-- **Note by note** ([noteFollower.ts](../../src/follow/noteFollower.ts)): believes in which note was played last, and moves only when one is heard. The cursor runs on at the speed measured and waits before the next note.
+- **Note by note** ([noteFollower.ts](noteFollower.ts)): believes in which note was played last, and moves only when one is heard. The cursor runs on at the speed measured and waits before the next note.
 
 Share of the time the cursor is between the note last played and the next, give or take a third of a beat. Settings were chosen on
 three other scores; these are four held out (one the owner's own), three takes each, at most two minutes.
@@ -89,14 +89,34 @@ three other scores; these are four held out (one the owner's own), three takes e
 
 All but the fluent get notes wrong and go back over bars, and the middle ones stop or get stuck too.
 
-- **Note by note comes out on top**, and hardly cares what tempo it was told. It costs 1 ms a second of sound where the others cost 30 to 100.
-- **An independent tempo did not help.** Any speed already infers it from the same notes, with the place to help.
-- **Its weak spots**: 2 bad jumps a minute with somebody far over the tempo (0.2 for the others), and more than a bar out 10% of the time with an absolute beginner.
+- **On these, note by note comes out on top**, and hardly cares what tempo it was told. **On recordings it comes last** (below), so the page used it for a few hours only.
+- **Note by note's weak spots**: 2 bad jumps a minute with somebody far over the tempo (0.2 for the others), and more than a bar out 10% of the time with an absolute beginner.
 - **Going to another bar without stopping** ([jumps.ts](jumps.ts), 120 jumps each way over four passages): on a bar, note by note lost none and timed 8; back one or two, neither lost any, but note by note could take 3 to 8 s where timed took 1 to 3.
 - **With a poor microphone** (a quarter of notes unheard, a stray every four seconds; two of the scores) the three new ones are level: 59, 61 and 63% (in the order above) for the absolute beginner, 98 to 99% for the fluent.
 - **Playing tempo** ([playingTempo.ts](../../src/follow/playingTempo.ts)), from the notes note by note marks as heard: the mean is 1 to 6% out for all but the absolute beginner, whose is 23% out, partly because a long hunt for a note cannot be told from a stop. The slowest tenth is 2 to 18% out (36%), the fastest 2 to 15% (19%).
 
-**Not yet run on the recordings**: [recordings.ts](recordings.ts) does that, on the computer that holds them.
+### On the six recordings
+
+[recordings.ts](recordings.ts), with JIT-MPE's notes, by the page's cursor: share of the time within a beat of the player, and bad jumps a minute.
+
+| | Timed | Any speed | Tracked | Note by note |
+|---|---|---|---|---|
+| Straight through | **97.5%** · 0.0 | 96.0% · 0.4 | 96.8% · 0.3 | 77.1% · 6.7 |
+| Told half the speed | 19.7% · 5.5 | 83.1% · 0.7 | **88.0%** · 0.3 | 76.9% · 6.4 |
+| Told twice | 6.9% · 4.9 | 95.0% · 0.4 | **96.4%** · 0.5 | 76.3% · 7.2 |
+| Told four times | 3.7% · 19.2 | 91.7% · 0.5 | **93.9%** · 0.6 | 75.5% · 8.0 |
+| Stops of 4 s | **87.8%** · 0.2 | 83.0% · 0.8 | 85.5% · 0.4 | 72.2% · 5.7 |
+| Replay this bar | **90.8%** · 0.4 | 89.7% · 0.7 | 90.5% · 0.6 | 73.0% · 6.3 |
+| Replay from previous bar | **90.5%** · 0.3 | 88.5% · 0.8 | 89.8% · 0.6 | 73.3% · 7.0 |
+| Replay from 3 bars back | **88.9%** · 0.4 | 86.3% · 0.7 | 87.6% · 0.5 | 65.3% · 6.5 |
+| 15% missed, 10% wrong | **95.7%** · 0.1 | 92.5% · 0.6 | 94.3% · 0.4 | 67.7% · 9.9 |
+
+- **Tracked is what the page uses.** It gives up 0.3 to 2.3 points to the timed one where the tempo told is right, and holds where it is wrong and the timed one is lost.
+- **The independent tempo helps here** (0.8 to 4.9 points over any speed) though it did not on made-up players, whose notes are heard far more cleanly.
+- **It then got three times the tempo told, from 1.7**: on two scores of the made-up players, told 50, showing off went from 17% to 89% and nothing else moved by more than a point. The table above is from before that.
+- **And it sets off believing mostly in the tempo set** (`startSteady` 0.8). Without that, the cursor of somebody exactly on the tempo was up to 0.41 of a beat behind
+  in the first bars; with it 0.12, as with the timed one. Whole takes of the made-up players moved by a point at most. Also after the table.
+- **What this does not test**: a real beginner. The recordings are fluent; the beginners are made up.
 
 ## Known limits
 

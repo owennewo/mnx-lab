@@ -1,7 +1,4 @@
-/**
- * The follower that keeps time, behind the contract. Pure. The page used it until 2026-12-31 and now uses
- * `NoteFollower`; it is kept to be compared with (experiments/performance-follower/).
- */
+/** The model behind the contract: told a `Start` once, and after that only what was heard. Pure. The page uses it steered (./trackingFollower.ts). */
 import type { Estimate, HeardNote, Start } from './contract.ts';
 import { Follower, type FollowerOptions } from './follower.ts';
 import { NoteJudge } from './noteJudge.ts';

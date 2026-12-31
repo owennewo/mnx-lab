@@ -59,9 +59,11 @@ player is you and it is a new start.
 | Where | What |
 |---|---|
 | `src/follow/contract.ts` | What a follower is told (`Start`) and says back (`Estimate`) |
-| `src/follow/noteFollower.ts` | The follower: which written note was played last |
+| `src/follow/trackingFollower.ts`, `tempoTracker.ts` | The follower the page uses: the model below, for any tempo, steered by a tempo measured by itself |
 | `src/follow/playingTempo.ts` | How fast they have been playing, from the notes heard |
-| `src/follow/follower.ts`, `noteJudge.ts`, `scoreFollower.ts` | The follower before it, which keeps time: only to compare with |
+| `src/follow/follower.ts` | The model: a probability for every place in the score |
+| `src/follow/noteJudge.ts` | Which written notes were heard or missed |
+| `src/follow/scoreFollower.ts` | The two together, behind the contract |
 | `src/follow/followerLink.ts`, `follower.worker.ts` | The same in a worker, which is how the page runs it |
 | `src/elements/microphoneFollower.ts`, `src/follow/listener.worker.ts` | The follower with a microphone for ears |
 | `src/elements/calibration.ts`, `src/follow/lag.ts`, `src/audio/tapOnsets.ts` | How late the synth is heard, or a tap, measured |
@@ -104,22 +106,33 @@ own tempo changes scaled to match (`leadInRegion`). Pausing and playing again st
 
 ## The follower
 
-`NoteFollower` believes in which written note was the last one played, and changes its mind only when it hears
-something. The next note is by far the likeliest; now and then it is one or two further on, the same again, the
-start of this bar, the last one or the next, or the top. A note that fits none of them is taken for a mistake. Nothing is made of
-how long a note took, except against a skip, so a beginner can hunt for one for as long as they like. How it compares with the follower
-before it, which kept time, and with two others is in
-[experiments/performance-follower](../experiments/performance-follower/README.md#three-followers-against-todays-2026-12-31).
+`Follower` keeps a probability for every place in the performance, for a player who is playing at one of
+several tempos or has stopped. Every 50 ms the playing part moves on, a little of it stops, starts again,
+goes back or goes on a bar, and what was heard reweights it: a due note heard sharpens it, a due note that
+stays silent moves belief towards having stopped, and a rest costs nothing. How well it does on recordings
+is in [experiments/performance-follower](../experiments/performance-follower/README.md).
 
-- **Between notes** the place runs on at the speed they have been playing, whatever tempo was set, and waits just before the
-  next note. With a player who keeps steady time it may run on past one, which will have been played and not heard.
-- **Speed** is learned from how long each move on took, with the score's own tempo changes applied. The tempo set is only where it starts.
-- **Stopped** is a wait several times longer than the note should have taken, and no less than a second or so.
-- **Setting off**: the first note heard is taken for the first note written. By the time it is known, the player is ahead by the
-  listening delay: the cursor hurries to them for half a second instead of easing, as it does after a stop. A stray note before playing sets it off early.
-- **The end**: from the last note the likeliest next place is the top.
-- **Heard and missed**: a written note is missed only once a **later** one has been heard, because until then the player
-  may simply not have got to it. Going back makes the notes ahead undecided again. It cannot tell a note the player left out
+- **Any tempo**: it believes in anything from a twentieth of the tempo it was told to three times it (`TrackingFollower`), so a rate left at the
+  wrong setting does not lose the player. When they first set off it still thinks the tempo set the likeliest by far. `TempoTracker` steers it: it works out how fast they are playing from how far apart in the score each
+  pair of pitches heard is, without knowing where they are. How this compares with three others, on recordings and on made-up players of every ability, is in
+  [the same place](../experiments/performance-follower/README.md#four-followers-compared-2026-12-31).
+- **Speed** is the average over the tempos it still believes in at each place, with the score's own tempo
+  changes applied.
+- **Setting off**: the first note is expected, so it is weighed more than later ones and is nearly always
+  enough. By the time it is known, the player is ahead by the listening delay: the cursor hurries to them for
+  half a second instead of easing, as it does after a stop. While it waits, the band already reaches as far ahead as they could
+  have got unheard. The price is that a stray wrong note before playing sets it off early about one time in nine.
+- **The end** is where the piece is over, not where a player who can't be placed is put. Nobody plays on past it,
+  so belief that runs off it is belief that they have stopped, and from there the top is the likeliest next place.
+  Without that, playing it again, trying other notes or playing at half speed could send the cursor to the last bar,
+  where no written note is left to count against it, and leave it there. Going back to the top from the middle is
+  followed too, but it can take a few bars.
+- **The band** is where the player may be, not a margin round the cursor, and it widens a little with the
+  age of what was last heard.
+- **Heard and missed** come from `NoteJudge`. A heard note is matched to the written one of its pitch near
+  where the player was when it sounded. A written note is missed only once a **later** one has been heard,
+  because until then the player may simply have stopped before it. Going back makes the notes ahead
+  undecided again; notes skipped by going on a bar are neither. It cannot tell a note the player left out
   from one the listener failed to hear.
 - **Repeated music**: when neighbouring bars are the same, a move between them cannot be heard, and it is
   found only when the music next differs.
