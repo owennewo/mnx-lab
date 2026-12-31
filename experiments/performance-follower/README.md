@@ -6,7 +6,8 @@ view of two or three bars that follows the player, stops when they stop and find
 recordings as fake microphone input. No renderer, microphone or browser. It is separate from
 `experiments/performance-listening/` and does not run under that experiment's process.
 
-The follower now lives in [src/follow/](../../src/follow/follower.ts) and drives the play-along page
+The follower lives in [src/follow/](../../src/follow/follower.ts) and drove the play-along page until 2026-12-31, when
+[another took its place](#three-followers-against-todays-2026-12-31)
 ([docs/play-along.md](../../docs/play-along.md)). What is left here measures it on recordings.
 
 ## The owner's design (2026-12-29)
@@ -63,29 +64,38 @@ away from interruptions.
 - **The better transcriber does not follow better.** MuScriptor's notes give 95.1% inside the zone and 97.1% in view.
 - **Cost**: 36 ms per second of audio on the laptop with six runs at once, 83 at worst. Not timed on the tablet.
 
-## An absolute beginner (2026-12-31)
+## Three followers against today's (2026-12-31)
 
-[beginner.ts](beginner.ts): a made-up player at 5 to 50 bpm in a song at 100, with the follower told 100 (the tempo control
-forgotten) or 25. Five scores, three runs of each, two minutes at most; a tenth of notes unheard and a stray one every 15 s.
-"On the note" is the page's cursor between the note last played and the next, within a third of a beat.
+The owner found the follower above lost absolute beginners, and asked for three alternatives, compared "at a range of playing
+abilities", and whether "independently tracking bpm might help the follower". [compare.ts](compare.ts) runs them over made-up
+players ([players.ts](players.ts)) with the page's own cursor.
 
-| Steady bpm | 5 | 10 | 15 | 20 | 25 | 30 | 40 | 50 | 60 | 70 | 80 | 100 |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| On the note, told 100 | 15% | 7% | 7% | 7% | 9% | 10% | 12% | 7% | 40% | 97% | 99% | 99% |
-| On the note, told 25 | 20% | 9% | 85% | 100% | 100% | 100% | 100% | 76% | | | | |
+- **Timed** (`today`): the one above. It believes in 0.70 to 1.42 times the tempo it was told, and takes anything slower for stopping.
+- **Any speed**: the same with 0.05 to 1.7 times.
+- **Tracked**: any speed, steered by a tempo measured without knowing the place, from how far apart in the score each pair of pitches heard is ([tempoTracker.ts](tempoTracker.ts)).
+- **Note by note** ([noteFollower.ts](../../src/follow/noteFollower.ts)): believes in which note was played last, and moves only when one is heard. The cursor runs on at the speed measured and waits before the next note.
 
-| Swinging between 5 and 50 (four patterns) | On the note | More than a bar out | Says stopped |
-|---|---|---|---|
-| Told 100 | 10–19% | 30–63% | 58–84% |
-| Told 100, with wrong notes and bars begun again | 13–23% | 33–45% | 60–81% |
-| Told 25 | 29–77% | 0–18% | 2–10% |
+Share of the time the cursor is between the note last played and the next, give or take a third of a beat. Settings were chosen on
+three other scores; these are four held out (one the owner's own), three takes each, at most two minutes.
 
-- **The cause is the range of tempos** (`tempi`, `tempoStep`): 0.70 to 1.42 times the one told. Below it, playing looks like
-  stopping. With 1/20 to 20 times (two scores), told 100: 91–100% on the note at a steady 10 to 100 bpm, 54% at 5; 54–87% swinging. What
-  that costs on recordings and in stops and replays has not been measured.
-- **It can still be sent to the end.** In There She Goes in C, told 100, the cursor sat in the last bar 64–80% of the time.
-- Perfect hearing helps little (16% to 21%). On the synth through the real note detector (one score), 98% of notes were heard, and the
-  following failed in the same way.
+| Player, in a song at 100 bpm | Timed | Any speed | Tracked | Note by note | Note by note, told 50 | Timed, told 50 |
+|---|---|---|---|---|---|---|
+| Absolute beginner, 5–50 | 9% | 68% | 64% | **76%** | 75% | 33% |
+| Beginner, 25–60 | 12% | 78% | 75% | **82%** | 84% | 54% |
+| Improver, 50–85 | 37% | 74% | 70% | 74% | 75% | 71% |
+| Intermediate, 85–105 | 82% | 82% | 81% | 84% | 84% | 40% |
+| Fluent, 97–103 | 99% | 99% | 99% | 99% | 99% | 17% |
+| Showing off, 130–170 | 86% | 86% | 85% | 88% | 87% | 6% |
+
+All but the fluent get notes wrong and go back over bars, and the middle ones stop or get stuck too.
+
+- **Note by note comes out on top**, and hardly cares what tempo it was told. It costs 1 ms a second of sound where the others cost 30 to 100.
+- **An independent tempo did not help.** Any speed already infers it from the same notes, with the place to help.
+- **Its weak spots**: 2 bad jumps a minute with somebody far over the tempo (0.2 for the others), and more than a bar out 9% of the time with an absolute beginner.
+- **With a poor microphone** (a quarter of notes unheard, a stray every four seconds; two of the scores) the three new ones are level: 63, 59 and 61% for the absolute beginner, 98 to 99% for the fluent.
+- **Playing tempo** ([playingTempo.ts](../../src/follow/playingTempo.ts)), from the notes note by note marks as heard: the mean is 1 to 6% out for all but the absolute beginner, whose is 22% out, partly because a long hunt for a note cannot be told from a stop. The slowest tenth is 2 to 20% out (35%), the fastest 2 to 15% (9%).
+
+**Not yet run on the recordings**: [recordings.ts](recordings.ts) does that, on the computer that holds them.
 
 ## Known limits
 

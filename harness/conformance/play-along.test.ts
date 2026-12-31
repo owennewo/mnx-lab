@@ -17,7 +17,7 @@ import { BOX_GAP, Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
 import { bendLabel } from '../../src/playalong/painter.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
-import { ScoreFollower } from '../../src/follow/scoreFollower.ts';
+import { NoteFollower } from '../../src/follow/noteFollower.ts';
 import { Rehearsal, SimulatedPlayer } from '../../src/playalong/simulation.ts';
 import { divisionsOf, makeTimeline, type Timeline } from '../../src/playalong/timeline.ts';
 // @ts-expect-error plain mjs
@@ -246,8 +246,8 @@ const four = () => read(score(Array.from({ length: 4 }, (_, i) => ({
 describe('setting off', () => {
   const DELAY = 0.25, bpm = 60;
   /** A player at the right tempo from 2 s in, heard DELAY late: the cursor against them, frame by frame. */
-  const opening = (score: ConstructorParameters<typeof ScoreFollower>[0]['score']) => {
-    const follower = new ScoreFollower({ score, from: 0, bpm }), cursor = new CursorMotion(), seen: { at: number; off: number; inside: boolean; waiting: boolean }[] = [];
+  const opening = (score: ConstructorParameters<typeof NoteFollower>[0]['score']) => {
+    const follower = new NoteFollower({ score, from: 0, bpm }), cursor = new CursorMotion(), seen: { at: number; off: number; inside: boolean; waiting: boolean }[] = [];
     let told = 0;
     for (let now = 0; now < 4; now += 1 / 60) {
       for (; told + 0.05 <= now - DELAY; told += 0.05) cursor.receive(follower.hear(told + 0.05, score.notes.filter(n => n.beat + 2 >= told && n.beat + 2 < told + 0.05).map(n => ({ midi: n.midi, time: n.beat + 2 }))));
@@ -375,7 +375,7 @@ describe('Keep up', () => {
 const seeded = (a: number) => () => { a = (a * 16807) % 2147483647; return a / 2147483647; };
 /** The simulated player, the follower and the cursor on one clock, as the page runs them. */
 function follow(timeline: Timeline, seconds: number, act: (t: number, r: Rehearsal) => void = () => {}, bpm = timeline.bpm, unheard = 0) {
-  const start = { score: timeline, from: 0, bpm }, follower = new ScoreFollower(start), cursor = new CursorMotion(), told: Estimate[] = [], played: string[] = [];
+  const start = { score: timeline, from: 0, bpm }, follower = new NoteFollower(start), cursor = new CursorMotion(), told: Estimate[] = [], played: string[] = [];
   const rehearsal = new Rehearsal(start, { hear: (until, notes) => { const e = follower.hear(until, notes); told.push(e); cursor.receive(e); } }, seeded(7), { delay: 0.4, unheard });
   rehearsal.act('steady');
   const out: { t: number; truth: number; beat: number }[] = [];
@@ -416,7 +416,7 @@ describe('playing techniques', () => {
       asks(1, 'E', 4, 'a'), { type: 'grace', graceType: 'stealPrevious', content: [asks(2, 'C', 4, 'g')] }, asks(2, 'D', 4, 'b'), asks(1, 'G', 4, 'x', { dead: true }), asks(3, 'A', 3, 'c'),
     ] }]));
     expect(timeline.notes.filter(n => n.faint).map(n => n.grace)).toEqual([true, false]);
-    const follower = new ScoreFollower({ score: timeline, from: 0, bpm: 60 }), results = [];
+    const follower = new NoteFollower({ score: timeline, from: 0, bpm: 60 }), results = [];
     for (let t = 0.1; t < 5; t += 0.1) results.push(...follower.hear(t, timeline.notes.filter(n => !n.faint && 1 + n.beat < t && 1 + n.beat >= t - 0.1).map(n => ({ time: 1 + n.beat, midi: n.midi }))).notes);
     expect(results.map(r => r.result)).toEqual(['heard', 'heard', 'heard']);
   });
@@ -427,7 +427,7 @@ describe('a loop to listen for', () => {
     const from = timeline.bars[first]!.from, to = timeline.bars[last]!.to;
     expect([loop.bars.length, loop.end]).toEqual([2, to]);
     expect(loop.notes.every(n => n.beat >= from && n.beat < to)).toBe(true);
-    const bps = timeline.bpm / 60, long = (to - from) / bps, cursor = new CursorMotion(from), follower = new ScoreFollower({ score: loop, from, bpm: timeline.bpm });
+    const bps = timeline.bpm / 60, long = (to - from) / bps, cursor = new CursorMotion(from), follower = new NoteFollower({ score: loop, from, bpm: timeline.bpm });
     const sounds = [0, 1, 2, 3].flatMap(k => loop.notes.filter(n => !n.faint).map(n => ({ time: 1 + k * long + (n.beat - from) / bps, midi: n.midi }))).sort((a, b) => a.time - b.time);
     const late: number[] = [], off: number[] = [];
     let told = 0, turn = 0;
@@ -493,14 +493,14 @@ describe('following the simulated player', () => {
     const { error, told } = follow(timeline, 18);
     expect(error(10, 18)).toBeLessThan(0.3);
     expect(told.at(-1)!.places[0]!.beatsPerSecond).toBeLessThan(1.3);
-    const follower = new ScoreFollower({ score: timeline, from: 8, bpm: 120 });
+    const follower = new NoteFollower({ score: timeline, from: 8, bpm: 120 });
     expect(follower.hear(0.5, []).places[0]!.beat).toBeCloseTo(8, 0);
   });
   it('loses no note between two reports, however short they are', async () => {
     const { timeline } = read(await PASSAGES[0]!.load()), start = { score: timeline, from: 0, bpm: timeline.bpm };
     const heard = timeline.notes.filter(n => n.beat < 12).map(n => ({ time: 1 + n.beat * 60 / timeline.bpm, midi: n.midi })), end = 1 + 12 * 60 / timeline.bpm;
     const place = (every: number) => {
-      const f = new ScoreFollower(start);
+      const f = new NoteFollower(start);
       let e = f.hear(0, []);
       for (let k = 1; k * every < end; k++) e = f.hear(k * every, heard.filter(n => n.time >= (k - 1) * every && n.time < k * every));
       return e.places[0]!;

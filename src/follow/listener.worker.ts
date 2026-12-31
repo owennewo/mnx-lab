@@ -9,7 +9,7 @@ import { createChain, NoteSpectrogram } from '@effetune/dsp';
 import { ClockMatch, type MicrophoneBlock } from '../audio/clockMatch.ts';
 import { OnsetDetector } from '../audio/noteOnsets.ts';
 import type { Estimate, HeardNote, Start } from './contract.ts';
-import { ScoreFollower } from './scoreFollower.ts';
+import { NoteFollower } from './noteFollower.ts';
 
 /** `origin`: the page's `performance.timeOrigin`, to put times on its clock. */
 export type ListenerMessage = { readonly again: Start } | { readonly start: Start; readonly port: MessagePort; readonly origin: number } | { readonly sampleRate: number; readonly latency: number };
@@ -33,14 +33,14 @@ let again: (start: Start) => void = () => {};
 let begun: { start: Start; port: MessagePort; origin: number } | null = null;
 
 async function listen({ start, port, origin }: NonNullable<typeof begun>, sampleRate: number, latency: number) {
-  let follower = new ScoreFollower(start), turn = 0;
+  let follower = new NoteFollower(start), turn = 0;
   const onsets = new OnsetDetector(), clock = new ClockMatch();
   /** Add to a time in what the model has been given, for the page's clock. */
   let shift = 0;
   /** The page's time when listening began: the follower counts from there. */
   let zero: number | null = null;
   let told = -Infinity, heard: HeardNote[] = [];
-  again = next => { follower = new ScoreFollower(next); turn++; zero = null; told = -Infinity; heard = []; };
+  again = next => { follower = new NoteFollower(next); turn++; zero = null; told = -Infinity; heard = []; };
   const chain = await model;
   const stream = await chain.stream({ sampleRate, channels: 1, blockSize: BLOCK, onTelemetry: frame => {
     if (frame.kind !== 'noteSpectrogram') return;

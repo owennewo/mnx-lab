@@ -754,7 +754,7 @@ export class PlayAlong extends LitElement {
     const song = this.timeline!.bpm, target = this.bpm, you = this.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round;
     return html`<div class="tempo" role="group" aria-label="Tempo, in beats a minute">
       <span class="song">Song <b>${n(song)}</b></span><span class="target">Target <b>${n(target)}</b></span>
-      <span class="you">You ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b>` : html`<b>–</b>`} bpm</span>
+      <span class="you">${this.settings.mode === 'microphone' ? 'You' : this.settings.mode === 'simulated' ? 'Player' : 'Heard'} ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b>` : html`<b>–</b>`} bpm</span>
       <div class="scale" aria-hidden="true">
         ${you ? html`<i class="spread" style=${`left:${at(you.low)};width:${at(you.high - you.low)}`}></i><i class="mean" style=${`left:${at(you.mean)}`}></i><i class="now" style=${`left:${at(you.now)}`}></i>` : nothing}
         <i class="mark song" style=${`left:${at(song)}`}></i><i class="mark target" style=${`left:${at(target)}`}></i>

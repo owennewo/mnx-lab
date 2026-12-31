@@ -10,8 +10,8 @@ import { barAt, tempoScaleAt, type Estimate, type HeardNote, type NoteResult, ty
 interface Chord { readonly beat: number; readonly ids: readonly { id: string; midi: number }[]; readonly pitches: ReadonlySet<number> }
 const TOGETHER = 0.09;
 export const NOTE_BY_NOTE = {
-  /** Where the next note heard comes from: the one after, further on, the same again; a bar's start: this one, the last, the one after; the top; anywhere. */
-  next: 0.8, second: 0.12, third: 0.04, fourth: 0.008, same: 0.06, barAgain: 0.03, barBefore: 0.02, barAfter: 0.002, top: 0.002, anywhere: 0.0002,
+  /** Where the next note heard comes from: the one after, further on, the same again; a bar's start: this one, the last, the one after; the top, and that from the last note; anywhere. */
+  next: 0.8, second: 0.12, third: 0.04, fourth: 0.008, same: 0.06, barAgain: 0.03, barBefore: 0.02, barAfter: 0.002, top: 0.002, topFromEnd: 0.5, anywhere: 0.0002,
   /** After a silence several times too long, going back is this many times likelier. */
   afterStop: 2,
   /** A note that is not in the chord they are at: after moving to it, and while staying. */
@@ -31,11 +31,13 @@ export class NoteFollower {
   private best = -1;
   /** Log of playing speed over the target, and how much it varies. */
   private pace = 0;
-  private varies = 0.02;
+  private varies = 0.05;
   private entry = -1;
   private readonly decided = new Set<string>();
   /** Heard, and not yet matched to a written note. */
   private loose: HeardNote[] = [];
+  /** When the note they were last surely at was struck. */
+  private judged = -Infinity;
   private readonly options: typeof NOTE_BY_NOTE;
   constructor(private readonly start: Start, options: Partial<typeof NOTE_BY_NOTE> = {}) {
     this.options = { ...NOTE_BY_NOTE, ...options };
@@ -96,7 +98,7 @@ export class NoteFollower {
         const back = gone > 3 * ((chords[i + 1]?.beat ?? chords[i]!.beat + 1) - chords[i]!.beat) && time - struck[i]! > 1.2 ? o.afterStop : 1, bar = barOf[i]!;
         const go = (j: number | undefined, w: number) => { if (j !== undefined && j >= 0 && j < N) moved[j]! += m * w * (chords[j]!.pitches.has(midi) ? 1 / Math.sqrt(chords[j]!.pitches.size) : o.misheard); };
         go(i + 1, o.next * fit(i + 1)); go(i + 2, o.second * fit(i + 2)); go(i + 3, o.third * fit(i + 3)); go(i + 4, o.fourth * fit(i + 4));
-        go(barFirst[bar], o.barAgain * back); go(barFirst[bar - 1], o.barBefore * back); go(barFirst[bar + 1], o.barAfter * back); go(this.first, o.top * back); go(i, o.same * back / 2);
+        go(barFirst[bar], o.barAgain * back); go(barFirst[bar - 1], o.barBefore * back); go(barFirst[bar + 1], o.barAfter * back); go(this.first, i === N - 1 ? o.topFromEnd : o.top * back); go(i, o.same * back / 2);
         now[i]! += m * o.stray * (chords[i]!.pitches.has(midi) ? 0.5 : 0.35);
       }
       if (!together) for (let j = 0; j < N; j++) if (chords[j]!.pitches.has(midi)) moved[j]! += o.anywhere / Math.sqrt(chords[j]!.pitches.size);
@@ -106,8 +108,7 @@ export class NoteFollower {
     if (!sum) return;
     for (let i = 0; i < N; i++) now[i]! /= sum;
     const before = this.best, left = before >= 0 ? struck[before]! : 0;
-    this.belief = now; struck.set(at); if (!together) this.lastHeard = time; 
-    if (!was && now[best]! < 0.3) { this.belief = now; }
+    this.belief = now; struck.set(at); if (!together) this.lastHeard = time;
     this.started = true; this.best = best;
     // The tempo, from the time a move on of a note or a few took.
     if (before >= 0 && best > before && best <= before + 4 && now[best]! > 0.5 && at[best] === time) {
@@ -127,7 +128,8 @@ export class NoteFollower {
       results.push(k < 0 ? { id, result: 'missed' } : { id, result: 'heard', at: this.loose.splice(k, 1)[0]!.time });
     };
     for (const { id, midi: m } of chords[best]!.ids) match(id, m, false, at[best]!);
-    for (let i = best - 1; i >= this.entry; i--) for (const { id, midi: m } of chords[i]!.ids) match(id, m, true, left);
+    for (let i = best - 1; i >= this.entry; i--) for (const { id, midi: m } of chords[i]!.ids) match(id, m, true, this.judged);
+    this.judged = at[best]!;
     // Anything older belongs to nothing still to come.
     this.loose = this.loose.filter(n => n.time > at[best]! - TOGETHER);
   }
