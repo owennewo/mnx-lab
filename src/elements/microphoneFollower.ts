@@ -5,8 +5,9 @@ import type { Kept, ListenerMessage, ListenerReply } from '../follow/listener.wo
 import type { Whereabouts } from '../follow/performanceLog.ts';
 
 export interface MicrophoneFollowerEvents {
-  estimate(estimate: Estimate): void;
-  /** The notes that estimate was made from. */
+  /** `heard`: how many notes it was made from. */
+  estimate(estimate: Estimate, heard: number): void;
+  /** Those notes. */
   heard?(notes: readonly HeardNote[]): void;
   /** How loud it is, in dB below full scale, a few times a second. */
   level(db: number): void;
@@ -52,7 +53,7 @@ export class MicrophoneFollower {
         const reply = event.data;
         if ('kept' in reply) { worker.terminate(); if (reply.kept) on.kept?.(reply.kept); return; }
         if (self.closed) return;
-        if ('estimate' in reply) { if (reply.turn !== self.turn) return; on.estimate(reply.estimate); on.heard?.(reply.heard); }
+        if ('estimate' in reply) { if (reply.turn !== self.turn) return; on.estimate(reply.estimate, reply.heard.length); on.heard?.(reply.heard); }
         else if ('level' in reply) on.level(reply.level);
         else if ('ready' in reply) { listening = true; resolve(); }
         else fail(`Listening failed: ${reply.problem}`);

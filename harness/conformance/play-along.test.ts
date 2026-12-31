@@ -19,6 +19,7 @@ import { Following } from '../../src/playalong/following.ts';
 import { litAt } from '../../src/playalong/lit.ts';
 import { bendLabel } from '../../src/playalong/painter.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
+import { Ending } from '../../src/follow/ending.ts';
 import { TrackingFollower } from '../../src/follow/trackingFollower.ts';
 import { Rehearsal, SimulatedPlayer } from '../../src/playalong/simulation.ts';
 import { divisionsOf, makeTimeline, type Timeline } from '../../src/playalong/timeline.ts';
@@ -477,6 +478,30 @@ describe('a loop to listen for', () => {
     }
     expect(late.every(s => s < 1.5)).toBe(true);
     expect(off[Math.floor(off.length * 0.9)]!).toBeLessThan(0.2);
+  });
+});
+describe('the end of the piece', () => {
+  /** The seconds after the last note played at which it is taken to be over; null, not within twelve. */
+  const overAfter = (timeline: Timeline, count: number, more: number[] = []) => {
+    const from = timeline.bars.at(-4)!.from, bps = timeline.bpm / 60, ending = new Ending(timeline.end), follower = new TrackingFollower({ score: timeline, from, bpm: timeline.bpm });
+    const beats = [...new Set(timeline.notes.filter(n => n.beat >= from && !n.faint).map(n => n.beat))].slice(0, count), last = 1 + (beats.at(-1)! - from) / bps;
+    const sounds = [...timeline.notes.filter(n => !n.faint && beats.includes(n.beat)).map(n => ({ time: 1 + (n.beat - from) / bps, midi: n.midi })), ...more.map(s => ({ time: last + s, midi: 40 }))].sort((a, b) => a.time - b.time);
+    for (let t = 0; t < last + 12; t += 0.05) { const heard = sounds.filter(n => n.time > t - 0.05 && n.time <= t); if (ending.over(follower.hear(t, heard), heard.length)) return t - last; }
+    return null;
+  };
+  it('is about five seconds after it was played to its end, and never while they have only stopped on the way', async () => {
+    const { timeline } = read(await PASSAGES.find(p => p.id === 'ukulele-picking')!.load());
+    const whole = overAfter(timeline, Infinity)!;
+    expect(whole).toBeGreaterThan(5);
+    expect(whole).toBeLessThan(7);
+    // A note played while it rings puts it off.
+    expect(overAfter(timeline, Infinity, [3])! - whole).toBeGreaterThan(2);
+    expect(overAfter(timeline, 16)).toBeNull();
+    expect(overAfter(timeline, 1)).toBeNull();
+  });
+  it('does not come before the first note', () => {
+    const ending = new Ending(4), waiting: Estimate = { audioTime: 0, phase: 'waiting', stopped: 1, places: [{ beat: 4, from: 4, to: 4, probability: 1, beatsPerSecond: 0 }], notes: [] };
+    expect([0, 6, 12].some(audioTime => ending.over({ ...waiting, audioTime }, 0))).toBe(false);
   });
 });
 /** Do something once, at a time. */
