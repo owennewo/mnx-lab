@@ -30,8 +30,9 @@ apps/studio/
   src/PiecePage.ts       #/piece/<id>    the canonical .gp, converted in src/importers, into
                                          <mnx-score-frame> holding <mnx-document-viewer> +
                                          <mnx-player>, one binding
-                                         Its Edit / Follow switch lays <mnx-play-along> over the
-                                         score, on the live document (docs/play-along.md)
+                                         Its Page / Scroll switch lays <mnx-play-along> over the
+                                         score, on the live document; Record follows the player
+                                         by ear in either (docs/play-along.md)
   src/PlayPage.ts        #/play, #/play/<id>   a piece, a passage or a file in <mnx-play-along>:
                                          read-only, a few bars and a moving cursor
                                          (docs/play-along.md)

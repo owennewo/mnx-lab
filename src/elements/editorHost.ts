@@ -149,6 +149,9 @@ export interface EditorBindingOptions {
   onNotice?(notice: ClipboardNotice): void;
   /** The viewer is showing some OTHER document (an older version, say): no cursor, no keys, until it is not. */
   suspended?(): boolean;
+  /** Somebody is playing along (docs/play-along.md): the score they play from stays as it is, and keys and
+   *  presses move them rather than the cursor, which is not drawn. The host refreshes when it changes. */
+  playingAlong?(): boolean;
   /**
    * A session the host already built — a replay from `{}`, a rung carried in
    * from the neighbouring document. The binding adopts it instead of making
@@ -347,7 +350,8 @@ export function bindEditor(scope: HTMLElement, viewer: DocumentViewer, document:
   /** While playing the playhead is the cursor, so the editor's own is not drawn — except where counted presses are headed. */
   const playingHides = () => playing && pendingBar === null;
 
-  const suspended = () => options.suspended?.() ?? false;
+  const playingAlong = () => options.playingAlong?.() ?? false;
+  const suspended = () => (options.suspended?.() ?? false) || playingAlong();
   /** The inspector is ours too; unclaimed focus only for a host that asked for it. */
   const hasKeyboard = () => focusWithin(scope) || (lyrics !== null && focusWithin(lyrics)) || (surfaces !== null && focusWithin(surfaces)) || (!!options.claimUnfocused && focusUnclaimed());
   /** The cursor's performed place, as the lyric text names one. */
@@ -521,7 +525,7 @@ export function bindEditor(scope: HTMLElement, viewer: DocumentViewer, document:
       park(head); draw();
     }
   };
-  const readOnly = () => options.readOnly?.() ?? false;
+  const readOnly = () => (options.readOnly?.() ?? false) || playingAlong();
   /** A press landed the cursor: tell the player, before the seek, which bar it named. */
   const pressedBar = () => {
     const at = session.playStart;
@@ -532,7 +536,7 @@ export function bindEditor(scope: HTMLElement, viewer: DocumentViewer, document:
     // Say WHY, rather than returning quietly. A read-only refusal used to leave
     // this function before anything could observe it, which is why typing a
     // fret into a locked piece did nothing and explained nothing.
-    if (suspended()) { options.onRefused?.(intent, 'suspended'); return false; }
+    if (suspended()) { options.onRefused?.(intent, playingAlong() ? 'playing-along' : 'suspended'); return false; }
     if (playing && playback && !NAVIGATION.has(intent.type)) { refusePlaying(intent); return false; }
     if (readOnly() && !NAVIGATION.has(intent.type)) { options.onRefused?.(intent, 'read-only'); return false; }
     if (playing && playback && intent.type !== 'goToPerformed') {
@@ -761,8 +765,15 @@ export function bindEditor(scope: HTMLElement, viewer: DocumentViewer, document:
   const onKeyDown = (event: KeyboardEvent) => {
     // Tab moves focus with no pointer event, so a keydown is also a focus-change cause — re-ask after it settles.
     if (event.code === 'Tab') onFocusChange();
-    if (disposed || suspended() || event.defaultPrevented || event.isComposing || isTextEntry(realTarget(event))) return;
+    if (disposed || event.defaultPrevented || event.isComposing || isTextEntry(realTarget(event))) return;
     const stroke = strokeOf(event);
+    if (suspended()) {
+      // What would write to the score says why it does not. Space is Play, wherever the focus is.
+      const meant = playingAlong() && event.key !== ' ' ? resolveKeyAction(stroke, [TAB_DIGIT_LAYER, NAVIGATION_LAYER, EDIT_LAYER]) : null;
+      const intent: EditorIntent | null = meant?.type === 'tabDigit' ? { type: 'enterFret', fret: meant.digit } : meant;
+      if (intent && !NAVIGATION.has(intent.type)) { event.preventDefault(); options.onRefused?.(intent, 'playing-along'); }
+      return;
+    }
     const action = resolveKeyAction(stroke, layers());
     if (playing && playback) {
       // Nothing is written while the music plays: a fret, the inspector, cut and paste all wait. The lyric
@@ -1039,7 +1050,7 @@ export function bindEditor(scope: HTMLElement, viewer: DocumentViewer, document:
     handleIntent: intent => { tabDigits.flush(); return dispatch(intent); },
     undo: () => undoAction(),
     redo: () => redoAction(),
-    refresh: () => { tabDigits.flush(); if (suspended()) { closeInspector(false); closeLyrics(false); } else if (lyrics) lyrics.readOnly = readOnly(); followProjection(); draw(); },
+    refresh: () => { tabDigits.flush(); if (options.suspended?.()) { closeInspector(false); closeLyrics(false); } else { if (playingAlong()) closeInspector(false); if (lyrics) lyrics.readOnly = readOnly(); } followProjection(); draw(); },
     keys: () => {
       const mounted = (shell: ReturnType<typeof resolveShellAction>) => shell === 'abandonPending'
         || (surfaces !== null && (shell === 'commitPending' || shell === 'lyricTextEditor'))

@@ -33,6 +33,9 @@ export interface PlaybackState extends PlaybackPositionState {
    *  moving the selection with the keyboard. */
   playing: boolean;
   highlight: PlaybackOccurrence[];
+  /** Following somebody by ear: other places they may be, and whether it is unsure of the one highlighted. */
+  maybe: PlaybackOccurrence[];
+  unsure: boolean;
   recordingBookends: RecordingBookends | null;
   mediaPhase: 'pre-roll' | 'mapped' | 'post-roll' | 'unmapped' | null;
 }
@@ -50,7 +53,7 @@ export interface PlaybackUpdate {
   mediaPhase?: PlaybackState['mediaPhase'];
 }
 export function initialPlaybackState(): PlaybackState {
-  return { ...initialPlaybackPosition(), playing: false, highlight: [], recordingBookends: null, mediaPhase: null, loop: null };
+  return { ...initialPlaybackPosition(), playing: false, highlight: [], maybe: [], unsure: false, recordingBookends: null, mediaPhase: null, loop: null };
 }
 
 export const mnxDocumentContext = createContext<MnxDocument | null>(Symbol('mnx-document'));

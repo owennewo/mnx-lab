@@ -1,23 +1,28 @@
 # Playing along
 
-`<mnx-play-along>` ([src/elements/PlayAlong.ts](../src/elements/PlayAlong.ts)) is the second
-renderer: a few bars of tab at a time and a moving cursor, for someone with the instrument in
-their hands. Studio shows it as **Follow** on the piece page (below), and on a page of its own:
-`#/play` for the built-in passages or a file from the device, and `#/play/<piece id>` for a piece
-as it was last saved ([apps/studio/src/PlayPage.ts](../apps/studio/src/PlayPage.ts)). The engraved score, and
-everything that edits, stays with `<mnx-document-viewer>`; the two share the document and the
-compiled performance and nothing else.
+Someone with the instrument in their hands plays, or plays along, and a cursor shows the place.
+**Who plays, who listens and where they are** is one `FollowSession`
+([src/elements/followSession.ts](../src/elements/followSession.ts)). It draws nothing. Two renderers draw it:
 
-It is not engraving: it draws on a 2D canvas, in its own look, at the screen's frame rate. No
+- **Page**, the engraved score (`<mnx-document-viewer>`), which is also where the score is read and edited;
+- **Scroll**, `<mnx-play-along>` ([src/elements/PlayAlong.ts](../src/elements/PlayAlong.ts)): a few bars of tab at a
+  time, moving under a cursor.
+
+Studio has both on the piece page (below). Scroll has a page of its own too: `#/play` for the built-in passages or a file
+from the device, and `#/play/<piece id>` for a piece as it was last saved
+([apps/studio/src/PlayPage.ts](../apps/studio/src/PlayPage.ts)).
+
+Scroll is not engraving: it draws on a 2D canvas, in its own look, at the screen's frame rate. No
 golden covers it.
 
-## Edit and Follow
+## Page and Scroll
 
-The piece page has a switch between the two renderers (**Score** and **Follow** on a device that
-only plays). The last one used opens the next piece, whichever piece it is, on that browser
-(`mnx-studio.mode`).
+The switch is in the piece's header. The last one used opens the next piece, whichever piece it is, on that browser
+(`mnx-studio.mode`, still `edit` or `follow`).
 
-- **Follow lies over the score** (`mnx-score-frame`'s `cover` slot). The score and the editor stay as they
+- **They only draw.** The session is the piece page's and outlives a switch, so a performance goes on through one, as one
+  recording. Leaving the piece, or another score, ends it.
+- **Scroll lies over the score** (`mnx-score-frame`'s `cover` slot). The score and the editor stay as they
   were underneath, out of reach of keys and pointers.
 - **The footer is the score's own `<mnx-player>`**, still in place, and it is what plays. So there is one
   place, one rate, one loop and one mix, whichever view is showing, and flipping while the music plays does not stop it.
@@ -25,27 +30,49 @@ only plays). The last one used opens the next piece, whichever piece it is, on t
 - The place is a place in the performance: on the second playing of a repeat, both views are on the second
   playing. Coming back from the bar it opened at leaves the cursor on its note; from another, the cursor goes there.
 - Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
-- The Mix panel opens beside Follow. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Edit.
-- **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card, with Follow's
-  rows in it: who plays (Keep up, Microphone, Loopback, Simulated), what is drawn over the strings, and the theme
-  ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so it is not offered.
+- The Mix and Performances panels open beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
+- **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: who plays (Keep up,
+  Microphone, Loopback, Simulated) and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
+  ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
+- **What is said about whoever plays** (`<mnx-follow-panel>`: the words, the tempos, the microphone's level, Calibrate, the
+  simulated player's buttons) is over the footer in both.
 
-### The footer in Follow
+### On the page
 
-`PlayAlong` tells the player who is playing by setting `Player.follow` (`FollowTray`), and reads the place back from it.
+Keeping up is what the page does by itself, so there the session is not active. With anybody else playing (`followOnPage`):
+
+- The notes, rests and words where they are light, and the page scrolls with them, as for the synth. `bindPlayback`'s `lead` takes the
+  player's place in the viewer's `playbackState`.
+- **Doubt is grey.** Unsure of the place, the lights are grey instead of coloured; another place they may be is lit grey too.
+- A press on the page sends whoever plays to that bar, as the footer's bars do.
+
+### Record, and what it locks
+
+**Record**, in the header of both, is the microphone: on, it listens at once, from the bar the reader is at; off, it stops and
+the cursor is at the bar they had reached. Stopping in the footer ends a take and leaves Record on, for another.
+
+- **The score is not edited while anybody but the tray plays**, listening or not (`bindEditor`'s `playingAlong`), so a stray key cannot end or
+  spoil a take. The editor's cursor is put away, and a key that would write says why it does not.
+- **The loop and the rate are fixed while the microphone listens** (`FollowTray.lead.fixed`), so a performance is of the same bars at
+  the same tempo throughout. Stopping frees them.
+- A piece opened on Page opens to be read or edited, so nobody is playing along yet, whatever was chosen last. Opened in Scroll, the last choice holds.
+
+### The footer
+
+The session tells the player who is playing by setting `Player.follow` (`FollowTray`), and reads the place back from it.
 
 | | Keep up | Microphone | Loopback | Simulated |
 |---|---|---|---|---|
 | Play | counts a bar in, from the start of the bar it is in | **Listen** | opens the microphone, then plays | the simulated player |
 | Bar, beat, the bars | where the music is; a press goes there and counts in again | where the follower thinks you are; a press is a new start | where the sound is; the follower is not told of a press | where the follower thinks they are; a press sends the player |
-| Rate | the speed; the label is the tempo it makes | the tempo you are going to play at | the speed | their tempo |
-| Loop | as in the score, always counted in | only its bars are listened for, from the first; playing them again takes the cursor back | as in the score, not counted in | they start at its first bar |
+| Rate | the speed; the label is the tempo it makes | the tempo you are going to play at; fixed while it listens | the speed | their tempo |
+| Loop | as in the score, always counted in | only its bars are listened for, from the first; playing them again takes the cursor back; fixed while it listens | as in the score, not counted in | they start at its first bar |
 | Recording | leads, if it is synced; no count-in | off | leads, heard by the microphone | off |
 | Synth | on or off | off: it would be heard as you | on or off | the simulated player's notes |
 | Click | on or off | off: it would be heard | off: it would be heard as notes | off |
 
 Which bar it is stands under the strings, so it is not said again. A simulated player or a microphone is described in the
-bar with its buttons; anything else worth saying is laid over the music while it is so.
+bar with its buttons; anything else worth saying is laid over Scroll's music while it is so.
 
 What is off keeps its place, says why, and is as it was on going back to Keep up. The sync bar is not offered.
 `#/play` has the same header, and a footer of its own with no recordings and no mix panel.
@@ -78,7 +105,11 @@ player is you and it is a new start.
 | `src/playalong/layout.ts` | Where each beat sits as the music scrolls under a still cursor |
 | `src/playalong/hand.ts` | How long each finger stays down, where it goes next, and each chord's shape |
 | `src/playalong/motion.ts` | Estimates that jump about → one smooth cursor |
-| `src/playalong/painter.ts`, `view.ts` | One frame; the canvas, its marks and its camera |
+| `src/playalong/following.ts` | The cursor, and the notes heard and missed: what every view draws |
+| `src/playalong/painter.ts`, `view.ts` | One frame; the canvas and its camera |
+| `src/playalong/lit.ts` | What is written at a beat, for the page to light |
+| `src/elements/followSession.ts` | Who plays, who listens, and what each control does |
+| `src/elements/followOnPage.ts` | The page as a view of it |
 | `src/playalong/keepUp.ts` | Where the footer is, as an estimate; and a synth of its own for calibration |
 | `src/playalong/simulation.ts` | A simulated player, and the listener between them and the follower |
 
@@ -156,11 +187,11 @@ You play, and the follower finds you. **Listen** opens the microphone and tells 
 and the tempo; the cursor waits there for the first note. There is no count-in and no click, which the
 microphone would hear. How it listens is under Loopback, below.
 
-- Another bar, or another tempo, is a **new start**: a new follower at that bar, waiting for its first note,
+- Another bar is a **new start**: a new follower at that bar, waiting for its first note,
   with the microphone still open. It is not news given to the one that is following.
 - **A loop** is what there is to play: the follower is given only those bars (`barsOnly`), so the only place to go
-  after the last is back to the first. Setting or moving one is a new start from its first bar; clearing it, from the bar you are in. Nobody counts the repeats.
-- **Stop** closes the microphone, as does leaving the page or the mode. The next start is from the bar it had reached.
+  after the last is back to the first. It is chosen before listening, which starts from its first bar. Nobody counts the repeats.
+- **Stop** closes the microphone, as does leaving the piece or turning Record off. The next start is from the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
   ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
 
@@ -173,7 +204,7 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
 - **One FLAC file**, mono, 16-bit, at the microphone's own rate, about 2 MB a minute. Browsers cannot write FLAC, so
   `FlacWriter` does, in the listener's worker. The samples are rounded to 16 bits *before* they are listened to, so the file is exactly what was heard.
 - **The log is inside it** (`PerformanceLog`, in a block other players pass over): each start with its score, bar and tempo, every note heard and when the follower
-  was told, how the two clocks moved, and where the cursor was. The notes the follower was given are there in full, because Follow can show edits
+  was told, how the two clocks moved, and where the cursor was. The notes the follower was given are there in full, because the page can hold edits
   that no saved version has. `hearAgain` gives a follower the same steps: the one that was there then (`where.build`) says exactly the same again.
 - **On its way**: put in this browser first (`PerformanceOutbox`) and taken out once the library has it; what could not be sent goes when studio
   next opens. It is kept when listening stops, so closing the page while still listening loses it. The sound stops being kept at 60 MB, about half an hour.

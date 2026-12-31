@@ -15,10 +15,21 @@ import { verseRows } from '../model/lyricRows.ts';
 import { compilePerformance } from '../audio/performance.ts';
 import { beatOfKey } from './scoreSeek.ts';
 import type { MnxDocument } from '../model/mnx.ts';
-import type { LoopMark } from './mnxContext.ts';
+import type { LoopMark, PlaybackOccurrence } from './mnxContext.ts';
 import type { Player } from './Player.ts';
 import type { DocumentViewer } from './DocumentViewer.ts';
 import type { CursorPlayback } from './cursorPlayback.ts';
+
+/** Somebody other than the player is being followed: where they are, and how to send them somewhere. */
+export interface PageLead {
+  ordinal: number;
+  highlight: PlaybackOccurrence[];
+  /** Other places they may be, lit less. */
+  maybe: PlaybackOccurrence[];
+  /** It is not sure they are there. */
+  unsure: boolean;
+  goTo(ordinal: number): void;
+}
 
 export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: Player) {
   let state = initialPlaybackState();
@@ -26,6 +37,9 @@ export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: 
   let document: MnxDocument | undefined;
   /** An editor cursor owns press-to-seek while this is above zero (core-single-cursor.md). */
   let coupled = 0;
+  let lead: PageLead | null = null;
+  /** The player's last word, which holds again when nobody else is followed. */
+  let heard: PlaybackUpdate | null = null;
   const provider = new ContextProvider(host, {
     context: playbackStateContext,
     initialValue: state,
@@ -44,16 +58,19 @@ export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: 
       viewer.selectedVerse = verseForPass(verseRows(document.mnxJson), state);
   };
   const update = (event: Event) => {
-    const detail = (event as CustomEvent<PlaybackUpdate>).detail;
+    heard = (event as CustomEvent<PlaybackUpdate>).detail;
+    if (!lead) take(heard);
+  };
+  const take = (detail: PlaybackUpdate) => {
     if (!model || detail.documentId !== player.documentId) return;
     state = { ...withPlaybackOrdinal(state, model, detail.ordinal), playing: detail.playing ?? false, highlight: detail.highlight,
-      recordingBookends: detail.recordingBookends ?? null, mediaPhase: detail.mediaPhase ?? null };
+      recordingBookends: detail.recordingBookends ?? null, mediaPhase: detail.mediaPhase ?? null, maybe: [], unsure: false };
     publish();
   };
   const select = (event: Event) => {
     const detail = (event as CustomEvent<{ noteId?: string; ordinal?: number }>).detail,
       key = detail.noteId;
-    if (!key || !player.performance || coupled > 0) return;
+    if (!key || !player.performance || (coupled > 0 && !lead)) return;
     const candidates = player.performance.written
       .filter((w) => w.noteKey === key)
       .map((w) => w.ordinal);
@@ -61,7 +78,8 @@ export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: 
     // THE NOTE'S OWN BEAT, not its bar's first. A press names a moment, and
     // seeking to the barline instead reads as the scrubber ignoring a press
     // that was already inside the bar it is playing.
-    if (ordinal !== null) {
+    if (ordinal !== null && lead) lead.goTo(ordinal);
+    else if (ordinal !== null) {
       player.moveLoopTo(ordinal);
       player.seek(ordinal, beatOfKey(player.performance, document?.mnxJson, key, ordinal) ?? undefined);
     }
@@ -81,13 +99,14 @@ export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: 
     const detail = (event as CustomEvent<
       { measureIndex?: number; noteKey?: string; columnKey?: string }
     >).detail;
-    if (!model || !detail || detail.noteKey !== undefined || detail.measureIndex === undefined || coupled > 0) return;
+    if (!model || !detail || detail.noteKey !== undefined || detail.measureIndex === undefined || (coupled > 0 && !lead)) return;
     const { ordinals } = resolveIteration(model, detail.measureIndex, activeIteration(state));
     const candidates = ordinals.length > 0
       ? ordinals
       : model.entries.filter(entry => entry.measureIndex === detail.measureIndex).map(entry => entry.ordinal);
     const ordinal = chooseScoreOrdinal(model, candidates, state);
     if (ordinal === null) return;
+    if (lead) { lead.goTo(ordinal); return; }
     // The drawn moment the press was nearest to — a rest, or a neighbour's
     // notehead on the same beat. It is the same column the edit cursor lands
     // on, so the playhead and the cursor arrive at one place rather than at
@@ -179,6 +198,16 @@ export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: 
      */
     preview(next: MnxDocument | null) {
       viewer.mnxDoc = next ?? document ?? null;
+    },
+    /** Follow somebody other than the player, who may be playing too; null, the player again. The lights are the only cursor
+     *  there is then, so the page keeps with them whether or not they move. */
+    lead(next: PageLead | null) {
+      if (!next && !lead) return;
+      lead = next;
+      if (next && model) state = { ...withPlaybackOrdinal(state, model, next.ordinal), playing: true, highlight: next.highlight, maybe: next.maybe, unsure: next.unsure };
+      else state = { ...state, playing: false, highlight: [], maybe: [], unsure: false };
+      if (!next && heard) take(heard);
+      else publish();
     },
     inspect(iteration: number) {
       state = inspectIteration(state, iteration);

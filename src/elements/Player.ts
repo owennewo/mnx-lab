@@ -62,6 +62,8 @@ export interface FollowTray {
     synth: boolean;
     /** What a loop does for them, in the loop's options. */
     loop: string;
+    /** Why the loop and the rate cannot be changed just now, or null: a performance is of the same bars at the same tempo throughout. */
+    fixed: string | null;
     toggle(): void; stop(): void; goTo(ordinal: number): void;
   };
 }
@@ -2165,14 +2167,17 @@ export class Player extends LitElement {
   // bar the cursor or the playhead is on. The synth plays it as a practice
   // (src/audio/practice.ts); a recording loops it plainly, by seeking.
 
+  /** Why the loop and the rate stand as they are, or null. */
+  private get fixed(): string | null { return this.follow?.lead?.fixed ?? null; }
   /** The loop's bars, or null. */
   get loop(): LoopBars | null { return this.loopBars; }
   /** How the loop is practised. */
   get practiceOptions(): PracticeOptions { return this.practice; }
   /** Turn the loop on (on the bars the button takes) or off. */
-  toggleLoop() { this.setLoopBars(this.loopBars ? null : this.loopTarget()); }
+  toggleLoop() { if (this.fixed) return; this.setLoopBars(this.loopBars ? null : this.loopTarget()); }
   /** Loop these performed bars; null clears the loop. */
   setLoopBars(bars: LoopBars | null) {
+    if (this.fixed) return;
     const count = this.performance?.measures.length ?? 0;
     const valid = bars && bars.first >= 0 && bars.first <= bars.last && bars.last < count ? { first: bars.first, last: bars.last } : null;
     this.loopBars = this.shownBars = valid;
@@ -2188,6 +2193,7 @@ export class Player extends LitElement {
   }
   /** Change how the loop is practised; a loop playing starts its count of repeats again. */
   setPracticeOptions(options: PracticeOptions) {
+    if (this.fixed) return;
     this.practice = options;
     this.adoptShownBars();
     this.savePractice();
@@ -2307,7 +2313,7 @@ export class Player extends LitElement {
   /** The Loop field: its body turns the loop on and off, its chevron opens the options. */
   private loopControl() {
     if (!this.performance) return nothing;
-    const bars = this.dragBars?.bars ?? this.shownBars, on = this.loopBars !== null, open = this.openPop === 'loop' && on;
+    const bars = this.dragBars?.bars ?? this.shownBars, on = this.loopBars !== null, open = this.openPop === 'loop' && on && !this.fixed;
     const icon = Player.stroke('M17 3l3 3-3 3M4 11V9a3 3 0 0 1 3-3h13M7 21l-3-3 3-3M20 13v2a3 3 0 0 1-3 3H4', 15);
     const pass = (() => {
       const m = bars && this.performance?.measures[bars.first];
@@ -2320,10 +2326,10 @@ export class Player extends LitElement {
         <span class="box">
           <button type="button" class="toggle" aria-pressed=${on}
             aria-label=${on && bars ? `Loop bars ${this.barsLabel(bars)}: on. Press to clear it` : 'Loop: off. Press to loop the bars here'}
-            title=${on ? 'Clear the loop' : 'Loop the bars here'}
+            title=${this.fixed ?? (on ? 'Clear the loop' : 'Loop the bars here')} ?disabled=${!!this.fixed}
             @click=${() => this.toggleLoop()}>${icon}<span>${on && bars ? this.barsLabel(bars) : 'Off'}</span></button>
-          <button type="button" class="more" aria-haspopup="dialog" aria-expanded=${open} aria-label="Loop options" title="Loop options"
-            ?disabled=${!on}
+          <button type="button" class="more" aria-haspopup="dialog" aria-expanded=${open} aria-label="Loop options" title=${this.fixed ?? 'Loop options'}
+            ?disabled=${!on || !!this.fixed}
             @click=${() => (this.openPop = open ? null : 'loop')}>${Player.stroke(open ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6', 10)}</button>
         </span>
       </span>
@@ -2455,7 +2461,7 @@ export class Player extends LitElement {
     const handle = (edge: 'first' | 'last', column: number) => {
       const dragging = this.dragBars?.edge === edge;
       const ordinal = edge === 'first' ? bars.first : bars.last;
-      return html`<button type="button" class=${`loop-handle ${edge}${dragging ? ' dragging' : ''}`}
+      return html`<button type="button" class=${`loop-handle ${edge}${dragging ? ' dragging' : ''}`} ?disabled=${!!this.fixed} title=${this.fixed ?? nothing}
         style=${`grid-column: ${column + 1}; --lift: ${lift(column, ordinal)};`}
         aria-label=${`Loop ${edge === 'first' ? 'start' : 'end'}, bar ${this.barLabel(ordinal)}. Drag, or use the arrow keys, to move it`}
         @pointerdown=${(e: PointerEvent) => this.onHandleDown(edge, e)}
@@ -2472,6 +2478,7 @@ export class Player extends LitElement {
   static readonly RATE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 
   private setRate(value: number) {
+    if (this.fixed) return;
     // A rate chosen by hand ends the speed trainer's say over it.
     if (this.practice.trainer && this.loopBars) { this.practice = { ...this.practice, trainer: null }; this.savePractice(); this.adoptShownBars(); this.reapplyLoop(); }
     this.rate = this.status?.kind === 'youtube' ? value : Player.snapRate(value);
@@ -2489,7 +2496,7 @@ export class Player extends LitElement {
     const caps = this.status?.capabilities.rate;
     const min = caps?.min ?? Player.RATE_MIN, max = caps?.max ?? Player.RATE_MAX, step = caps?.step ?? Player.RATE_STEP;
     const presets = caps?.values?.length ? [...caps.values] : Player.RATE_PRESETS.filter((r) => r >= min && r <= max);
-    const open = this.openPop === 'rate';
+    const open = this.openPop === 'rate' && !this.fixed;
     return html`<span class="anchor">
       <div class="pop rate" role="dialog" aria-label="Playback rate" ?hidden=${!open}>
         <div class="chips">
@@ -2518,7 +2525,8 @@ export class Player extends LitElement {
         aria-haspopup="dialog"
         aria-expanded=${open}
         aria-label=${`Change playback rate, ${this.rate.toFixed(2)}×`}
-        title="Playback rate"
+        title=${this.fixed ?? 'Playback rate'}
+        ?disabled=${!!this.fixed}
         @click=${() => (this.openPop = open ? null : 'rate')}
       ><span class="lab" aria-hidden="true">Rate${this.follow ? ` · ${Math.round(this.follow.bpm * this.rate)} bpm` : nothing}</span><span class="box"><span>${this.rate.toFixed(2)}×</span>${Player.stroke(open ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6', 10)}</span></button>
     </span>`;

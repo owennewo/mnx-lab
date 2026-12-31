@@ -1,6 +1,6 @@
 /**
  * Keep up: nobody listens. Something plays the score, and the cursor is wherever the sound is
- * (docs/play-along.md): `playerEstimate` for the playback tray, which is what Follow is played by, and
+ * (docs/play-along.md): `playerEstimate` for the playback tray, which is what plays unless somebody else does, and
  * `KeepUp`, a synth of its own, which calibration plays its passage on. DOM-free: the synth's audio
  * sits behind `HostPort`.
  *

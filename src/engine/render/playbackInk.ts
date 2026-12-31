@@ -60,7 +60,9 @@ export function paintPlaybackInk(
   root: ParentNode,
   sounding: ReadonlyMap<string, number>,
   /** The verse the current pass sings (`verseForPass`), if any. */
-  verse?: string
+  verse?: string,
+  /** Which of `sounding` are only places a player may be. */
+  maybe?: ReadonlySet<string>
 ): void {
   for (const ink of root.querySelectorAll<SVGElement>('[data-source-id], [data-playback-id]')) {
     if (ink.classList.contains('tab-rest')) continue;
@@ -72,6 +74,7 @@ export function paintPlaybackInk(
       ? undefined
       : sounding.get(key);
     ink.classList.toggle('playback-ink', voice !== undefined);
+    ink.classList.toggle('playback-maybe', voice !== undefined && !!maybe?.has(key));
     if (voice === undefined) ink.removeAttribute('data-playback-voice');
     else ink.setAttribute('data-playback-voice', String(playbackVoiceSlot(voice)));
     if (ink.classList.contains('fret-bg')) stretchMask(ink, voice !== undefined);

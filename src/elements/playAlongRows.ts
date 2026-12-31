@@ -1,5 +1,5 @@
 /** The play-along view's settings as rows of the settings card, so the shells' one View button serves both renderers. */
-import type { PlayAlongMode, PlayAlongSettings } from './PlayAlong.ts';
+import type { PlayAlongMode, PlayAlongSettings } from './playAlongSettings.ts';
 import type { PadRow, PadRowChange } from './SettingsPad.ts';
 
 const MODES: readonly (readonly [PlayAlongMode, string])[] = [['keep-up', 'Keep up'], ['microphone', 'Microphone'], ['loopback', 'Loopback'], ['simulated', 'Simulated']];

@@ -74,7 +74,7 @@ export class PerformancesSheet extends LitElement {
   render() {
     return html`
       <header><b>Performances</b><button class="plain" type="button" aria-label="Close performances" @click=${() => this.dispatchEvent(new CustomEvent('close'))}>${cross}</button></header>
-      <p>What you play in Follow with the microphone is saved here for 30 days, if it is longer than about ten seconds. Pin one to keep it.</p>
+      <p>What you play with Record on is saved here for 30 days, if it is longer than about ten seconds. Pin one to keep it.</p>
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
       ${this.performances === null ? (this.error ? nothing : html`<p role="status">Loading…</p>`)
         : this.performances.length ? html`<ul>${this.performances.map(p => this.item(p))}</ul>` : html`<p>Nothing yet.</p>`}`;

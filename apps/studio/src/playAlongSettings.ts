@@ -1,6 +1,5 @@
-// How the play-along view was left, on this device: one choice for the piece page's Follow and #/play.
-// It brings the view's element with it, so the piece page loads it only when Follow is first shown.
-import { DEFAULT_PLAY_ALONG, LAG_RANGE, type PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
+// How the play-along view was left, on this device: one choice for the piece page and #/play.
+import { DEFAULT_PLAY_ALONG, LAG_RANGE, type PlayAlongSettings } from '../../../src/elements/playAlongSettings.ts';
 import { read, write } from './scorePreferences.ts';
 
 const SETTINGS_KEY = 'mnx-studio.play-along';
