@@ -63,6 +63,30 @@ away from interruptions.
 - **The better transcriber does not follow better.** MuScriptor's notes give 95.1% inside the zone and 97.1% in view.
 - **Cost**: 36 ms per second of audio on the laptop with six runs at once, 83 at worst. Not timed on the tablet.
 
+## An absolute beginner (2026-12-31)
+
+[beginner.ts](beginner.ts): a made-up player at 5 to 50 bpm in a song at 100, with the follower told 100 (the tempo control
+forgotten) or 25. Five scores, three runs of each, two minutes at most; a tenth of notes unheard and a stray one every 15 s.
+"On the note" is the page's cursor between the note last played and the next, within a third of a beat.
+
+| Steady bpm | 5 | 10 | 15 | 20 | 25 | 30 | 40 | 50 | 60 | 70 | 80 | 100 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| On the note, told 100 | 15% | 7% | 7% | 7% | 9% | 10% | 12% | 7% | 40% | 97% | 99% | 99% |
+| On the note, told 25 | 20% | 9% | 85% | 100% | 100% | 100% | 100% | 76% | | | | |
+
+| Swinging between 5 and 50 (four patterns) | On the note | More than a bar out | Says stopped |
+|---|---|---|---|
+| Told 100 | 10–19% | 30–63% | 58–84% |
+| Told 100, with wrong notes and bars begun again | 13–23% | 33–45% | 60–81% |
+| Told 25 | 29–77% | 0–18% | 2–10% |
+
+- **The cause is the range of tempos** (`tempi`, `tempoStep`): 0.70 to 1.42 times the one told. Below it, playing looks like
+  stopping. With 1/20 to 20 times (two scores), told 100: 91–100% on the note at a steady 10 to 100 bpm, 54% at 5; 54–87% swinging. What
+  that costs on recordings and in stops and replays has not been measured.
+- **It can still be sent to the end.** In There She Goes in C, told 100, the cursor sat in the last bar 64–80% of the time.
+- Perfect hearing helps little (16% to 21%). On the synth through the real note detector (one score), 98% of notes were heard, and the
+  following failed in the same way.
+
 ## Known limits
 
 - **It cannot tell that the wrong piece is being played.** Its zone was still narrow 56% of the time (46% before the change above). The zone only
