@@ -1,6 +1,8 @@
 // The performance follower's behaviour on a made-up tune; its measurements on recordings are in experiments/performance-follower/.
 import { describe, expect, it } from 'vitest';
 import { Follower, type HeardNote } from '../../src/follow/follower.ts';
+import { NoteFollower } from '../../src/follow/noteFollower.ts';
+import { PlayingTempo } from '../../src/follow/playingTempo.ts';
 
 const BEAT = 0.6, bars = Array.from({ length: 13 }, (_, i) => i * 4);
 const notes = Array.from({ length: 48 }, (_, i) => ({ beat: i, midi: 45 + (i * 7 + Math.floor(i / 4) * 3) % 23 }));
@@ -41,5 +43,44 @@ describe('performance follower', () => {
   it('adapts to a player slower than the target', () => {
     const f = new Follower({ notes, bars }, 120); f.advance(1 + 23.5 * BEAT, play(0, 24, 1));
     expect(Math.abs(f.belief().best - 23.5)).toBeLessThan(1);
+  });
+});
+
+describe('note by note', () => {
+  const score = { notes: notes.map((n, i) => ({ ...n, id: `${i}`, duration: 1 })), bars: bars.slice(1).map((to, i) => ({ from: bars[i]!, to })), end: 48, tempo: [{ beat: 0, scale: 1 }] };
+  /** Played at a tempo for each beat, to a follower told 100. */
+  const follow = (tempo: (beat: number) => number, count = 40) => {
+    const f = new NoteFollower({ score, from: 0, bpm: 100 }), measured = new PlayingTempo(), marks: string[] = []; let time = 1, worst = 0;
+    for (let i = 0; i < count; i++) {
+      const next = time + 60 / tempo(i);
+      let e = f.hear(time + 0.05, [{ time, midi: notes[i]!.midi }]);
+      for (const n of e.notes) { marks.push(n.result); if (n.at !== undefined) measured.add(notes[+n.id]!.beat, n.at); }
+      for (let t = time + 0.1; t < next; t += 0.05) { e = f.hear(t, []); worst = Math.max(worst, e.places[0]!.beat - i - 1, i - e.places[0]!.beat); }
+      time = next;
+    }
+    return { worst, marks, spread: measured.spread! };
+  };
+  it('keeps with a player at any speed, whatever tempo it was told, and never passes a note they have not played', () => {
+    for (const bpm of [5, 20, 50, 100, 160]) {
+      const { worst, marks, spread } = follow(() => bpm);
+      expect(worst, `${bpm} bpm`).toBeLessThan(bpm < 90 ? 0.2 : 0.8);
+      expect(marks.filter(m => m === 'missed'), `${bpm} bpm`).toEqual([]);
+      expect(spread.mean).toBeCloseTo(bpm, 0);
+    }
+  });
+  it('keeps with one who is slow, then fast, then slow', () => {
+    const { worst, marks, spread } = follow(b => b % 8 < 4 ? 8 : 45);
+    expect(worst).toBeLessThan(1);
+    expect(marks.filter(m => m === 'heard')).toHaveLength(40);
+    expect([spread.low, spread.high].map(Math.round)).toEqual([8, 45]);
+  });
+  it('leaves a stop out of the tempo, and counts it at the opening tempo where the score changes', () => {
+    const tempo = new PlayingTempo();
+    for (let i = 0; i < 8; i++) tempo.add(i, i);
+    for (let i = 8; i < 16; i++) tempo.add(i, i + 30);
+    expect(tempo.spread!.mean).toBeCloseTo(60);
+    const doubled = new PlayingTempo();
+    for (let i = 0; i < 8; i++) doubled.add(i, i / 2, 2);
+    expect(doubled.spread!.mean).toBeCloseTo(60);
   });
 });

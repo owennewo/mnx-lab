@@ -9,7 +9,7 @@
  * the zone stretches; a rest costs nothing, because nothing was due.
  *
  * Pure and DOM-free. Positions are in quarter-note beats from the start of the performed score.
- * `ScoreFollower` (./scoreFollower.ts) is what a page uses; this is the model inside it. Its
+ * `ScoreFollower` (./scoreFollower.ts) puts it behind the contract. Its
  * measurements on recordings are in experiments/performance-follower/.
  */
 import { tempoScaleAt, type FollowScore, type HeardNote, type Place } from './contract.ts';

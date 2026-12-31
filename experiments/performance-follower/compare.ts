@@ -1,13 +1,13 @@
 /**
  * Followers against each other, over players of every ability (players.ts), in a song at 100 bpm.
  *
- *   npx vite-node --config vitest.config.ts experiments/performance-follower/compare.ts -- run <follower> <told bpm> <passage id or score.mnx.json> [seeds] > runs.jsonl
+ *   npx vite-node --config vitest.config.ts experiments/performance-follower/compare.ts -- run <follower> <told bpm> <passage id or score.mnx.json> [seeds] [poor] > runs.jsonl
  *   … -- table runs.jsonl …
  */
 import { readFileSync } from 'node:fs';
 import { PASSAGES } from '../../src/playalong/passages.ts';
 import { CANDIDATES } from './candidates.ts';
-import { ABILITIES, listen, perform, piece, run, type Piece, type Result, type Trace } from './players.ts';
+import { ABILITIES, HEARING, listen, perform, piece, run, type Piece, type Result, type Trace } from './players.ts';
 import { random } from './scenarios.ts';
 
 async function load(name: string): Promise<Piece> {
@@ -17,10 +17,10 @@ async function load(name: string): Promise<Piece> {
 const args = process.argv.slice(2).filter(a => a !== '--'), pc = (x: number) => `${Math.round(100 * x)}%`.padStart(5);
 const mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
 if (args[0] === 'run') {
-  const [, follower, told, score, seeds] = args as [string, string, string, string, string?], p = await load(score);
+  const [, follower, told, score, seeds, hearing] = args as [string, string, string, string, string?, ('fair' | 'poor')?], p = await load(score);
   for (const [ability, a] of Object.entries(ABILITIES)) for (const seed of (seeds ?? '1,2,3').split(',').map(Number)) {
     const r = random(seed * 7919), strikes = perform(p, a, r);
-    console.log(JSON.stringify({ follower, told, ability, score: p.name, ...run(p, strikes, listen(strikes, r), +told, CANDIDATES[follower]!) }));
+    console.log(JSON.stringify({ follower, told, ability, score: p.name, ...run(p, strikes, listen(strikes, r, HEARING[hearing ?? 'fair']), +told, CANDIDATES[follower]!) }));
   }
 } else if (args[0] === 'trace') {
   const [, follower, told, score, ability, seed] = args as [string, string, string, string, string, string], p = await load(score), r = random(+seed * 7919), strikes = perform(p, Object.values(ABILITIES)[+ability]!, r), trace: Trace[] = [];

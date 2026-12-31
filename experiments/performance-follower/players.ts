@@ -59,11 +59,13 @@ export function perform({ timeline }: Piece, { pace, wrong, again, stops, stuck 
   }
   return out;
 }
-/** What the listener makes of it: one note in ten unheard, times out by a few hundredths, and a note nobody played now and then. */
-export function listen(strikes: Strike[], rand: Random, perfect = false): HeardNote[] {
+/** Shares and seconds: notes unheard, how far out times are, and how often a note nobody played is heard. */
+export const HEARING = { fair: { unheard: 0.1, out: 0.06, stray: 15 }, poor: { unheard: 0.25, out: 0.1, stray: 4 } };
+/** What the listener makes of it. */
+export function listen(strikes: Strike[], rand: Random, { unheard, out, stray } = HEARING.fair): HeardNote[] {
   const heard: HeardNote[] = [], end = strikes.at(-1)!.time + 3, pitches = strikes.flatMap(s => s.notes.map(n => n.midi));
-  for (const s of strikes) for (const n of s.notes) if (perfect || rand() >= 0.1) heard.push({ time: s.time + (perfect ? 0 : (rand() - 0.5) * 0.06), midi: n.midi });
-  if (!perfect) for (let t = -Math.log(1 - rand()) * 15; t < end; t -= Math.log(1 - rand()) * 15) heard.push({ time: t, midi: pitches[Math.floor(rand() * pitches.length)]! });
+  for (const s of strikes) for (const n of s.notes) if (rand() >= unheard) heard.push({ time: s.time + (rand() - 0.5) * out, midi: n.midi });
+  for (let t = -Math.log(1 - rand()) * stray; t < end; t -= Math.log(1 - rand()) * stray) heard.push({ time: t, midi: pitches[Math.floor(rand() * pitches.length)]! });
   return heard.sort((a, b) => a.time - b.time);
 }
 

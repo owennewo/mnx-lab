@@ -135,6 +135,7 @@ try {
   await click('Chord boxes');
   await click('Play');
   await wait(`${player}.view.marks.size > 4 && ${beat} > 2`);
+  await wait(`/Song 160.*Target \\d+.*Player \\d+ now\\. Average \\d+, mostly \\d+ to \\d+ bpm/s.test(${player}.renderRoot.querySelector('.tempo').textContent)`);
   await click('Stop playing');
   await wait(`/waiting for you/.test(${status})`);
   assert.ok(await c.evaluate(`!!${button('Carry on')}`));
