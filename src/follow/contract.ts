@@ -68,6 +68,8 @@ export interface Place {
   /** How fast they are moving through the score there. */
   readonly beatsPerSecond: number;
 }
+/** What became of a written note; `at`: when it was played (seconds), if it was heard. */
+export interface NoteResult { readonly id: string; readonly result: 'heard' | 'missed'; readonly at?: number }
 export interface Estimate {
   /**
    * The moment this describes, in seconds on the view's clock — not when it was worked out or
@@ -81,7 +83,7 @@ export interface Estimate {
   /** Likeliest first. */
   readonly places: readonly Place[];
   /** Notes decided since the last estimate. Only the follower decides that a note was missed. */
-  readonly notes: readonly { readonly id: string; readonly result: 'heard' | 'missed' }[];
+  readonly notes: readonly NoteResult[];
 }
 
 /** The same score, of which only these bars will be played: nothing outside them is listened for, and the first is the top. */

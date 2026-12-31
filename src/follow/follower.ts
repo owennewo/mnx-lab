@@ -32,7 +32,7 @@ export interface Belief {
 export const DEFAULTS = {
   step: 0.05, cellsPerBeat: 16,
   /** Tempo ratios to the target: `tempi` of them, `tempoStep` apart (log), and how often one drifts to the next (per second). */
-  tempi: 11, tempoStep: 0.07, tempoDrift: 1.2, startSpread: 0.1,
+  tempi: 11, tempoStep: 0.07, /** Tempos taken from above the target and put below it. */ slower: 0, tempoDrift: 1.2, startSpread: 0.1,
   /** Share of due notes the listener hears, and how tightly (seconds; a slower tail for rolled chords and rubato). */
   heard: 0.75, spread: 0.045, tail: 0.15, tailSpread: 0.14,
   /** Notes nobody wrote, per second per pitch: anywhere, and for a pitch still ringing or its octave. */
@@ -70,6 +70,9 @@ export class Follower {
   private readonly pace: Float64Array;               // [cell] the written tempo there, relative to the opening one
   private readonly from: number;                     // cell play is to start from
   private readonly startTempo: Float64Array;
+  private readonly toldTempo: Float64Array;
+  /** Each tempo, as the log of its ratio to the target. */
+  readonly ratios: Float64Array;
   private playing: Float64Array;                     // [tempo][cell]
   private scratch: Float64Array;
   private paused: Float64Array;
@@ -102,10 +105,12 @@ export class Follower {
     this.beatsPerSecond = targetBpm / 60;
     this.from = Math.min(this.cells - 1, Math.max(0, Math.round(from * C)));
     this.pace = Float64Array.from({ length: this.cells }, (_, c) => score.tempo ? tempoScaleAt({ tempo: score.tempo }, c / C) : 1);
-    this.speeds = Float64Array.from({ length: o.tempi }, (_, i) => Math.exp((i - (o.tempi - 1) / 2) * o.tempoStep) * this.beatsPerSecond * o.step * C);
-    const spread = Array.from(this.speeds, (_, i) => Math.exp(-0.5 * (((i - (o.tempi - 1) / 2) * o.tempoStep) / o.startSpread) ** 2));
+    const ratio = this.ratios = Float64Array.from({ length: o.tempi }, (_, i) => (i - (o.tempi - 1) / 2 - o.slower) * o.tempoStep);
+    this.speeds = Float64Array.from(ratio, r => Math.exp(r) * this.beatsPerSecond * o.step * C);
+    const spread = Array.from(ratio, r => Math.exp(-0.5 * (r / o.startSpread) ** 2));
     const total = spread.reduce((a, b) => a + b);
     this.startTempo = Float64Array.from(spread, x => x / total);
+    this.toldTempo = this.startTempo.slice();
     this.playing = new Float64Array(this.cells * o.tempi);
     this.scratch = new Float64Array(this.cells * o.tempi);
     this.paused = new Float64Array(this.cells);
@@ -182,6 +187,17 @@ export class Follower {
       this.time = until;
     }
     this.early = queue.slice(q);
+  }
+
+  /** Told from outside how likely each tempo is (in the order of `ratios`): it says nothing of where they are, or of whether they have stopped. */
+  weighTempi(likely: ArrayLike<number>, weight: number, restarts: number): void {
+    const T = this.options.tempi, N = this.cells, C = this.options.cellsPerBeat, now = new Float64Array(T), P = this.playing;
+    const each = (f: (i: number, t: number) => void) => { for (let b = 0; b < this.blocks; b++) if (this.active[b]) for (let t = 0; t < T; t++) for (let i = t * N + b * C, end = Math.min((t + 1) * N, i + C); i < end; i++) f(i, t); };
+    each((i, t) => { now[t]! += P[i]!; });
+    let before = 0, after = 0, all = 0; const by = new Float64Array(T);
+    for (let t = 0; t < T; t++) { by[t] = Math.max(likely[t]!, 1e-4) ** weight; before += now[t]!; after += now[t]! * by[t]!; all += likely[t]!; }
+    if (after > 0) each((i, t) => { P[i]! *= by[t]! * before / after; });
+    if (all > 0) for (let t = 0; t < T; t++) this.startTempo[t] = this.toldTempo[t]! * (1 - restarts) + restarts * likely[t]! / all;
   }
 
   private tick(heard: readonly number[]): void {

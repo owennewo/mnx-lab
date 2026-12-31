@@ -15,6 +15,8 @@ const SURE = 0.6;
 const PATIENCE = 3;
 /** Seconds after a later note before one is called missed: chords are rolled, and listeners are not exact. */
 const GRACE = 0.15;
+/** Beats either side of the player that a heard note is matched within, however slowly they play. */
+const NEAREST = 0.2;
 
 export class NoteJudge {
   private readonly notes: readonly FollowNote[];
@@ -46,7 +48,7 @@ export class NoteJudge {
       const { beat } = match[0]!;
       this.entry = Math.min(this.entry, beat);
       if (beat > this.reached) { this.reached = beat; this.reachedAt = n.time; }
-      for (const m of match) if (!this.decided.has(m.id)) { this.decided.add(m.id); results.push({ id: m.id, result: 'heard' }); }
+      for (const m of match) if (!this.decided.has(m.id)) { this.decided.add(m.id); results.push({ id: m.id, result: 'heard', at: n.time }); }
     }
     this.waiting = left;
     if (time - this.reachedAt > GRACE)
@@ -68,7 +70,7 @@ export class NoteJudge {
   /** The written notes a heard one can be: the nearest of its pitch, and any unison struck with it. */
   private match(heard: HeardNote, at: Place, time: number): readonly FollowNote[] {
     const age = time - heard.time, beat = at.beat - age * at.beatsPerSecond;
-    let near = (0.2 + 0.1 * age) * at.beatsPerSecond, best: FollowNote | null = null;
+    let near = Math.max(NEAREST, (0.2 + 0.1 * age) * at.beatsPerSecond), best: FollowNote | null = null;
     for (const n of this.notes) {
       if (n.beat > beat + near) break;
       if (n.midi !== heard.midi || Math.abs(n.beat - beat) > near || this.decided.has(n.id)) continue;
