@@ -82,6 +82,11 @@ export class PerformanceRecorder {
   }
 }
 
+/** Where in the file a moment on the log's clock is, in seconds. */
+export function inFile({ clock }: Pick<PerformanceLog, 'clock'>, time: number): number {
+  const [at, ahead] = clock.filter(([, then]) => then <= time).at(-1) ?? clock[0] ?? [0, 0];
+  return time - (ahead - at);
+}
 /** Tell a follower again what one was told from one of the log's starts on. */
 export function hearAgain(log: PerformanceLog, start: LoggedStart, make: (start: Start) => { hear(until: number, notes: readonly HeardNote[]): Estimate }): Estimate[] {
   const follower = make({ score: log.scores[start.score]!, from: start.from, bpm: start.bpm });
