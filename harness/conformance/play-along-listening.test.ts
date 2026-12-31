@@ -11,7 +11,7 @@ import { compilePerformance } from '../../src/audio/performance.ts';
 import { TapDetector } from '../../src/audio/tapOnsets.ts';
 import type { Estimate } from '../../src/follow/contract.ts';
 import { typicalLag } from '../../src/follow/lag.ts';
-import { NoteFollower } from '../../src/follow/noteFollower.ts';
+import { TrackingFollower } from '../../src/follow/trackingFollower.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
 import { makeTimeline } from '../../src/playalong/timeline.ts';
 import { render } from '../../synth/web/host/node.js';
@@ -29,7 +29,7 @@ describe('listening to the synth', () => {
     const chain = await createChain([new NoteSpectrogram({ minimumMidi: 33, maximumMidi: 90 })]);
     // As loud as it is made, and 40 dB down.
     for (const gain of [0.5, 0.005]) {
-      const onsets = new OnsetDetector(), follower = new NoteFollower({ score: timeline, from: 0, bpm: timeline.bpm }), heard: Onset[] = [];
+      const onsets = new OnsetDetector(), follower = new TrackingFollower({ score: timeline, from: 0, bpm: timeline.bpm }), heard: Onset[] = [];
       let fresh: Onset[] = [], last: Estimate | null = null;
       await chain.process([Float32Array.from(left, (v, i) => (v + right[i]!) * gain)], { sampleRate: RATE, onTelemetry: frame => {
         if (frame.kind !== 'noteSpectrogram') return;

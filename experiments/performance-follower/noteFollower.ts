@@ -5,7 +5,7 @@
  * as long as they like over it. Between notes the place runs on at the speed they have been playing,
  * and waits just before the next note for them to play it.
  */
-import { barAt, tempoScaleAt, type Estimate, type HeardNote, type NoteResult, type Place, type Start } from './contract.ts';
+import { barAt, tempoScaleAt, type Estimate, type HeardNote, type NoteResult, type Place, type Start } from '../../src/follow/contract.ts';
 
 interface Chord { readonly beat: number; readonly ids: readonly { id: string; midi: number }[]; readonly pitches: ReadonlySet<number> }
 const TOGETHER = 0.09;
