@@ -51,10 +51,10 @@ try {
      && /^\\d/.test(player.shadowRoot.querySelector('.field.beat output .place > span')?.textContent ?? ''),'Tray did not read media position');
    // Follow plays along to the recording: its cursor is where the sync says the recording is, and the music does not stop for the switch.
    const at=()=>{const p=player.scorePosition,m=player.performance.measures[p.ordinal],n=r=>Number(r.num)/Number(r.den);return (n(m.position)+n(p.metricOffset)-n(m.from))*4;};
-   page.setMode('follow');let follow;for(let i=0;i<100&&!((follow=page.shadowRoot.querySelector('mnx-play-along'))?.timeline&&follow.view.cursor.beat>0);i++)await delay(50);
+   page.setMode('follow');let follow;for(let i=0;i<100&&!((follow=page.shadowRoot.querySelector('mnx-play-along'))?.session?.timeline&&follow.session.following.cursor.beat>0);i++)await delay(50);
    await delay(300);await new Promise(r=>requestAnimationFrame(r));
    check(player.playback.state==='playing'&&player.sourceId==='audio','Follow stopped the recording');
-   check(at()>0&&Math.abs(follow.view.cursor.beat-at())<.3,'Follow is not with the recording: '+follow.view.cursor.beat+' for '+at());
+   check(at()>0&&Math.abs(follow.session.following.cursor.beat-at())<.3,'Follow is not with the recording: '+follow.session.following.cursor.beat+' for '+at());
    page.setMode('edit');await page.updateComplete;check(player.playback.state==='playing','Edit stopped the recording');
    await player.seekScorePosition({ordinal:1,metricOffset:{num:0n,den:1n}});check(Math.abs(player.playback.mediaTime-6)<.1,'HTTP audio could not seek');
    await delay(900);const layers={synth:true,click:false,clickLevel:0.6,recordingLevel:1,synthLevel:1};check(JSON.stringify(saved)===JSON.stringify([['first',{source:'audio',layers}]]),'Studio did not store the source it was left on: '+JSON.stringify(saved));

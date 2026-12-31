@@ -820,6 +820,10 @@ export class DocumentViewer extends LitElement {
       :host #projection-container svg [data-playback-voice="2"].playback-ink { --playback-voice: var(--playback-2); }
       :host #projection-container svg [data-playback-voice="3"].playback-ink { --playback-voice: var(--playback-3); }
       :host #projection-container svg [data-playback-voice="4"].playback-ink { --playback-voice: var(--playback-4); }
+      /* Somebody followed by ear: grey is where they may be, colour where they are. */
+      :host #projection-container svg [data-playback-voice].playback-ink.playback-maybe,
+      :host([data-playback-unsure]) #projection-container svg [data-playback-voice].playback-ink,
+      :host([data-playback-unsure]) #projection-container svg [data-playback-voice].lyric-lamp { --playback-voice: light-dark(#8b8d92, #9a9ca2); }
       /* The digit's paper mask is the lamp, not the digit: stretched to the
          note's release by the paint, tinted with the voice colour, the digit
          above it in full colour. The tint is a mix with the paper, and it is
@@ -2104,7 +2108,13 @@ export class DocumentViewer extends LitElement {
     const sounding=new Map<string,number>();
     for(const w of this.playbackState?.highlight??[])
       sounding.set(occurrenceKey(w.noteKey,this.unrolled?w.ordinal:undefined),this.playbackVoiceOf(w.noteKey));
-    if(this.container)paintPlaybackInk(this.container,sounding,this.selectedVerse);
+    const maybe=new Set<string>();
+    for(const w of this.playbackState?.maybe??[]){
+      const key=occurrenceKey(w.noteKey,this.unrolled?w.ordinal:undefined);
+      if(!sounding.has(key)){sounding.set(key,this.playbackVoiceOf(w.noteKey));maybe.add(key);}
+    }
+    this.toggleAttribute('data-playback-unsure',!!this.playbackState?.unsure);
+    if(this.container)paintPlaybackInk(this.container,sounding,this.selectedVerse,maybe);
   }
   private systemBookends() {
     const durations = this.playbackState?.recordingBookends;

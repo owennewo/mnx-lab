@@ -37,13 +37,14 @@ try {
   const app = "document.querySelector('mnx-studio')?.shadowRoot";
   const page = `${app}?.querySelector('mnx-studio-play')?.shadowRoot`;
   const player = `${page}?.querySelector('mnx-play-along')`;
-  const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
+  const panel = `${page}?.querySelector('mnx-follow-panel')`;
+  const button = text => `[...${panel}.renderRoot.querySelectorAll('button'), ...${player}.session.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
-  const status = `${player}.renderRoot.querySelector('.status').textContent`;
-  const beat = `${player}.view.cursor.beat`;
+  const status = `(${panel}.renderRoot.querySelector('.status') ?? ${player}.renderRoot.querySelector('.status')).textContent`;
+  const beat = `${player}.session.following.cursor.beat`;
   /** How many different colours the canvas holds: a blank one holds one. */
   const colours = `(() => { const v = ${player}.renderRoot.querySelector('canvas'), d = v.getContext('2d').getImageData(0, 0, v.width, v.height).data, seen = new Set();
     for (let i = 0; i < d.length; i += 4 * 97) seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return seen.size; })()`;
@@ -52,7 +53,7 @@ try {
   await c.send('Page.navigate', { url: `${origin}/studio/#/` });
   await wait(`!!${app}?.querySelector('header a[aria-label="Play along"]')`);
   await c.evaluate(`${app}.querySelector('header a[aria-label="Play along"]').click()`);
-  await wait(`!!${player}?.timeline`);
+  await wait(`!!${player}?.session?.timeline`);
   await wait(`${colours} > 6`);
   assert.equal(await c.evaluate(beat), 0);
 
@@ -64,7 +65,7 @@ try {
   for (const choice of ['right', 'tracks', 'boxes', 'colour']) {
     await c.evaluate(`void (window.__before = ${picture})`);
     await choose(choice, 'Hide');
-    await wait(`${player}.settings.${choice} === false && ${picture} !== window.__before`);
+    await wait(`${player}.session.settings.${choice} === false && ${picture} !== window.__before`);
   }
   assert.doesNotMatch(await c.evaluate(key), /colours/, 'a key to colours that are not shown');
   for (const choice of ['tracks', 'boxes', 'colour']) await choose(choice, 'Show');
@@ -72,9 +73,9 @@ try {
 
   // ── Keep up ───────────────────────────────────────────────────────────────
   // The tray's rate is the tempo, and says so.
-  await c.evaluate(`${player}.player.setRate(120 / ${player}.timeline.bpm)`);
-  await wait(`/^Rate · 1[12]\\d bpm$/.test(${player}.player.renderRoot.querySelector('.field.rate .lab').textContent)`);
-  const pace = await c.evaluate(`${player}.view.bpm / 60`);
+  await c.evaluate(`${player}.session.player.setRate(120 / ${player}.session.timeline.bpm)`);
+  await wait(`/^Rate · 1[12]\\d bpm$/.test(${player}.session.player.renderRoot.querySelector('.field.rate .lab').textContent)`);
+  const pace = await c.evaluate(`${player}.session.bpm / 60`);
   await click('Play');
   await wait(`!!${player}.renderRoot.querySelector('.count')`);
   assert.match(await c.evaluate(status), /Counting in to bar 1/);
@@ -83,7 +84,7 @@ try {
   // The cursor keeps the tempo.
   const [from, to, seconds] = await c.evaluate(`(async () => { const a = ${beat}, t = performance.now(); await new Promise(r => setTimeout(r, 1000)); return [a, ${beat}, (performance.now() - t) / 1000]; })()`);
   assert.ok(Math.abs((to - from) / seconds - pace) < 0.25, `the cursor moved ${(to - from) / seconds} beats a second, not ${pace}`);
-  assert.equal(await c.evaluate(`${player}.view.marks.size`), 0, 'Keep up marked notes it never listened for');
+  assert.equal(await c.evaluate(`${player}.session.following.marks.size`), 0, 'Keep up marked notes it never listened for');
   await turn('Right');
   await wait(`!!${player}.renderRoot.querySelector('.count') && ${beat} % 4 === 0 && ${beat} > 0`);
   await wait(`${beat} % 4 > 0.5`);
@@ -107,27 +108,27 @@ try {
     if (during) assert.ok(await c.evaluate(during), `not so during the drag: ${during}`);
     await mouse('mouseReleased', x + dx);
   };
-  const trayBar = `${player}.player.scorePosition.ordinal`;
+  const trayBar = `${player}.session.player.scorePosition.ordinal`;
   await drag(1100);
   await wait(`${beat} === 0 && ${trayBar} === 0`);
   await drag(-1000, `${player}.dragging && /Let go to start from bar/.test(${status}) && ${trayBar} === 0`);
-  await wait(`${trayBar} > 0 && ${beat} === ${player}.timeline.bars[${trayBar}].from`);
+  await wait(`${trayBar} > 0 && ${beat} === ${player}.session.timeline.bars[${trayBar}].from`);
   assert.ok(await c.evaluate(`!!${button('Play')}`), 'dragging started a paused player');
   // Playing, it is quiet while it is dragged and counts in again from where it is let go.
   await click('Play');
-  await wait(`${player}.playing && !${player}.counting`);
-  await drag(1100, `${player}.player.playback.wantsPlayback === false`);
-  await wait(`${player}.counting && ${trayBar} === 0`);
+  await wait(`${player}.session.playing && !${player}.session.counting`);
+  await drag(1100, `${player}.session.player.playback.wantsPlayback === false`);
+  await wait(`${player}.session.counting && ${trayBar} === 0`);
   // The bar stands under the strings, so it is not laid over them as well.
   await wait(`${player}.renderRoot.querySelector('.said').offsetWidth <= 1`);
   await click('Stop');
-  await wait(`!${player}.playing && ${beat} === 0`);
+  await wait(`!${player}.session.playing && ${beat} === 0`);
   if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/play-along.png`, Buffer.from(s.result.data, 'base64')); }
 
   // ── a file from this device ───────────────────────────────────────────────
   const input = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });
   await c.send('DOM.setFileInputFiles', { files: [fixture], objectId: input.result.result.objectId });
-  await wait(`${player}?.timeline?.bars.length === 49`);
+  await wait(`${player}?.session?.timeline?.bars.length === 49`);
   await wait(`${colours} > 4`);
   assert.match(await c.evaluate(key), /place. Left hand guessed/);
 
@@ -135,8 +136,8 @@ try {
   await choose('mode', 'Simulated');
   await choose('boxes', 'Hide');
   await click('Play');
-  await wait(`${player}.view.marks.size > 4 && ${beat} > 2`);
-  await wait(`/Song 160.*Target \\d+.*Player \\d+ now\\. Average \\d+, mostly \\d+ to \\d+ bpm/s.test(${player}.renderRoot.querySelector('.tempo').textContent)`);
+  await wait(`${player}.session.following.marks.size > 4 && ${beat} > 2`);
+  await wait(`/Song 160.*Target \\d+.*Player \\d+ now\\. Average \\d+, mostly \\d+ to \\d+ bpm/s.test(${panel}.renderRoot.querySelector('.tempo').textContent)`);
   await click('Stop playing');
   await wait(`/waiting for you/.test(${status})`);
   assert.ok(await c.evaluate(`!!${button('Carry on')}`));
@@ -150,8 +151,8 @@ try {
   // ── a phone, and what is remembered ───────────────────────────────────────
   await c.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 780, deviceScaleFactor: 2, mobile: true });
   await c.send('Page.reload');
-  await wait(`!!${player}?.timeline`);
-  assert.deepEqual(await c.evaluate(`['mode', 'right', 'tracks', 'boxes', 'colour'].map(k => ${player}.settings[k])`), ['simulated', false, true, false, true], 'the choices were not remembered');
+  await wait(`!!${player}?.session?.timeline`);
+  assert.deepEqual(await c.evaluate(`['mode', 'right', 'tracks', 'boxes', 'colour'].map(k => ${player}.session.settings[k])`), ['simulated', false, true, false, true], 'the choices were not remembered');
   assert.equal(await c.evaluate(`document.documentElement.scrollWidth > innerWidth || ${player}.scrollWidth > innerWidth`), false, 'the page overflows a phone sideways');
   if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/play-along-phone.png`, Buffer.from(s.result.data, 'base64')); }
   assert.ok(await c.evaluate(`${player}.renderRoot.querySelector('.stage').clientHeight`) >= 190, 'a phone leaves the music no room');
@@ -165,7 +166,7 @@ try {
   await c.evaluate(`{ const i = ${form}.querySelector('label input'); i.value = ${JSON.stringify(title)}; i.dispatchEvent(new Event('input')); ${form}.querySelector('form').requestSubmit(); }`);
   await wait(`/^#\\/piece\\/[0-9a-f]{16}$/.test(location.hash)`);
   await c.evaluate(`localStorage.setItem('mnx-studio.mode', 'follow'); location.hash = location.hash.replace('piece', 'play')`);
-  await wait(`${page}?.querySelector('mnx-score-frame')?.shadowRoot.querySelector('h1')?.textContent === ${JSON.stringify(title)} && !!${player}?.timeline`);
+  await wait(`${page}?.querySelector('mnx-score-frame')?.shadowRoot.querySelector('h1')?.textContent === ${JSON.stringify(title)} && !!${player}?.session?.timeline`);
   // Its way to the score is to the score, whatever mode pieces were last open in.
   await c.evaluate(`${page}.querySelector('a[slot=back][aria-label=Score]').click()`);
   await wait(`${app}?.querySelector('mnx-studio-piece')?.mode === 'edit'`);

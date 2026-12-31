@@ -119,6 +119,8 @@ export class SettingsPad extends LitElement {
   /** The rows of another view shown in the score's place, instead of the score's own. Each choice
    *  leaves as `row-change`. The THEME row stays: it is about the page, whatever is on it. */
   @property({ attribute: false }) rows: PadRow[] | null = null;
+  /** Rows of the host's after the score's own, which leave the same way. */
+  @property({ attribute: false }) extraRows: PadRow[] = [];
 
   /**
    * Something more urgent is over the score (the selection tray). Forces the
@@ -332,7 +334,7 @@ export class SettingsPad extends LitElement {
       'mode.microphone': svg`${microphone}`,
       'mode.loopback': svg`${S.stroke('M3 9.5h3l4-3.5v12l-4-3.5H3z', 1.6)}${S.stroke('M14 9a4 4 0 0 1 0 6M17 6a8.5 8.5 0 0 1 0 12', 1.6)}`,
       'mode.simulated': svg`<circle cx="12" cy="7.5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.6"></circle>${S.stroke('M5 20c0-4 3-6 7-6s7 2 7 6', 1.6)}`,
-      // What Follow draws over the strings.
+      // What Scroll draws over the strings.
       ...shown('colour', svg`${S.dot(7, 8, 3)}${S.dot(17, 8, 3)}${S.dot(12, 16.5, 3)}`),
       ...shown('right', svg`${S.stroke('M4 7h16', 1.1)}${S.dot(12, 7, 2.6)}${S.stroke('M12 20v-6M9 16.5l3-3 3 3', 1.6)}`),
       ...shown('tracks', svg`${S.staffLines([5, 12, 19])}${S.stroke('M5 12h9', 4.5)}${S.dot(17.5, 5, 2.4)}`),
@@ -385,6 +387,7 @@ export class SettingsPad extends LitElement {
     `;
   }
 
+  private readonly hostRow = (r: PadRow) => this.row(r.key, r.label, r.choices, r.value, value => this.emitRow(r.key, value), r.changed);
   // ── rows ────────────────────────────────────────────────────────────────
 
   /**
@@ -986,7 +989,7 @@ export class SettingsPad extends LitElement {
                 </div>
                 <div class="body">
                   <div class="rows">
-                    ${this.rows ? this.rows.map(r => this.row(r.key, r.label, r.choices, r.value, value => this.emitRow(r.key, value), r.changed)) : html`${this.staffRow()}
+                    ${this.rows ? this.rows.map(this.hostRow) : html`${this.staffRow()}
                     ${this.repeatsRow()}
                     ${this.systemAlignmentRow()}
                     ${this.displayRow('lyrics', 'Lyrics', ['All verses', 'Current verse', 'Hide'])}
@@ -996,6 +999,7 @@ export class SettingsPad extends LitElement {
                     ${this.displayRow('barNumbers', 'Bar numbers', ['Every bar', 'Every system', 'Hide'])}
                     ${this.displayRow('instrumentNames', 'Instrument names', ['Every system', 'First system', 'Hide'])}
                     ${this.displayRow('beams', 'Beams', ['Slanted', 'Flat'])}`}
+                    ${this.extraRows.map(this.hostRow)}
                     ${this.themeRow()}
                   </div>
                   ${this.rows ? nothing : html`<p class="help">Current verse uses the first used verse in the document’s verse order until playback supplies a selected verse.</p>

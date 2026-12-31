@@ -186,8 +186,9 @@ export function deleteSelectionNotice(outcome: DeleteOutcome): ClipboardNotice {
  *    cannot split yet; it may only go where one begins.
  *  - `wrap-misfit` — a tuplet asked of a selection that does not split into its
  *    count of one note value (3:2 over a quarter and two eighths).
+ *  - `playing-along` — somebody is being followed, and the score they play from stays as it is.
  */
-export type RefusalReason = 'read-only' | 'suspended' | 'unavailable' | 'playing' | 'inside-event' | 'wrap-misfit';
+export type RefusalReason = 'read-only' | 'suspended' | 'playing-along' | 'unavailable' | 'playing' | 'inside-event' | 'wrap-misfit';
 
 /**
  * Where the refused command was pressed — so the sentence can say WHY, not just
@@ -266,6 +267,9 @@ export function refusalNotice(intent: EditorIntent, reason: RefusalReason, conte
   if (reason === 'unavailable' && isNavigationIntent(intent)) return null;
   // The binding already says *Pause to edit* beside the cursor; a second sentence elsewhere would be noise.
   if (reason === 'playing') return null;
+  // A press or an arrow moves whoever is playing instead.
+  if (reason === 'playing-along')
+    return isNavigationIntent(intent) ? null : { ok: false, message: 'The score is locked while you play along. To edit, turn Record off, or choose Keep up in View.' };
   if (reason === 'suspended')
     return { ok: false, message: 'This is an older version — go back to the current one to edit it, or make this one current.' };
   if (reason === 'read-only')

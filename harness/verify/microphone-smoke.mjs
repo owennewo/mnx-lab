@@ -33,14 +33,15 @@ try {
   const app = "document.querySelector('mnx-studio')?.shadowRoot";
   const page = `${app}?.querySelector('mnx-studio-play')?.shadowRoot`;
   const player = `${page}?.querySelector('mnx-play-along')`;
-  const button = text => `[...${player}.renderRoot.querySelectorAll('button'), ...${player}.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
+  const panel = `${page}?.querySelector('mnx-follow-panel')`;
+  const button = text => `[...${panel}.renderRoot.querySelectorAll('button'), ...${player}.session.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
-  const status = `${player}.renderRoot.querySelector('.status').textContent`;
-  const beat = `${player}.view.cursor.beat`;
-  const notice = `${player}.renderRoot.querySelector('.notice')?.textContent ?? ''`;
+  const status = `(${panel}.renderRoot.querySelector('.status') ?? ${player}.renderRoot.querySelector('.status')).textContent`;
+  const beat = `${player}.session.following.cursor.beat`;
+  const notice = `${panel}.renderRoot.querySelector('.notice')?.textContent ?? ''`;
 
   // ── the player: the page's own ukulele passage, played by the synth ───────
   const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false } });
@@ -75,9 +76,9 @@ try {
     const knock = loud => { const b = hub.createBuffer(1, 480, 48000), d = b.getChannelData(0); for (let i = 0; i < 480; i++) d[i] = loud * (Math.random() * 2 - 1) * Math.exp(-i / 60); const s = hub.createBufferSource(); s.buffer = b; s.connect(late); s.start(); };
     window.addEventListener('keydown', () => hub && knock(0.3), true); window.addEventListener('keyup', () => hub && knock(0.1), true);` });
   await c.send('Page.navigate', { url: `${origin}/studio/#/play` });
-  await wait(`!!${player}?.timeline`);
+  await wait(`!!${player}?.session?.timeline`);
   await c.evaluate(`window.__pcm = ${JSON.stringify(Buffer.from(pcm.buffer).toString('base64'))}; { const s = ${page}.querySelector('select'); s.value = 'ukulele-picking'; s.dispatchEvent(new Event('change')); }`);
-  await wait(`${player}.timeline.strings.length === 4`);
+  await wait(`${player}.session.timeline.strings.length === 4`);
   await choose('mode', 'Microphone');
   await wait(`/Press Listen, then start from bar 1/.test(${status}) && !!${button('Listen')}`);
 
@@ -91,16 +92,16 @@ try {
     await new Promise(r => setTimeout(r, 480));
   }
   await wait(`/Calibrated/.test(${notice})`);
-  const micLag = await c.evaluate(`${player}.settings.micLag`);
+  const micLag = await c.evaluate(`${player}.session.settings.micLag`);
   console.log(`calibrated by tapping: ${micLag} s with 0.15 s added`);
   assert.ok(Math.abs(micLag - 0.15) < 0.08, `0.15 s was measured as ${micLag}`);
-  assert.equal(await c.evaluate(`${player}.settings.lag`), null, 'the loopback figure was changed too');
+  assert.equal(await c.evaluate(`${player}.session.settings.lag`), null, 'the loopback figure was changed too');
 
   // ── someone plays from the first bar ──────────────────────────────────────
   await click('Listen');
   await wait(`!!${button('Stop listening')} && /Listening. Start from bar 1/.test(${status})`);
   const against = async (bar, seconds) => { const errors = await c.evaluate(`(async () => { const p = ${player}, out = []; for (let i = 0; i < ${seconds * 10}; i++) { await new Promise(r => setTimeout(r, 100));
-    const at = performance.now() / 1000 - window.__began; if (at > 1) out.push(p.view.cursor.beat / ${BPS} - at - ${bar * BAR}); } return out; })()`);
+    const at = performance.now() / 1000 - window.__began; if (at > 1) out.push(p.session.following.cursor.beat / ${BPS} - at - ${bar * BAR}); } return out; })()`);
     const middle = [...errors].sort((a, b) => a - b)[errors.length >> 1], worst = Math.max(...errors.map(Math.abs));
     console.log(`cursor against the player from bar ${bar + 1}: middle ${middle.toFixed(3)} s, worst ${worst.toFixed(3)} s`);
     assert.ok(Math.abs(middle) < 0.1 && worst < 0.35, `the cursor was ${middle} s from the player, ${worst} s at worst`); };
@@ -123,18 +124,25 @@ try {
   // ── a loop is all there is to listen for: playing it again takes the cursor back ──
   // What is still sounding would be heard as the loop's first notes.
   await wait(`/waiting for you/.test(${status})`);
-  await c.evaluate(`${player}.player.setLoopBars({ first: 1, last: 2 })`);
+  // One performance is of the same bars at the same speed: neither can be changed until the listening stops.
+  const tray = `${player}.session.player`, held = `[...${tray}.renderRoot.querySelectorAll('.field.loop button, button.field.rate')].every(b => b.disabled && /microphone is listening/.test(b.title))`;
+  assert.ok(await c.evaluate(held), 'the loop or the rate can be changed while the microphone is listening');
+  await c.evaluate(`${tray}.setLoopBars({ first: 1, last: 2 }); ${tray}.setRate(0.5)`);
+  assert.deepEqual(await c.evaluate(`[${tray}.loop, ${tray}.playback.rate]`), [null, 1], 'the loop or the rate was changed while the microphone was listening');
+  await click('Stop listening');
+  await wait(`!${tray}.renderRoot.querySelector('button.field.rate').disabled && !${tray}.renderRoot.querySelector('.field.loop .toggle').disabled`);
+  await c.evaluate(`${tray}.setLoopBars({ first: 1, last: 2 })`);
+  await click('Listen');
   await wait(`/Listening. Start from bar 2/.test(${status}) && Math.abs(${beat} - 4) < 0.05`);
   await c.evaluate(`window.__play(${BAR}, ${2 * BAR})`);
   await wait(`${beat} > 10`);
   await wait(`performance.now() / 1000 - window.__began > ${2 * BAR - 0.15}`);
   await c.evaluate(`window.__play(${BAR}, ${2 * BAR})`);
   await new Promise(r => setTimeout(r, 2500));
-  const again = await c.evaluate(`({ off: ${beat} / ${BPS} - (performance.now() / 1000 - window.__began) - ${BAR}, bar: ${player}.bar })`);
+  const again = await c.evaluate(`({ off: ${beat} / ${BPS} - (performance.now() / 1000 - window.__began) - ${BAR}, bar: ${player}.session.bar })`);
   console.log(`second time round the loop: ${again.off.toFixed(3)} s from the player, in bar ${again.bar + 1}`);
   assert.ok(Math.abs(again.off) < 0.35, `the cursor did not go back with the loop: ${JSON.stringify(again)}`);
-  assert.equal(await c.evaluate('window.__opened'), 2, 'the loop opened the microphone again');
-  await c.evaluate(`${player}.player.setLoopBars(null)`);
+  assert.equal(await c.evaluate('window.__opened'), 3, 'the loop opened the microphone again');
   await click('Stop listening');
   await wait(`!!${button('Listen')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 

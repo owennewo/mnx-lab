@@ -39,6 +39,8 @@
 // the score, on this page's own document, unsaved edits included, and the bar goes with the reader
 // both ways. The score and the editor stay as they were underneath, and the player is the same one:
 // the tray stays in reach and Follow is played by it, so the place, the loop, the rate and the mix are shared.
+// 2026-12-31: the two are Page and Scroll, and only draw: who plays, who listens and where they are is one session
+// (src/elements/followSession.ts), which outlives a switch between them. Record is the microphone, in either.
 // 2026-12-31: one header for both. View holds Follow's settings while Follow shows (playAlongRows.ts); Edit piece
 // and Keys keep their places there, and go to Edit as Save does. Only Zoom, which is the score's, goes.
 // Every document change arrives through ONE door, `showDocument`, from the
@@ -71,7 +73,9 @@ import { openLocalFile } from '../../../src/importers/localFile.ts';
 import { bindPlayback } from '../../../src/elements/playbackHost.ts';
 import { normalizeDisplayPreferences } from '../../../src/elements/displayDefaults.ts';
 import { documentLyricLineCount } from '../../../src/engine/layout/lyricRuns.ts';
-import type { PlayAlong, PlayAlongSettings, PlayedPerformance } from '../../../src/elements/PlayAlong.ts';
+import type { FollowSession, PlayedPerformance } from '../../../src/elements/followSession.ts';
+import type { PlayAlongSettings } from '../../../src/elements/playAlongSettings.ts';
+import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettings.ts';
 import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
@@ -229,12 +233,19 @@ export class PiecePage extends LitElement {
   @state() private effectiveStaffSp = 1;
   /** Whether the reader left the score focused (the frame's strips hidden) — a per-browser preference. */
   @state() private focused = readFocused();
-  /** To edit, or to follow: the last one used on any piece. */
+  /** The page (`edit`) or the scrolling view (`follow`): the last one used on any piece. */
   @state() private mode: PieceMode = readMode();
-  /** The play-along view's settings; null until its code has loaded. */
-  @state() private followSettings: PlayAlongSettings | null = null;
-  /** The bar Follow opened at, by its place in the performance. */
-  @query('mnx-play-along') private playAlong!: PlayAlong | null;
+  /** How the reader follows. A page is opened to read or edit, so there nobody is playing along yet. */
+  @state() private followSettings: PlayAlongSettings = PiecePage.opening(this.mode, readPlayAlongSettings());
+  /** Who is playing along; null until its code has loaded, which it does when it is first wanted. */
+  @state() private follow: FollowSession | null = null;
+  private followLoading = false;
+  /** Listen as soon as there is somebody to. */
+  private listenNext = false;
+  /** The title as shown, for what a performance's file says. */
+  private heading = '';
+  /** Lets go of the page, which the follower has; and the binding it was given. */
+  private pageLent: { binding: unknown; end: () => void } | null = null;
   @query('mnx-document-viewer') private viewer!: DocumentViewer;
 
   /**
@@ -451,6 +462,41 @@ export class PiecePage extends LitElement {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
+    /* Red while it is on, in either view. */
+    button.record[slot='actions'] {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 6px;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--line);
+      border-radius: 3px;
+      background: transparent;
+      color: var(--ink-3, var(--ink-dim));
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    button.record i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: light-dark(#c4202b, #ff7b80);
+    }
+    button.record:hover { color: var(--ink); }
+    button.record:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    button.record[aria-pressed='true'] {
+      border-color: #b3202a;
+      background: #b3202a;
+      color: #fff;
+    }
+    button.record[aria-pressed='true'] i { background: #fff; }
+    @container (max-width: 560px) {
+      button.record[slot='actions'] { padding: 0 9px; }
+      button.record span { display: none; }
+    }
     /* Keys, after a rule at the end of the frame's tools. What plays and how it
        sounds moved to the tray's Mix field and its panel (2026-10-16). */
     span.rule[slot='actions'] {
@@ -576,7 +622,6 @@ export class PiecePage extends LitElement {
     this.ticker = setInterval(() => { if (this.save) this.now = Date.now(); }, 30_000);
     // The player holds the screen while it sounds; this holds it between takes
     // too, for as long as the reader keeps touching or playing.
-    if (this.mode === 'follow') void this.loadFollow();
     this.awake = activityWakeLock(document, PiecePage.AWAKE_IDLE_MS);
     this.addEventListener('playback-state-changed', this.onPlaybackActivity);
   }
@@ -593,6 +638,8 @@ export class PiecePage extends LitElement {
     void this.flushPrefs();
     ++this.generation;
     this.unfollow?.(); this.unfollow = null; this.cancelPress();
+    this.pageLent?.end(); this.pageLent = null;
+    this.follow?.dispose(); this.follow = null;
     this.binding?.dispose();
     this.binding = null;
     super.disconnectedCallback();
@@ -618,9 +665,10 @@ export class PiecePage extends LitElement {
     }
     if (this.binding && this.doc && (fresh || changed.has('doc'))) this.present(this.doc);
     // The pane, the lock or an older version on screen changed what the keys may do and where the cursor may show.
-    if (this.editor && (changed.has('view') || changed.has('viewing') || changed.has('readOnly')))
+    if (this.editor && (changed.has('view') || changed.has('viewing') || changed.has('readOnly') || changed.has('followSettings')))
       void this.viewer?.updateComplete.then(() => { this.editor?.refresh(); this.restoreLyrics(); });
     this.syncViewerViews();
+    this.syncFollow();
   }
 
   private async load() {
@@ -630,6 +678,8 @@ export class PiecePage extends LitElement {
     void this.flushPrefs();
     const generation = ++this.generation;
     this.unfollow?.(); this.unfollow = null; this.lyricsOpen = false; this.lyricsAt = null;
+    this.pageLent?.end(); this.pageLent = null;
+    this.followSettings = PiecePage.opening(this.mode, this.followSettings);
     this.binding?.dispose(); this.binding = null;
     this.player?.stop();
     if (this.player) this.player.performance = null;
@@ -789,7 +839,7 @@ export class PiecePage extends LitElement {
         this.editorLyrics = !!this.editor?.lyricsOpen;
       },
       onRefused: (intent, reason, context) => this.sayRefused(intent, reason, context),
-      readOnly: () => this.readOnly, suspended: () => !!this.viewing,
+      readOnly: () => this.readOnly, suspended: () => !!this.viewing, playingAlong: () => this.playingAlong,
       // One cursor (core-single-cursor.md): the edit cursor is the playhead.
       playback: this.binding?.cursor
     });
@@ -1111,20 +1161,69 @@ export class PiecePage extends LitElement {
   }
   private readonly densitySteps = () => this.viewer?.densitySteps() ?? null;
 
-  // ── Edit / Follow ───────────────────────────────────────────────────────
+  // ── the page or the scrolling view, and who plays (docs/play-along.md) ───
 
-  private async loadFollow() {
-    try {
-      const { readPlayAlongSettings } = await import('./playAlongSettings.ts');
-      this.followSettings ??= readPlayAlongSettings();
-    } catch (error) {
-      this.error = `Follow could not be opened: ${error instanceof Error ? error.message : String(error)}`;
-      this.setMode('edit');
-    }
+  private static opening(mode: PieceMode, settings: PlayAlongSettings): PlayAlongSettings {
+    return mode === 'edit' && settings.mode !== 'keep-up' ? { ...settings, mode: 'keep-up' } : settings;
   }
-  private async changeFollow(settings: PlayAlongSettings) {
+  /** Somebody other than the tray is followed: the score they play from is not to be edited. */
+  private get playingAlong(): boolean { return this.followSettings.mode !== 'keep-up'; }
+  private async loadFollow() {
+    if (this.followLoading) return;
+    this.followLoading = true;
+    try {
+      const { FollowSession, followOnPage } = await import('./follow.ts');
+      if (!this.isConnected) return;
+      this.followOnPage = followOnPage;
+      const follow = new FollowSession();
+      follow.addEventListener('settings-change', event => this.changeFollow((event as CustomEvent<PlayAlongSettings>).detail));
+      follow.addEventListener('performance-played', event => void this.onPerformance((event as CustomEvent<PlayedPerformance>).detail));
+      this.follow = follow;
+    } catch (error) {
+      this.error = `Playing along could not be opened: ${error instanceof Error ? error.message : String(error)}`;
+      this.listenNext = false;
+      this.followSettings = { ...this.followSettings, mode: 'keep-up' };
+      this.setMode('edit');
+    } finally { this.followLoading = false; }
+  }
+  private followOnPage: typeof import('./follow.ts').followOnPage | null = null;
+  /** Tell whoever plays along what this page has. On the page, keeping up with the tray is what the page does by itself. */
+  private syncFollow() {
+    const active = !!this.doc && !!this.binding && (this.mode === 'follow' || this.playingAlong), { follow } = this;
+    if (!follow) { if (active) void this.loadFollow(); return; }
+    follow.update({
+      active, player: this.player ?? null, document: this.doc?.mnxJson ?? null, settings: this.followSettings,
+      keep: this.snapshot ? whereabouts(this.pieceId, this.heading, this.viewing?.id ?? this.session?.baseRenditionId ?? this.snapshot.piece.canonical_rendition_id ?? null, !this.viewing && !!this.session?.dirty) : null,
+    });
+    const lend = active && this.mode === 'edit' ? this.binding : null;
+    if (lend !== (this.pageLent?.binding ?? null)) {
+      this.pageLent?.end();
+      this.pageLent = lend && { binding: lend, end: this.followOnPage!(follow, lend) };
+    }
+    if (active && this.listenNext) { this.listenNext = false; void follow.play(); }
+  }
+  private changeFollow(settings: PlayAlongSettings) {
+    const was = this.playingAlong, will = settings.mode !== 'keep-up', bar = was ? this.follow?.bar : undefined;
+    if (!was && will && this.mode === 'edit') this.handOver();
     this.followSettings = settings;
-    (await import('./playAlongSettings.ts')).writePlayAlongSettings(settings);
+    writePlayAlongSettings(settings);
+    // The cursor is back: where they had got to.
+    if (was && !will && this.mode === 'edit' && bar !== undefined && bar !== this.barNow) this.goToBar(bar);
+  }
+  /** Record is the microphone, listening: on, it starts from the bar the reader is at. */
+  private toggleRecord() {
+    const on = this.followSettings.mode !== 'microphone';
+    this.listenNext = on;
+    this.changeFollow({ ...this.followSettings, mode: on ? 'microphone' : 'keep-up' });
+  }
+  /** The cursor's place becomes the tray's, and what is half typed is typed. */
+  private handOver() {
+    this.editor?.refresh();
+    this.editor?.closeInspector();
+    // A move the player has not caught up with yet is where whoever plays starts.
+    const bar = this.barNow;
+    // The editor would send it there in a moment, which is too late for whoever starts now.
+    if (!this.binding?.cursor.playing && bar !== this.player?.scorePosition?.ordinal) this.player?.seek(bar);
   }
   /** The bar the reader is at: the playhead while it plays, else where Play would start from the cursor. */
   private get barNow(): number {
@@ -1134,17 +1233,11 @@ export class PiecePage extends LitElement {
   private setMode(mode: PieceMode) {
     if (mode === this.mode) return;
     if (mode === 'follow') {
-      // A half-typed fret is an edit the reader has made: Follow shows it.
-      this.editor?.refresh();
-      this.editor?.closeInspector();
-      // A move the player has not caught up with yet is where Follow opens.
-      const bar = this.barNow;
-      if (!this.binding?.cursor.playing && bar !== this.player?.scorePosition?.ordinal) this.goToBar(bar);
-      void this.loadFollow();
+      if (!this.playingAlong) this.handOver();
     } else {
       // Playing, the playhead is the cursor. Paused in the bar it is in already, the cursor keeps its note.
-      const bar = this.playAlong?.bar ?? this.barNow;
-      if (!this.binding?.cursor.playing && bar !== this.barNow) this.goToBar(bar);
+      const bar = this.follow?.active ? this.follow.bar : this.barNow;
+      if (!this.playingAlong && !this.binding?.cursor.playing && bar !== this.barNow) this.goToBar(bar);
       // The score was out of reach until the frame is uncovered.
       void this.updateComplete.then(() => this.frame?.updateComplete).then(() => { if (this.mode === 'edit' && !this.playOnly) this.viewer?.focus({ preventScroll: true }); });
     }
@@ -1426,6 +1519,7 @@ export class PiecePage extends LitElement {
     const fromDocument = this.touched || !!this.viewing;
     const sidecar = (dimension: string) => this.snapshot?.tags.find(t => t.dimension === dimension && t.origin === 'derived' && (t.source_ref === 'sidecar' || (dimension === 'title' && t.source_ref === 'library-title')))?.shown ?? null;
     const title = this.doc ? (fromDocument ? documentTitle(this.doc.mnxJson) ?? sidecar('title') : this.tag('title')) ?? this.doc.name : '';
+    this.heading = title;
     const artist = this.doc ? (fromDocument ? documentArtist(this.doc.mnxJson) ?? sidecar('artist') : this.tag('artist') ?? documentArtist(this.doc.mnxJson)) ?? '' : '';
     const chip = this.save ? saveChip(this.save, this.now) : null;
     const routing = this.mixOpen && this.doc ? this.hostRouting(this.doc) : null;
@@ -1451,8 +1545,9 @@ export class PiecePage extends LitElement {
         .densitySteps=${this.densitySteps}
         .pads=${!!this.doc}
         .covered=${following}
-        .coverRows=${following && this.followSettings ? playAlongRows(this.followSettings) : null}
-        @row-change=${(e: CustomEvent<PadRowChange>) => { if (this.followSettings) void this.changeFollow(withPlayAlongRow(this.followSettings, e.detail)); }}
+        .coverRows=${following ? playAlongRows(this.followSettings) : null}
+        .extraRows=${this.doc ? playAlongRows(this.followSettings).slice(0, 1) : []}
+        @row-change=${(e: CustomEvent<PadRowChange>) => this.changeFollow(withPlayAlongRow(this.followSettings, e.detail))}
         .staffView=${false}
         .focused=${this.focused}
         .videoDividerPercent=${this.videoDividerPercent}
@@ -1470,10 +1565,13 @@ export class PiecePage extends LitElement {
         ${this.doc
           ? html`<button slot="title-action" class="edit-piece" type="button" aria-label="Edit piece"
               aria-expanded=${this.editOpen} @click=${() => this.openPanel(this.editOpen ? null : 'edit')}>${pencilGlyph}</button>
-            <span slot="actions" class="mode" role="group" aria-label="Mode">
-              ${([['edit', this.playOnly ? 'Score' : 'Edit', this.playOnly ? 'The whole score' : 'The whole score, to read and edit'], ['follow', 'Follow', 'A few bars at a time, with a moving cursor']] as const).map(([mode, word, title]) =>
+            <span slot="actions" class="mode" role="group" aria-label="The score as">
+              ${([['edit', 'Page', this.playOnly ? 'The whole score' : 'The whole score, to read and edit'], ['follow', 'Scroll', 'A few bars at a time, moving under a cursor']] as const).map(([mode, word, title]) =>
                 html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
             </span>
+            <button slot="actions" class="record" type="button" aria-label="Record" aria-pressed=${this.followSettings.mode === 'microphone'}
+              title=${this.followSettings.mode === 'microphone' ? 'Stop recording, and unlock the score' : 'Listen to you play, follow you and keep the recording. The score is locked meanwhile'}
+              @click=${(e: MouseEvent) => { this.toggleRecord(); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}><i aria-hidden="true"></i><span>Record</span></button>
             <span slot="actions" class="rule" aria-hidden="true"></span>
             ${this.snapshot
               ? html`<button slot="actions" class="icon keys" type="button" aria-label="Performances" title="Performances: what you played with the microphone" aria-pressed=${this.performancesOpen} @click=${() => this.openPanel(this.performancesOpen ? null : 'performances')}>
@@ -1526,12 +1624,8 @@ export class PiecePage extends LitElement {
             <button type="button" ?disabled=${this.versionBusy} @click=${() => { this.versionTitle = null; }}>Cancel</button>
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
-        ${following && this.followSettings
-          ? html`<mnx-play-along slot="cover" .player=${this.player} .document=${this.doc!.mnxJson} .settings=${this.followSettings}
-              .keep=${this.snapshot ? whereabouts(this.pieceId, title, this.viewing?.id ?? this.session?.baseRenditionId ?? this.snapshot.piece.canonical_rendition_id ?? null, !this.viewing && !!this.session?.dirty) : null}
-              @performance-played=${(e: CustomEvent<PlayedPerformance>) => void this.onPerformance(e.detail)}
-              @settings-change=${(e: CustomEvent<PlayAlongSettings>) => void this.changeFollow(e.detail)}></mnx-play-along>`
-          : nothing}
+        ${following ? html`<mnx-play-along slot="cover" .session=${this.follow}></mnx-play-along>` : nothing}
+        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .session=${this.follow}></mnx-follow-panel>` : nothing}
         <div class="editor-overlay"></div>
         <mnx-document-viewer
           ?hidden=${!this.doc}
@@ -1557,7 +1651,7 @@ export class PiecePage extends LitElement {
           @mixer-toggle=${() => this.openPanel(this.mixOpen ? null : 'mix')}
           @volume-changed=${(e: CustomEvent<{ volume: number }>) => (this.masterVolume = e.detail.volume)}
           .partMix=${this.partMix} .sampleRate=${soundRate(this.sound)} .auditionNotes=${this.auditionNotes} .sourceControl=${false}
-          .syncEditable=${!!this.snapshot && !following} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
+          .syncEditable=${!!this.snapshot && !following && !this.playingAlong} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
           @playback-position=${(e: CustomEvent<{ sourceId?: string; kind?: string; syncWarning?: string }>) => {
             const { sourceId, kind, syncWarning } = e.detail;
             if (kind !== this.playbackKind) this.playbackKind = kind;
@@ -1587,8 +1681,8 @@ export class PiecePage extends LitElement {
               .client=${this.client}
               .snapshot=${this.snapshot}
               .work=${this.doc.mnxJson._x?.mnxLab?.work}
-              .readOnly=${this.readOnly || !!this.viewing}
-              .readOnlyReason=${this.viewing ? 'This is an older version. Go back to the current one to edit, or make this one current.' : this.playOnly ? 'This device plays. Open the piece on a computer with a keyboard to edit it.' : ''}
+              .readOnly=${this.readOnly || !!this.viewing || this.playingAlong}
+              .readOnlyReason=${this.playingAlong ? 'The score is locked while you play along. Turn Record off, or choose Keep up in View, to edit it.' : this.viewing ? 'This is an older version. Go back to the current one to edit, or make this one current.' : this.playOnly ? 'This device plays. Open the piece on a computer with a keyboard to edit it.' : ''}
               .canDelete=${!!this.snapshot && !!this.session && !this.viewing}
               .canUndo=${!!this.editor?.canUndo}
               .canRedo=${!!this.editor?.canRedo}

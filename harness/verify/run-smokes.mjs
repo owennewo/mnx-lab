@@ -47,7 +47,7 @@ const SMOKES = {
   'play-only': one('studio-play-only-smoke.mjs', STUDIO_LIBRARY), // 11
   // The play-along page: Keep up on the synth, the simulated player, a file and a library piece (docs/play-along.md).
   'play-along': one('play-along-smoke.mjs', STUDIO_LIBRARY), // ~20
-  // The Edit / Follow switch on a piece: the bar, the unsaved edits and the last mode (docs/play-along.md).
+  // The Page / Scroll switch on a piece: the bar, the unsaved edits and the last mode (docs/play-along.md).
   'edit-follow': one('edit-follow-smoke.mjs', STUDIO_LIBRARY), // ~20
   // Loopback: the synth into the real listener and follower, over a wire instead of a room.
   'loopback': one('loopback-smoke.mjs', STUDIO_LIBRARY), // ~30

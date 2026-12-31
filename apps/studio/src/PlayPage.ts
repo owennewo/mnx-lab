@@ -1,6 +1,6 @@
 // #/play, #/play/<piece id> — play along with a piece (docs/play-along.md).
 //
-// The piece page's Follow shows the same view over its live document. This page
+// The piece page's Scroll shows the same view over its live document. This page
 // only reads what is saved: no editor, no save session and no lock, so it can be
 // open beside the piece page.
 // It sits in the piece page's frame, always covered, so the header and its View card are the same.
@@ -15,7 +15,9 @@ import { PASSAGES } from '../../../src/playalong/passages.ts';
 import { compilePerformance } from '../../../src/audio/performance.ts';
 import type { MixLayers, Player } from '../../../src/elements/Player.ts';
 import '../../../src/elements/Player.ts';
-import type { PlayAlongSettings, PlayedPerformance } from '../../../src/elements/PlayAlong.ts';
+import type { PlayedPerformance } from '../../../src/elements/followSession.ts';
+import type { PlayAlongSettings } from '../../../src/elements/playAlongSettings.ts';
+import { FollowSession } from './follow.ts';
 import '../../../src/elements/ScoreFrame.ts';
 import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
@@ -44,6 +46,8 @@ export class PlayPage extends LitElement {
   @state() private settings = readPlayAlongSettings();
   /** What the tray plays: the synth, a click, or neither. For this visit; a piece's own mix is kept with the piece. */
   @state() private layers: MixLayers = DEFAULT_LAYERS;
+  /** Who plays, and where they are. This page has one way to draw it. */
+  private readonly follow = new FollowSession();
   @query('mnx-player') private player!: Player | null;
   private generation = 0;
 
@@ -63,15 +67,28 @@ export class PlayPage extends LitElement {
     if (changed.has('pieceId')) void (this.pieceId === null ? this.openPassage(this.chosen === FILE ? PASSAGES[0]!.id : this.chosen) : this.openPiece(this.pieceId));
   }
 
-  /** The tray plays the same document the view shows. */
+  constructor() {
+    super();
+    this.follow.addEventListener('settings-change', event => this.keep((event as CustomEvent<PlayAlongSettings>).detail));
+    this.follow.addEventListener('performance-played', event => void keepPerformance(this.client, (event as CustomEvent<PlayedPerformance>).detail));
+  }
+  connectedCallback() { super.connectedCallback(); if (this.hasUpdated) this.requestUpdate(); }
+  disconnectedCallback() { this.follow.dispose(); super.disconnectedCallback(); }
   protected updated(changed: PropertyValues<this>) {
+    this.playDocument(changed);
+    this.follow.update({
+      active: !!this.document && !!this.player, player: this.player, document: this.document, settings: this.settings,
+      keep: this.pieceId === null ? null : whereabouts(this.pieceId, this.name, this.rendition, false),
+    });
+  }
+  /** The tray plays the same document the view shows. */
+  private playDocument(changed: PropertyValues<this>) {
     if (!(changed as Map<string, unknown>).has('document') || !this.player || !this.document) return;
     const compiled = compilePerformance(this.document);
     this.player.documentId = `play-${this.generation}`;
     this.player.document = this.document;
     this.player.writtenBarDurations = compiled.ok ? compiled.writtenBarDurations : undefined;
     this.player.performance = compiled.ok ? compiled.performance : null;
-    this.requestUpdate();
   }
 
   /** One score at a time: an answer that arrives after another was asked for is dropped. */
@@ -140,10 +157,8 @@ export class PlayPage extends LitElement {
         ${this.error ? html`<div class="notice" role="alert"><p>Could not open this score. ${this.error}</p></div>` : nothing}
         ${this.loading && !this.document ? html`<p class="notice" role="status">Loading…</p>` : nothing}
         ${this.document
-          ? html`<mnx-play-along slot="cover" .player=${this.player} .document=${this.document} .settings=${this.settings}
-              .keep=${this.pieceId === null ? null : whereabouts(this.pieceId, this.name, this.rendition, false)}
-              @performance-played=${(e: CustomEvent<PlayedPerformance>) => void keepPerformance(this.client, e.detail)}
-              @settings-change=${(e: CustomEvent<PlayAlongSettings>) => this.keep(e.detail)}></mnx-play-along>
+          ? html`<mnx-play-along slot="cover" .session=${this.follow}></mnx-play-along>
+              <mnx-follow-panel slot="playing" .session=${this.follow}></mnx-follow-panel>
               <mnx-player slot="player" .sourceControl=${false} .layers=${this.layers} @layers-change=${(e: CustomEvent<MixLayers>) => (this.layers = e.detail)}></mnx-player>`
           : nothing}
       </mnx-score-frame>

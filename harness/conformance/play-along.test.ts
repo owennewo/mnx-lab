@@ -15,6 +15,8 @@ import { KeepUp, playerEstimate } from '../../src/playalong/keepUp.ts';
 import { leftHand, type HeldNote } from '../../src/playalong/hand.ts';
 import { BOX_GAP, Layout } from '../../src/playalong/layout.ts';
 import { CursorMotion } from '../../src/playalong/motion.ts';
+import { Following } from '../../src/playalong/following.ts';
+import { litAt } from '../../src/playalong/lit.ts';
 import { bendLabel } from '../../src/playalong/painter.ts';
 import { PASSAGES } from '../../src/playalong/passages.ts';
 import { TrackingFollower } from '../../src/follow/trackingFollower.ts';
@@ -45,6 +47,37 @@ function score(measures: { global?: Item; content: Item[] }[], tuned: unknown[] 
 }
 const time = (count: number, unit: number) => ({ time: { count, unit } });
 
+describe('a place on the page', () => {
+  it('is the notes and rests there, on the pass they are played', () => {
+    const { performance, document } = read(score([
+      { global: { ...time(3, 4), repeatStart: {}, repeatEnd: { times: 2 } }, content: [quarter(1, 'E', 4), rest('quarter'), quarter(2, 'C', 4)] },
+    ]));
+    const lit = litAt(performance, document), notes = performance.written.filter(w => w.ordinal === 1).map(w => w.noteKey);
+    expect(lit(0).map(n => n.ordinal)).toEqual([0]);
+    expect(lit(3)).toEqual([{ noteKey: notes[0], ordinal: 1 }]);
+    // Up to where the next begins, and a cursor a hair short of it is there.
+    expect(lit(3.9)).toEqual([{ noteKey: notes[0], ordinal: 1 }]);
+    expect(lit(4.5)).toHaveLength(1);
+    expect(notes).not.toContain(lit(4.5)[0]!.noteKey);
+    expect(lit(4.995)).toEqual([{ noteKey: notes[1], ordinal: 1 }]);
+    expect(lit(6)).toEqual([]);
+  });
+  it('starts afresh with nothing heard, and forgets what lies ahead of a player who went back', () => {
+    const { timeline } = read(score([{ global: time(4, 4), content: [1, 1, 1, 1].map(s => quarter(s, 'E', 4)) }])), following = new Following();
+    const at = (beat: number, now: number, ids: string[]): Estimate => ({ audioTime: now, phase: 'following', stopped: 0,
+      places: [{ beat, from: beat, to: beat, probability: 1, beatsPerSecond: 1 }], notes: ids.map(id => ({ id, result: 'heard' as const, at: now })) });
+    following.frame(timeline, 1, 0.02);
+    following.receive(at(3, 1, timeline.notes.map(n => n.id)));
+    following.frame(timeline, 1, 0.02);
+    expect(following.marks.size).toBe(4);
+    following.receive(at(1, 2, []));
+    following.frame(timeline, 2, 0.02);
+    expect([...following.marks.keys()]).toEqual(timeline.notes.slice(0, 2).map(n => n.id));
+    const { starts } = following;
+    following.place(2);
+    expect([following.marks.size, following.cursor.beat, following.starts]).toEqual([0, 2, starts + 1]);
+  });
+});
 describe('the timeline', () => {
   it('writes repeats out: each pass is its own place, with its own notes', () => {
     const { timeline } = read(score([

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Personal operator tool: find what was played with the microphone in Follow, and
+// Personal operator tool: find what was played with Record on, and
 // get it out to see why the follower did what it did (docs/play-along.md).
 //
 //   npm run performances -- --list [--piece <part of its title or its id>]

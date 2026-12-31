@@ -1,5 +1,5 @@
-// What is played with the microphone in Follow, on its way to the library (docs/play-along.md).
-import type { PlayedPerformance } from '../../../src/elements/PlayAlong.ts';
+// What is played with Record on, on its way to the library (docs/play-along.md).
+import type { PlayedPerformance } from '../../../src/elements/followSession.ts';
 import type { LibraryClient } from '../../../src/storage/libraryClient.ts';
 import { PerformanceOutbox, indexedDbPerformances } from '../../../src/storage/performanceOutbox.ts';
 import { BUILD } from './build.ts';

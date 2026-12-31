@@ -82,6 +82,9 @@ import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoom
  * player, a side panel and the video stay in reach: whatever covers the score is played by the
  * same player. Both strips show even when focused, since they hold the way back and Play.
  *
+ * What a host says about whoever is playing along goes over the player (slot `playing`), focused or not,
+ * and adds its row to the score's own card (`extraRows`, changed by `row-change` too).
+ *
  * The progress line reads the slotted `<mnx-player>`: its
  * `playback-state-changed` frames bubble through the frame. The player is the
  * host's — the frame never creates one — so the binding the host already made
@@ -154,6 +157,8 @@ export class ScoreFrame extends LitElement {
   @property({ type: Boolean, reflect: true }) covered = false;
   /** What View offers while the score is covered: the settings of what covers it. */
   @property({ attribute: false }) coverRows: PadRow[] | null = null;
+  /** What View offers after the score's own settings, while it is not covered. */
+  @property({ attribute: false }) extraRows: PadRow[] = [];
   /** A shortcut the host binds to the same toggle, printed in the mark's tooltip. */
   @property({ attribute: 'focus-shortcut' }) focusShortcut = '';
   /** True while the mark's own focusing holds the browser fullscreen. */
@@ -1132,6 +1137,7 @@ export class ScoreFrame extends LitElement {
                         .spacingMode=${this.spacingMode}
                         .theme=${this.theme}
                         .rows=${this.covered ? this.coverRows ?? [] : null}
+                        .extraRows=${this.covered ? [] : this.extraRows}
                       ></mnx-settings-pad>
                     </div>`
                   : nothing}
@@ -1183,6 +1189,7 @@ export class ScoreFrame extends LitElement {
           <slot name="side"></slot>
         </div>
       </div>
+      <slot name="playing"></slot>
       ${this.focused && !this.covered ? nothing : this.bottomStrip()}
       </div>
       <!-- The player is the host's light-DOM child in both poses: unmounting
