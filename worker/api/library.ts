@@ -1,10 +1,12 @@
 // Personal operator API. All library paths authenticate before reading a body or storage.
-import { Hono } from 'hono';
+import { Hono, type Context } from 'hono';
 import type { Env } from '../env.ts';
 import { parseMnx } from '../library/tags.ts';
 import { Library, LibraryError, pieceIdFor, type Json, type PieceWrite, type PieceSort, type RenditionInput, type RecordingInput, type DerivedTag } from '../library/index.ts';
+import type { AudioRange } from '../library/audioRange.ts';
 import { accessIdentity, AccessError, type LibraryUser } from '../library/access.ts';
 
+import { Performances } from '../library/performances.ts';
 import { RecordingManager, type RecordingChange } from '../library/recordings.ts';
 
 export const INGEST_OWNER = 'operator';
@@ -76,7 +78,7 @@ library.use('*', async (c, next) => {
     return c.json({ error: status === 403 ? 'User is not permitted' : 'Authentication required' }, status);
   }
   // A browser write is a same-origin fetch with a JSON body; a cross-site form cannot say that.
-  const audioUpload = c.req.method === 'PUT' && /^\/api\/library\/uploads\/studio-[0-9a-f-]{36}$/.test(c.req.path) && c.req.header('Content-Type') === 'application/octet-stream' && c.req.header('X-Recording-Upload') === '1';
+  const audioUpload = c.req.method === 'PUT' && /^\/api\/library\/(?:uploads\/studio-|pieces\/[^/]+\/performances\/)[0-9a-f-]{36}$/.test(c.req.path) && c.req.header('Content-Type') === 'application/octet-stream' && (c.req.header('X-Recording-Upload') === '1' || !!c.req.header('X-Performance'));
   if (!machine && c.req.header('Origin') && c.req.header('Origin') !== new URL(c.req.url).origin) return c.json({ error: 'Same-origin writes only' }, 403);
   if (!machine && !audioUpload && c.req.method !== 'GET' && c.req.method !== 'HEAD' && !(c.req.header('Content-Type') ?? '').startsWith('application/json')) {
     return c.json({ error: 'Writes are JSON' }, 415);
@@ -102,6 +104,13 @@ library.get('/ingest/studio/renditions/:id', async c => {
   c.header('Content-Type', 'application/octet-stream'); c.header('X-Content-Type-Options', 'nosniff');
   c.header('X-Library-Format', rendition.format); c.header('X-Library-Sha256', rendition.sha256);
   return c.body(object.body);
+});
+// The operator's way to what was played, to find out why the follower did what it did (tools/performances.mjs).
+library.get('/ingest/studio/performances', async c => c.json({ performances: await performances(c).latest(INGEST_OWNER) }));
+library.get('/ingest/studio/performances/:id', async c => {
+  const { body } = await performances(c).read(INGEST_OWNER, c.req.param('id'));
+  c.header('Content-Type', 'audio/flac'); c.header('X-Content-Type-Options', 'nosniff');
+  return c.newResponse(body as unknown as ReadableStream | null);
 });
 library.get('/ingest/:sourceId', async c => {
   const lib = new Library(c.env.LIBRARY_DB, c.env.LIBRARY_BUCKET);
@@ -453,18 +462,43 @@ library.get('/renditions/:id', async c => {
 // Native audio sends Range and same-origin Access cookies. Every request checks
 // membership/ownership, including HEAD; neither private keys nor signed blob URLs
 // are exposed. If-Range requests receive a full response (no validators advertised).
-library.on(['GET', 'HEAD'], '/recordings/:id/audio', async c => {
-  const { recording, range, body } = await reader(c).readRecording(c.get('libraryUser').id, c.req.param('id'), {
-    head: c.req.method === 'HEAD', range: c.req.header('If-Range') ? undefined : c.req.header('Range'),
-  });
+function sound(c: Context, range: AudioRange, bytes: number | null, mime: string, body: unknown) {
   c.header('Accept-Ranges', 'bytes');
   c.header('X-Content-Type-Options', 'nosniff');
-  c.header('Content-Type', recording.mime && /^audio\/[a-z0-9.+-]+$/i.test(recording.mime) ? recording.mime : 'application/octet-stream');
+  c.header('Content-Type', mime);
   c.header('Content-Disposition', 'inline');
   c.header('Content-Length', String(range.length));
-  if (range.status === 416) c.header('Content-Range', `bytes */${recording.bytes}`);
-  if (range.status === 206) c.header('Content-Range', `bytes ${range.offset}-${range.offset + range.length - 1}/${recording.bytes}`);
-  return c.newResponse(body, range.status);
+  if (range.status === 416) c.header('Content-Range', `bytes */${bytes}`);
+  if (range.status === 206) c.header('Content-Range', `bytes ${range.offset}-${range.offset + range.length - 1}/${bytes}`);
+  return c.newResponse(body as ReadableStream | null, range.status);
+}
+const ranged = (c: Context) => ({ head: c.req.method === 'HEAD', range: c.req.header('If-Range') ? undefined : c.req.header('Range') });
+library.on(['GET', 'HEAD'], '/recordings/:id/audio', async c => {
+  const { recording, range, body } = await reader(c).readRecording(c.get('libraryUser').id, c.req.param('id'), ranged(c));
+  return sound(c, range, recording.bytes, recording.mime && /^audio\/[a-z0-9.+-]+$/i.test(recording.mime) ? recording.mime : 'application/octet-stream', body);
+});
+
+// What was played with the microphone in Follow. Not an edit of the piece, so its revision has no part in it.
+function performances(c: { env: Env }) { return new Performances(c.env.LIBRARY_DB, c.env.LIBRARY_BUCKET); }
+library.get('/pieces/:piece/performances', async c => c.json({ performances: await performances(c).list(c.get('libraryUser').id, c.req.param('piece')) }));
+library.put('/pieces/:piece/performances/:id', async c => {
+  if (c.req.header('Content-Type') !== 'application/octet-stream') return c.json({ error: 'Expected the sound of a performance.' }, 415);
+  let said: Record<string, unknown>;
+  try { said = object(JSON.parse(c.req.header('X-Performance') ?? '')); } catch { invalid('Expected what the performance is.'); }
+  await performances(c).add(c.get('libraryUser').id, c.req.param('piece'), c.req.param('id'), { sha256: text(said.sha256), played_at: text(said.played_at),
+    duration_s: Number(said.duration_s), rendition_id: nullable(said.rendition_id), bytes: Number(c.req.header('Content-Length')) }, c.req.raw.body);
+  return c.json({ ok: true });
+});
+library.patch('/performances/:id', async c => {
+  const { pinned } = await body(c);
+  if (typeof pinned !== 'boolean') invalid('Say whether it is pinned.');
+  await performances(c).pin(c.get('libraryUser').id, c.req.param('id'), pinned);
+  return c.json({ ok: true });
+});
+library.delete('/performances/:id', async c => { await performances(c).remove(c.get('libraryUser').id, c.req.param('id')); return c.body(null, 204); });
+library.on(['GET', 'HEAD'], '/performances/:id/audio', async c => {
+  const { row, range, body } = await performances(c).read(c.get('libraryUser').id, c.req.param('id'), ranged(c));
+  return sound(c, range, row.bytes, 'audio/flac', body);
 });
 
 // Browser recording authoring. The raw upload requires a non-simple header and

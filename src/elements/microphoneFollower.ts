@@ -1,7 +1,8 @@
 /** The follower with a microphone for ears: opens it, and hands back estimates on the page's clock (`performance.now()`, in seconds). */
 import { Microphone } from '../audio/native/microphone.ts';
 import type { Estimate, HeardNote, Start } from '../follow/contract.ts';
-import type { ListenerMessage, ListenerReply } from '../follow/listener.worker.ts';
+import type { Kept, ListenerMessage, ListenerReply } from '../follow/listener.worker.ts';
+import type { Whereabouts } from '../follow/performanceLog.ts';
 
 export interface MicrophoneFollowerEvents {
   estimate(estimate: Estimate): void;
@@ -11,35 +12,45 @@ export interface MicrophoneFollowerEvents {
   level(db: number): void;
   /** It has stopped listening, and why. */
   stopped(reason: string): void;
+  /** After it is closed, if it was asked to keep what was played and that was long enough to be a performance. */
+  kept?(performance: Kept): void;
 }
 
 /** What a follower is told and no more: the page's own notes carry fingerings and the rest. */
 const plain = ({ score: { notes, bars, end, tempo }, from, bpm }: Start): Start =>
   ({ from, bpm, score: { bars, end, tempo, notes: notes.map(({ id, beat, duration, midi, faint }) => ({ id, beat, duration, midi, faint })) } });
 
+/** Seconds to wait for what was kept: a long one still has its last sound to go through. */
+const HANDOVER = 20;
+
 export class MicrophoneFollower {
   private microphone: Microphone | null = null;
   private closed = false;
   /** Starts asked for since the first: estimates that answer an earlier one are out of date. */
   private turn = 0;
-  private constructor(private readonly worker: Worker) {}
+  /** Where the cursor was, and when, while something is kept. */
+  private readonly shown: [number, number][] = [];
+  private constructor(private readonly worker: Worker, private readonly keeping: boolean) {}
   private send(message: ListenerMessage, transfer: Transferable[] = []) { this.worker.postMessage(message, transfer); }
   /** Follow again from another bar or at another tempo, as if from the beginning. The microphone stays open. */
   restart(start: Start) {
     this.turn++;
     this.send({ again: plain(start) });
   }
+  /** Where the cursor is on the screen, for what is kept: ten times a second is enough. */
+  show(time: number, beat: number) { if (this.keeping && time - (this.shown.at(-1)?.[0] ?? -1) >= 0.1) this.shown.push([time, beat]); }
   /** The browser is removing what the speakers play. */
   get cancelsEcho() { return this.microphone?.cancelsEcho ?? false; }
 
-  /** From a user gesture. `lag`: seconds sound arrives late beyond what the browser says (calibration.ts). Resolves when it is listening; rejects with something to tell the person. */
-  static async open(start: Start, lag: number, on: MicrophoneFollowerEvents): Promise<MicrophoneFollower> {
-    const worker = new Worker(new URL('../follow/listener.worker.ts', import.meta.url), { type: 'module' }), self = new MicrophoneFollower(worker), { port1, port2 } = new MessageChannel();
+  /** From a user gesture. `lag`: seconds sound arrives late beyond what the browser says (calibration.ts). `keep`: keep what is played, and what to say of it. Resolves when it is listening; rejects with something to tell the person. */
+  static async open(start: Start, lag: number, on: MicrophoneFollowerEvents, keep: Whereabouts | null = null): Promise<MicrophoneFollower> {
+    const worker = new Worker(new URL('../follow/listener.worker.ts', import.meta.url), { type: 'module' }), self = new MicrophoneFollower(worker, keep !== null), { port1, port2 } = new MessageChannel();
     let listening = false;
     const ready = new Promise<void>((resolve, reject) => {
       const fail = (message: string) => { if (listening) { if (!self.closed) { self.close(); on.stopped(message); } } else reject(new Error(message)); };
       worker.onmessage = (event: MessageEvent<ListenerReply>) => {
         const reply = event.data;
+        if ('kept' in reply) { worker.terminate(); if (reply.kept) on.kept?.(reply.kept); return; }
         if (self.closed) return;
         if ('estimate' in reply) { if (reply.turn !== self.turn) return; on.estimate(reply.estimate); on.heard?.(reply.heard); }
         else if ('level' in reply) on.level(reply.level);
@@ -48,7 +59,7 @@ export class MicrophoneFollower {
       };
       worker.onerror = event => { event.preventDefault(); fail(`Listening failed: ${event.message || 'the listener could not be loaded'}`); };
       // The model loads while the person is asked about the microphone.
-      self.send({ start: plain(start), port: port2, origin: performance.timeOrigin }, [port2]);
+      self.send({ start: plain(start), port: port2, origin: performance.timeOrigin, keep }, [port2]);
       Microphone.open(port1, () => fail('The microphone was disconnected.')).then(microphone => {
         self.microphone = microphone;
         if (self.closed) microphone.close();
@@ -59,8 +70,11 @@ export class MicrophoneFollower {
     return self;
   }
   close() {
+    if (this.closed) return;
     this.closed = true;
-    this.worker.terminate();
     this.microphone?.close();
+    if (!this.keeping) { this.worker.terminate(); return; }
+    this.send({ finish: this.shown });
+    setTimeout(() => this.worker.terminate(), HANDOVER * 1000);
   }
 }

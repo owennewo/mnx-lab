@@ -17,6 +17,7 @@
 import { LitElement, css, html, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { LibraryClient, type LibrarySort } from '../../../src/storage/libraryClient.ts';
+import { sendWaitingPerformances } from './performances.ts';
 import { loadSession, signIn, type Session } from './session.ts';
 import { nextTheme, readTheme, resolvedTheme, setTheme, themeGlyph, type ThemeSetting } from './theme.ts';
 import { BUILD, COMMIT } from './build.ts';
@@ -257,6 +258,7 @@ export class StudioApp extends LitElement {
     this.stopWatch = watchDeploy(commit => (this.newerCommit = commit));
     void loadSession(this.client).then(session => {
       this.session = session;
+      if (session.kind === 'signed-in') void sendWaitingPerformances(this.client);
       if (session.kind === 'not-permitted' && this.route.page !== 'not-permitted') location.hash = '#/not-permitted';
     });
   }

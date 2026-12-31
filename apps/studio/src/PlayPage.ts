@@ -15,11 +15,12 @@ import { PASSAGES } from '../../../src/playalong/passages.ts';
 import { compilePerformance } from '../../../src/audio/performance.ts';
 import type { MixLayers, Player } from '../../../src/elements/Player.ts';
 import '../../../src/elements/Player.ts';
-import type { PlayAlongSettings } from '../../../src/elements/PlayAlong.ts';
+import type { PlayAlongSettings, PlayedPerformance } from '../../../src/elements/PlayAlong.ts';
 import '../../../src/elements/ScoreFrame.ts';
 import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import { libraryReturnHref, pieceHref, returnToLibrary } from './StudioApp.ts';
+import { keepPerformance, whereabouts } from './performances.ts';
 import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettings.ts';
 import { DEFAULT_LAYERS, writeMode } from './scorePreferences.ts';
 import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
@@ -34,6 +35,8 @@ export class PlayPage extends LitElement {
   @property({ attribute: false }) pieceId: string | null = null;
   @state() private document: MnxStructure | null = null;
   @state() private name = '';
+  /** The version of the library piece that is showing. */
+  private rendition: string | null = null;
   @state() private chosen = PASSAGES[0]!.id;
   @state() private loading = true;
   @state() private error = '';
@@ -92,8 +95,9 @@ export class PlayPage extends LitElement {
   }
   private openPiece(id: string) {
     return this.open(async () => {
-      const { bytes, filename } = await this.client.canonical(id);
+      const { bytes, filename, renditionId } = await this.client.canonical(id);
       const opened = await openLocalFile(new File([bytes], filename));
+      this.rendition = renditionId ?? null;
       return { document: opened.document, name: documentTitle(opened.document) ?? opened.name };
     });
   }
@@ -137,6 +141,8 @@ export class PlayPage extends LitElement {
         ${this.loading && !this.document ? html`<p class="notice" role="status">Loading…</p>` : nothing}
         ${this.document
           ? html`<mnx-play-along slot="cover" .player=${this.player} .document=${this.document} .settings=${this.settings}
+              .keep=${this.pieceId === null ? null : whereabouts(this.pieceId, this.name, this.rendition, false)}
+              @performance-played=${(e: CustomEvent<PlayedPerformance>) => void keepPerformance(this.client, e.detail)}
               @settings-change=${(e: CustomEvent<PlayAlongSettings>) => this.keep(e.detail)}></mnx-play-along>
               <mnx-player slot="player" .sourceControl=${false} .layers=${this.layers} @layers-change=${(e: CustomEvent<MixLayers>) => (this.layers = e.detail)}></mnx-player>`
           : nothing}

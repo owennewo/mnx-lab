@@ -46,6 +46,7 @@ npm run build              # check:static (validators + boundaries + tsc app+wor
 npm run typecheck:harness  # the harness part alone (tsc over harness/; worker/ is judged by tsc -p worker)
 npm run build:lib          # the mnx-lab library face → dist/lib
 npm run build:embed        # the embed face → dist/embed/mnx-lab.js
+npm run performances -- --latest --piece <title> --out <dir>   # what the owner last played in Follow: sound + follower log (docs/play-along.md, Performances)
 npm run smoke:lib          # npm pack → install → render SVG in Node via mnx-lab/engine
 npm run deploy             # build + wrangler deploy (mnx-lab.totai.uk)
 ```
