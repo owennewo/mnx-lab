@@ -76,7 +76,7 @@ import { documentLyricLineCount } from '../../../src/engine/layout/lyricRuns.ts'
 import type { FollowSession, PlayedPerformance } from '../../../src/elements/followSession.ts';
 import type { PlayAlongSettings } from '../../../src/elements/playAlongSettings.ts';
 import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettings.ts';
-import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
+import { CALIBRATE, followRows, playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
 import type { RecordingSource } from '../../../src/audio/playbackBackend.ts';
@@ -1546,8 +1546,8 @@ export class PiecePage extends LitElement {
         .pads=${!!this.doc}
         .covered=${following}
         .coverRows=${following ? playAlongRows(this.followSettings) : null}
-        .extraRows=${this.doc ? playAlongRows(this.followSettings).slice(0, 1) : []}
-        @row-change=${(e: CustomEvent<PadRowChange>) => this.changeFollow(withPlayAlongRow(this.followSettings, e.detail))}
+        .extraRows=${this.doc ? followRows(this.followSettings) : []}
+        @row-change=${(e: CustomEvent<PadRowChange>) => { if (e.detail.key === CALIBRATE) void this.follow?.calibrate(); else this.changeFollow(withPlayAlongRow(this.followSettings, e.detail)); }}
         .staffView=${false}
         .focused=${this.focused}
         .videoDividerPercent=${this.videoDividerPercent}
@@ -1570,7 +1570,7 @@ export class PiecePage extends LitElement {
                 html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
             </span>
             <button slot="actions" class="record" type="button" aria-label="Record" aria-pressed=${this.followSettings.mode === 'microphone'}
-              title=${this.followSettings.mode === 'microphone' ? 'Stop recording, and unlock the score' : 'Listen to you play, follow you and keep the recording. The score is locked meanwhile'}
+              title=${this.followSettings.mode === 'microphone' ? 'Stop recording, and unlock the score' : 'Listen to you play, follow you, and keep the recording for 30 days. The score is locked meanwhile'}
               @click=${(e: MouseEvent) => { this.toggleRecord(); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}><i aria-hidden="true"></i><span>Record</span></button>
             <span slot="actions" class="rule" aria-hidden="true"></span>
             ${this.snapshot

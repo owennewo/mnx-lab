@@ -34,8 +34,10 @@ The switch is in the piece's header. The last one used opens the next piece, whi
 - **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: who plays (Keep up,
   Microphone, Loopback, Simulated) and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
   ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
-- **What is said about whoever plays** (`<mnx-follow-panel>`: the words, the tempos, the microphone's level, Calibrate, the
-  simulated player's buttons) is over the footer in both.
+- **What is said about whoever plays** (`<mnx-follow-panel>`: the tempos, and for Loopback and the simulated
+  player the words and buttons) is over the footer in both. With the microphone there is nothing there until it listens, and then only
+  the tempos: the score shows where they are. If five seconds pass without a sound, that is said in the place of their tempo.
+- **Calibrate** is a row of the View card, while something listens.
 
 ### On the page
 
@@ -260,6 +262,9 @@ That number includes the speakers' delay as well as the microphone's. Someone pl
 speakers in the way, so Microphone mode has its own **Calibrate**: tap any key ten times. The browser says when
 each key went down and `TapDetector` when it was heard, which leaves the microphone's delay, and the
 few milliseconds a keyboard takes. The two numbers are kept apart.
+It moves the cursor and what is lit by that much and nothing else: which notes are heard, and where in the score
+they put the player, come from the times between them. A few hundredths of a second cannot be seen, so it is
+worth doing for a microphone that is slow (Bluetooth, for one), and nothing asks for it.
 
 ## The simulated player
 

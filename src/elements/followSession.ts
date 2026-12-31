@@ -72,10 +72,12 @@ const TAPPED = ['keydown', 'keyup', 'pointerdown'] as const;
 const lower = (label: string) => label[0]!.toLowerCase() + label.slice(1);
 /** Seconds the last frames of a fade are drawn for after everything has stopped. */
 const LINGER = 2;
-/** Quieter than this (dB) while the synth plays, the microphone is not hearing it. */
+/** Quieter than this (dB), the microphone is hearing nothing. */
 const UNHEARD = -65;
 /** Seconds of playing before saying so, or that no notes are recognised. */
 const HEARING_TAKES = 3;
+/** Seconds without a sound before saying so of somebody at the microphone, who may only be getting ready. */
+const SILENCE_TAKES = 5;
 
 /**
  * Events: `change`, when what it says or shows in words has changed; `settings-change` (`PlayAlongSettings`), when
@@ -105,6 +107,10 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   auto = true;
   /** How loud the microphone is, in dB, while it is listening. */
   level: number | null = null;
+  /** Listening, and there has been no sound to speak of for a while: the wrong microphone, or a muted one. */
+  silent = false;
+  /** When it last heard something, on the page's clock. */
+  private soundAt = 0;
   /** Why it is not listening, or a caution about it. */
   notice = '';
   /** Measuring how late the synth, or the microphone, is heard. */
@@ -134,7 +140,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   /** Where each note of the score is, made when first wanted. */
   private beats: Map<string, Beat> | null = null;
   /** The microphone and the listener are being got ready. */
-  private opening = false;
+  opening = false;
   /** Loopback: seconds the synth has played since listening began, the loudest it has been heard, and how far off the cursor is, in seconds, eased. */
   private hearing = { played: 0, loudest: -Infinity, off: 0 };
   /** The simulated player's own time, which stands still while it is paused. */
@@ -167,8 +173,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
   /** Tell the views in words, if there is news. */
   private say() {
-    const { timeline, bpm, played, problem, playing, loading, counting, status, halted, auto, level, notice, settings } = this;
-    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, level && Math.round(level), notice, !!this.calibration, !!this.aim, settings]);
+    const { timeline, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, settings } = this;
+    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings]);
     if (said === this.said) return;
     this.said = said;
     this.dispatchEvent(new Event('change'));
@@ -322,7 +328,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     try {
       const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
         estimate: (estimate, heard) => { if (mine()) { this.receive(estimate); if (this.ending?.over(estimate, heard)) this.finish(); this.wake(); } },
-        level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
+        level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); if (db > UNHEARD) this.soundAt = performance.now() / 1000; } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
         kept: performance => { if (where) this.dispatchEvent(new CustomEvent<PlayedPerformance>('performance-played', { detail: { ...performance, where } })); },
       }, where);
@@ -330,6 +336,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
       this.microphone = microphone;
       this.expectEnd();
       this.opening = false;
+      this.soundAt = performance.now() / 1000;
       if (microphone.cancelsEcho && this.settings.mode === 'loopback') this.notice = 'This browser is taking the speakers’ sound out of the microphone, so the follower may hear little.';
       this.hearing = { played: 0, loudest: -Infinity, off: 0 };
       this.following.place(from);
@@ -363,6 +370,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.microphone?.close();
     this.microphone = null;
     this.level = null;
+    this.silent = false;
   }
   private unmeasure() { this.measured = new PlayingTempo(); this.played = null; }
   /** What a follower says: to the picture, and the notes it heard to the measure of their tempo. */
@@ -605,6 +613,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     // A paused simulation stands still, cursor and all.
     if (this.tray || (this.playing && !this.opening)) following.frame(timeline, time, dt);
     if (this.playing && !this.opening) this.microphone?.show(now, following.cursor.beat);
+    this.silent = this.microphone !== null && now - this.soundAt > SILENCE_TAKES;
     this.status = this.describe();
     this.remark = !/^(Bar|Counting) /.test(this.status);
     this.offer();
@@ -636,7 +645,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     if (this.calibration) return this.taps === null ? 'Getting the microphone ready…'
       : this.taps < TapCalibration.taps ? `Tap any key ${TapCalibration.taps} times, about once a second, so the microphone hears it. ${this.taps} so far.` : 'Working it out…';
     if (this.opening) return 'Getting the microphone ready…';
-    if (!this.playing) return `Press Listen, then start from ${lower(bar)}.${this.settings.micLag === null ? ' Calibrate once for the best timing.' : ''}${this.keep ? ' What you play is saved for 30 days.' : ''}`;
+    if (!this.playing) return `Press Listen, then start from ${lower(bar)}.`;
     return this.following.cursor.waiting ? `Listening. Start from ${lower(bar)} when you are ready.` : `${bar}. The cursor is ${this.sureness()}.`;
   }
 

@@ -66,6 +66,8 @@ export interface PadRow {
   value: string;
   /** Not the default: the value takes the accent. */
   changed?: boolean;
+  /** Something to do rather than something to choose: a press asks for `value`, and there is no other. */
+  action?: boolean;
 }
 /** What `row-change` says: a host's row, and what was chosen. */
 export interface PadRowChange { key: string; value: string }
@@ -387,7 +389,17 @@ export class SettingsPad extends LitElement {
     `;
   }
 
-  private readonly hostRow = (r: PadRow) => this.row(r.key, r.label, r.choices, r.value, value => this.emitRow(r.key, value), r.changed);
+  private readonly hostRow = (r: PadRow) => r.action ? this.actionRow(r) : this.row(r.key, r.label, r.choices, r.value, value => this.emitRow(r.key, value), r.changed);
+  private actionRow({ key, label, choices, value }: PadRow) {
+    const { word } = choices.find(choice => choice.value === value)!;
+    return html`
+      <div class="cell lbl">${label}</div>
+      <div class="cell control">
+        <button type="button" class="field" data-row=${key} title=${`${label}: ${word}`} aria-label=${`${label}: ${word}`}
+          @click=${() => this.emitRow(key, value)}><span class="word">${word}</span></button>
+      </div>
+    `;
+  }
   // ── rows ────────────────────────────────────────────────────────────────
 
   /**

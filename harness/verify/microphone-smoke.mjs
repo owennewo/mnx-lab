@@ -12,7 +12,7 @@ import fs from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import assert from 'node:assert/strict';
-import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
+import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView, pressInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 import { createServer } from 'vite';
 import { render } from '../../synth/web/host/node.js';
@@ -37,9 +37,10 @@ try {
   const button = text => `[...${panel}.renderRoot.querySelectorAll('button'), ...${player}.session.player.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const click = text => c.evaluate(`${button(text)}.click()`);
   const choose = (key, word) => c.evaluate(chooseInView(`${page}.querySelector('mnx-score-frame')`, key, word));
+  const calibrate = () => c.evaluate(pressInView(`${page}.querySelector('mnx-score-frame')`, 'calibrate'));
   /** To the bar before or after, by the arrow keys. */
   const turn = way => c.evaluate(`void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Arrow${way}', bubbles: true }))`);
-  const status = `(${panel}.renderRoot.querySelector('.status') ?? ${player}.renderRoot.querySelector('.status')).textContent`;
+  const status = `${player}.session.status`;
   const beat = `${player}.session.following.cursor.beat`;
   const notice = `${panel}.renderRoot.querySelector('.notice')?.textContent ?? ''`;
 
@@ -82,9 +83,11 @@ try {
   await choose('mode', 'Microphone');
   await wait(`/Press Listen, then start from bar 1/.test(${status}) && !!${button('Listen')}`);
 
+  assert.equal(await c.evaluate(`${panel}.renderRoot.textContent.trim()`), '', 'there is a panel before anything is listening');
+
   // ── the keys: how late the microphone is ──────────────────────────────────
   await c.evaluate('window.__late = 0.15');
-  await click('Calibrate');
+  await calibrate();
   await wait(`/Tap any key 10 times/.test(${status})`);
   for (let i = 0; i < 10; i++) {
     // The space bar would press the button that has the focus, or start listening.
@@ -107,8 +110,13 @@ try {
     assert.ok(Math.abs(middle) < 0.1 && worst < 0.35, `the cursor was ${middle} s from the player, ${worst} s at worst`); };
   await new Promise(r => setTimeout(r, 1200));
   assert.ok(await c.evaluate(beat) < 0.05, 'the cursor set off before anyone played');
+  // Nobody plays, and the microphone could as well be muted.
+  const you = `${panel}.renderRoot.querySelector('.you').textContent`;
+  await wait(`/no sound from the microphone/.test(${you})`);
   await c.evaluate('window.__play(0, 5)');
   await against(0, 4.5);
+  assert.match(await c.evaluate(you), /now\. Average/);
+  assert.ok(await c.evaluate(`!${panel}.renderRoot.querySelector('.acts')`), 'the panel takes room while listening');
   await wait(`/waiting for you/.test(${status})`);
 
   // ── another bar is a new start, and the microphone stays open ────────────

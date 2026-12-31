@@ -222,6 +222,14 @@ export async function settle(cdp) {
   if (!(await cdp.evaluate(SETTLED))) throw new Error('the page never settled (the DOM, an update, an animation or a scroll still moving after 10 s)');
 }
 /** Choose in View, the settings card in the frame's header: a row by its key, a value by its word. */
+/** Press a row of the View card that is something to do. */
+export const pressInView = (frame, key) => `(async () => {
+  const frame = ${frame}, root = frame.shadowRoot, open = root.querySelector('button[aria-label=View]');
+  if (open.getAttribute('aria-expanded') !== 'true') { open.click(); await frame.updateComplete; }
+  const pad = root.querySelector('mnx-settings-pad'); await pad.updateComplete;
+  pad.shadowRoot.querySelector('.field[data-row=${key}]').click();
+  open.click(); await frame.updateComplete;
+})()`;
 export const chooseInView = (frame, key, word) => `(async () => {
   const frame = ${frame}, root = frame.shadowRoot, open = root.querySelector('button[aria-label=View]');
   if (open.getAttribute('aria-expanded') !== 'true') { open.click(); await frame.updateComplete; }

@@ -19,7 +19,7 @@ import type { PlayedPerformance } from '../../../src/elements/followSession.ts';
 import type { PlayAlongSettings } from '../../../src/elements/playAlongSettings.ts';
 import { FollowSession } from './follow.ts';
 import '../../../src/elements/ScoreFrame.ts';
-import { playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
+import { CALIBRATE, playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import { libraryReturnHref, pieceHref, returnToLibrary } from './StudioApp.ts';
 import { keepPerformance, whereabouts } from './performances.ts';
@@ -144,7 +144,7 @@ export class PlayPage extends LitElement {
         .heading=${this.pieceId === null ? 'Play along' : this.name || 'Play along'}
         .pads=${!!this.document} .covered=${!!this.document} .staffView=${false} .theme=${this.theme}
         .coverRows=${playAlongRows(this.settings)}
-        @row-change=${(e: CustomEvent<PadRowChange>) => this.keep(withPlayAlongRow(this.settings, e.detail))}
+        @row-change=${(e: CustomEvent<PadRowChange>) => { if (e.detail.key === CALIBRATE) void this.follow?.calibrate(); else this.keep(withPlayAlongRow(this.settings, e.detail)); }}
         @theme-change=${(e: CustomEvent<ThemeSetting>) => { this.theme = e.detail; setTheme(e.detail); }}>
         ${this.pieceId === null
           ? html`${backLink('Library', libraryReturnHref(), returnToLibrary)}

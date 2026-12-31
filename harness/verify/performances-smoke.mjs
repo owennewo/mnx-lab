@@ -68,11 +68,11 @@ try {
   await wait(`!!${follow}?.session?.timeline && !!${player}?.performance`);
   await c.evaluate(chooseInView(`${piece}.querySelector('mnx-score-frame')`, 'mode', 'Microphone'));
   const press = text => c.evaluate(`${within(player, text)}.click()`);
-  await wait(`/saved for 30 days/.test(${piece}.querySelector('mnx-follow-panel').renderRoot.querySelector('.status').textContent) && !!${within(player, 'Listen')}`);
+  await wait(`/Press Listen/.test(${page}.follow.status) && !!${within(player, 'Listen')}`);
   /** Play this many seconds, then stop listening. */
   const perform = async seconds => {
     await press('Listen');
-    await wait(`/Listening. Start/.test(${piece}.querySelector('mnx-follow-panel').renderRoot.querySelector('.status').textContent)`);
+    await wait(`/Listening. Start/.test(${page}.follow.status)`);
     await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, seconds * 96000).toString('base64'))})`);
     await wait(`performance.now() - window.__began > ${seconds * 1000 + 500}`);
     const reached = await c.evaluate(`${follow}.session.following.cursor.beat`);
@@ -114,19 +114,19 @@ try {
   console.log(`${(samples.length / 48000).toFixed(1)} s, ${notes} notes, ${size} bytes with a log of ${JSON.stringify(log).length}`);
 
   // ── the page: Record there, the score locked, and the same take in either view ──
-  const viewer = `${piece}.querySelector('mnx-document-viewer')`, session_ = `${page}.follow`, record = `${piece}.querySelector('button.record')`, status = `${piece}.querySelector('mnx-follow-panel').renderRoot.querySelector('.status')`;
+  const viewer = `${piece}.querySelector('mnx-document-viewer')`, session_ = `${page}.follow`, record = `${piece}.querySelector('button.record')`, status = `${page}.follow.status`, panel = `${piece}.querySelector('mnx-follow-panel').renderRoot.textContent.trim()`;
   const view = word => c.evaluate(`[...${piece}.querySelectorAll('.mode button')].find(b => b.textContent.trim() === '${word}').click()`);
   const lit = `[...${viewer}.renderRoot.querySelectorAll('.playback-ink:not(.playback-maybe)')]`;
   await view('Page');
   // In Microphone already: the score is locked, and its lights say where the next start is.
   await wait(`!${follow} && ${record}.getAttribute('aria-pressed') === 'true' && ${viewer}.playbackState.ordinal === ${session_}.bar && ${lit}.length > 0`);
   await c.evaluate(`${record}.click()`);
-  await wait(`${record}.getAttribute('aria-pressed') === 'false' && !${status} && !!${viewer}.selection.cursor`);
+  await wait(`${record}.getAttribute('aria-pressed') === 'false' && !${panel} && !!${viewer}.selection.cursor`);
   // One press of Record, from the bar the cursor is at.
   await c.evaluate(`${page}.editor.handleIntent({ type: 'goToPerformed', ordinal: 0, onset: [0, 1] })`);
   const opened = await c.evaluate(`window.__opened`);
   await c.evaluate(`${record}.click()`);
-  await wait(`/Listening. Start/.test(${status}?.textContent) && ${session_}.bar === 0`);
+  await wait(`/Listening. Start/.test(${status}) && ${session_}.bar === 0`);
   await c.evaluate(`void (window.__score = ${page}.editor.document, ${viewer}.focus())`);
   await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: '7', code: 'Digit7', text: '7', windowsVirtualKeyCode: 55 });
   await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: '7', code: 'Digit7', windowsVirtualKeyCode: 55 });
@@ -151,7 +151,7 @@ try {
   await wait(`!${follow} && ${together}`);
   assert.ok(await c.evaluate(`!!window.__microphone && ${session_}.microphone === window.__microphone && window.__opened === ${opened + 1}`), 'changing the view ended the take');
   // A press on the page is a new start there, as on the bars in the footer.
-  await wait(`/waiting for you/.test(${status}.textContent) && ${session_}.bar > 0`);
+  await wait(`/waiting for you/.test(${status}) && ${session_}.bar > 0`);
   const note = `[...${viewer}.renderRoot.querySelectorAll('.fret-number[data-source-id]')].find(n => n.getAttribute('data-source-id') === ${session_}.performance.written.find(w => w.ordinal === 0).noteKey)`;
   await c.evaluate(`${note}.scrollIntoView({ block: 'center' })`);
   await new Promise(r => setTimeout(r, 200));
