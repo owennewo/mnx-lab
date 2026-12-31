@@ -15,7 +15,7 @@ export interface MicrophoneFollowerEvents {
 
 /** What a follower is told and no more: the page's own notes carry fingerings and the rest. */
 const plain = ({ score: { notes, bars, end, tempo }, from, bpm }: Start): Start =>
-  ({ from, bpm, score: { bars, end, tempo, notes: notes.map(({ id, beat, duration, midi }) => ({ id, beat, duration, midi })) } });
+  ({ from, bpm, score: { bars, end, tempo, notes: notes.map(({ id, beat, duration, midi, faint }) => ({ id, beat, duration, midi, faint })) } });
 
 export class MicrophoneFollower {
   private microphone: Microphone | null = null;

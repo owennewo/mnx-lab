@@ -14,14 +14,14 @@ export class PlayingTempo {
   private readonly spans: { beats: number; seconds: number }[] = [];
   private from: { beat: Beat; time: number } | null = null;
   private last: { beat: Beat; time: number } | null = null;
-  /** A written note was played. */
-  add(beat: Beat, time: number) {
+  /** A written note was played. `scale`: the written tempo there, relative to the opening one, which the tempos measured are counted at. */
+  add(beat: Beat, time: number, scale = 1) {
     const { last } = this;
     if (last && Math.abs(beat - last.beat) < 0.02) return;
     const usual = this.spans.length ? this.total() : 0, gap = last ? time - last.time : 0;
     if (!last || beat < last.beat || beat > last.beat + 4 || gap <= 0 || (gap > STOP.seconds && usual > 0 && gap > STOP.times * (beat - last.beat) * 60 / usual)) { this.from = this.last = { beat, time }; return; }
     this.last = { beat, time };
-    const beats = beat - this.from!.beat, seconds = time - this.from!.time;
+    const beats = (beat - this.from!.beat) / scale, seconds = time - this.from!.time;
     if (beats < 0.99 && seconds < 1.5) return;
     this.spans.push({ beats, seconds });
     this.from = this.last;
