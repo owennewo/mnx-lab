@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { FlacWriter, fromSixteen, readNote, readSamples, toSixteen } from '../../src/audio/flac.ts';
 import type { FollowScore, HeardNote } from '../../src/follow/contract.ts';
-import { PerformanceRecorder, exact, hearAgain, type PerformanceLog } from '../../src/follow/performanceLog.ts';
+import { PerformanceRecorder, exact, hearAgain, inFile, type PerformanceLog } from '../../src/follow/performanceLog.ts';
 import { TrackingFollower } from '../../src/follow/trackingFollower.ts';
 import { LibraryRequestError } from '../../src/storage/libraryClient.ts';
 import { PerformanceOutbox, type WaitingPerformance } from '../../src/storage/performanceOutbox.ts';
@@ -75,7 +75,9 @@ describe('the log', () => {
   it('notes where the two clocks moved, and only there', () => {
     const recorder = new PerformanceRecorder({}, '', 0);
     for (let i = 0; i < 100; i++) recorder.sound(i * 0.01, 50 + (i < 60 ? 0 : 0.004));
-    expect((JSON.parse(recorder.finish([])) as PerformanceLog).clock).toEqual([[0, 0], [0.6, 0.604]]);
+    const log = JSON.parse(recorder.finish([])) as PerformanceLog;
+    expect(log.clock).toEqual([[0, 0], [0.6, 0.604]]);
+    expect([inFile(log, 0.5), inFile(log, 0.704)].map(exact)).toEqual([0.5, 0.7]);
   });
 });
 

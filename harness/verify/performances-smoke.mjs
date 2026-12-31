@@ -107,9 +107,9 @@ try {
   assert.ok(notes > 10, `the log has ${notes} notes`);
   assert.ok(Math.abs(log.shown.at(-1)[1] - reached) < 1, `the log ends at beat ${log.shown.at(-1)[1]}, the page was at ${reached}`);
   // The sound and the log agree: the first note is heard in the file where the log says.
-  const { readSamples } = await import('../../src/audio/flac.ts'), samples = readSamples(new Uint8Array(await fs.readFile(`${out}/${name}`)));
-  const loud = samples.findIndex(v => Math.abs(v) > 600) / 48000, first = log.starts[0].zero + log.starts[0].steps.find(s => s.length > 1)[2] + log.latency;
-  assert.ok(Math.abs(loud - first) < 0.12, `sound starts at ${loud} s of the file, the first note at ${first} s of the log`);
+  const { readSamples } = await import('../../src/audio/flac.ts'), { inFile } = await import('../../src/follow/performanceLog.ts'), samples = readSamples(new Uint8Array(await fs.readFile(`${out}/${name}`)));
+  const loud = samples.findIndex(v => Math.abs(v) > 600) / 48000, first = inFile(log, log.starts[0].zero + log.starts[0].steps.find(s => s.length > 1)[2]);
+  assert.ok(Math.abs(loud - first) < 0.12, `sound starts at ${loud} s of the file, and its first note at ${first} s by the log`);
   console.log(`${(samples.length / 48000).toFixed(1)} s, ${notes} notes, ${size} bytes with a log of ${JSON.stringify(log).length}`);
 
   // ── the library cannot be reached: it waits here, and goes the next time ──
