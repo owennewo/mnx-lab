@@ -11,7 +11,7 @@ interface Chord { readonly beat: number; readonly ids: readonly { id: string; mi
 const TOGETHER = 0.09;
 export const NOTE_BY_NOTE = {
   /** Where the next note heard comes from: the one after, further on, the same again; a bar's start: this one, the last, the one after; the top, and that from the last note; anywhere. */
-  next: 0.8, second: 0.12, third: 0.04, fourth: 0.008, same: 0.06, barAgain: 0.03, barBefore: 0.02, barAfter: 0.002, top: 0.002, topFromEnd: 0.5, anywhere: 0.0002,
+  next: 0.8, second: 0.12, third: 0.04, fourth: 0.008, same: 0.06, barAgain: 0.03, barBefore: 0.02, barAfter: 0.01, top: 0.001, topFromEnd: 0.5, anywhere: 0.0002,
   /** After a silence several times too long, going back is this many times likelier. */
   afterStop: 2,
   /** A note that is not in the chord they are at: after moving to it, and while staying. */

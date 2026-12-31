@@ -80,20 +80,21 @@ three other scores; these are four held out (one the owner's own), three takes e
 
 | Player, in a song at 100 bpm | Timed | Any speed | Tracked | Note by note | Note by note, told 50 | Timed, told 50 |
 |---|---|---|---|---|---|---|
-| Absolute beginner, 5–50 | 9% | 68% | 64% | **76%** | 75% | 33% |
+| Absolute beginner, 5–50 | 9% | 68% | 64% | **76%** | 77% | 33% |
 | Beginner, 25–60 | 12% | 78% | 75% | **82%** | 84% | 54% |
-| Improver, 50–85 | 37% | 74% | 70% | 74% | 75% | 71% |
+| Improver, 50–85 | 37% | 74% | 70% | 76% | 76% | 71% |
 | Intermediate, 85–105 | 82% | 82% | 81% | 84% | 84% | 40% |
 | Fluent, 97–103 | 99% | 99% | 99% | 99% | 99% | 17% |
-| Showing off, 130–170 | 86% | 86% | 85% | 88% | 87% | 6% |
+| Showing off, 130–170 | 86% | 86% | 85% | 89% | 88% | 6% |
 
 All but the fluent get notes wrong and go back over bars, and the middle ones stop or get stuck too.
 
 - **Note by note comes out on top**, and hardly cares what tempo it was told. It costs 1 ms a second of sound where the others cost 30 to 100.
 - **An independent tempo did not help.** Any speed already infers it from the same notes, with the place to help.
-- **Its weak spots**: 2 bad jumps a minute with somebody far over the tempo (0.2 for the others), and more than a bar out 9% of the time with an absolute beginner.
-- **With a poor microphone** (a quarter of notes unheard, a stray every four seconds; two of the scores) the three new ones are level: 63, 59 and 61% for the absolute beginner, 98 to 99% for the fluent.
-- **Playing tempo** ([playingTempo.ts](../../src/follow/playingTempo.ts)), from the notes note by note marks as heard: the mean is 1 to 6% out for all but the absolute beginner, whose is 22% out, partly because a long hunt for a note cannot be told from a stop. The slowest tenth is 2 to 20% out (35%), the fastest 2 to 15% (9%).
+- **Its weak spots**: 2 bad jumps a minute with somebody far over the tempo (0.2 for the others), and more than a bar out 10% of the time with an absolute beginner.
+- **Going to another bar without stopping** ([jumps.ts](jumps.ts), 120 jumps each way over four passages): on a bar, note by note lost none and timed 8; back one or two, neither lost any, but note by note could take 3 to 8 s where timed took 1 to 3.
+- **With a poor microphone** (a quarter of notes unheard, a stray every four seconds; two of the scores) the three new ones are level: 59, 61 and 63% (in the order above) for the absolute beginner, 98 to 99% for the fluent.
+- **Playing tempo** ([playingTempo.ts](../../src/follow/playingTempo.ts)), from the notes note by note marks as heard: the mean is 1 to 6% out for all but the absolute beginner, whose is 23% out, partly because a long hunt for a note cannot be told from a stop. The slowest tenth is 2 to 18% out (36%), the fastest 2 to 15% (19%).
 
 **Not yet run on the recordings**: [recordings.ts](recordings.ts) does that, on the computer that holds them.
 
