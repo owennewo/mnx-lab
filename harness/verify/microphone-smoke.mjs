@@ -150,6 +150,8 @@ try {
   // ── the last two bars: a while after the end it stops by itself, ready at the top ──
   await c.evaluate(`${tray}.setLoopBars(null); ${tray}.goTo(6)`);
   await wait(`${tray}.loop === null && ${player}.session.bar === 6`);
+  // The loop's playing goes on for a while after it was let go, and would be heard as these bars' first notes.
+  await wait(`performance.now() / 1000 - window.__began > ${2 * BAR + 1}`);
   await click('Listen');
   await wait(`/Listening. Start from bar/.test(${status})`);
   await c.evaluate(`window.__play(${6 * BAR}, ${2 * BAR + 1})`);
