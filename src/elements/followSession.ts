@@ -30,6 +30,7 @@ import type { ScorePosition } from '../audio/scorePosition.ts';
 import { add, rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
 import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type Start } from '../follow/contract.ts';
+import { Ending } from '../follow/ending.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
 import type { Kept } from '../follow/listener.worker.ts';
 import type { Whereabouts } from '../follow/performanceLog.ts';
@@ -125,6 +126,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   private rehearsal: Rehearsal | null = null;
   private follower: FollowerLink | null = null;
   private microphone: MicrophoneFollower | null = null;
+  /** Microphone: listens for the piece to be over. Null in a loop, which has no end. */
+  private ending: Ending | null = null;
   /** Counts the times listening was started or stopped, so a late start knows it is not wanted. */
   private listening = 0;
   private measured = new PlayingTempo();
@@ -318,13 +321,14 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.wake();
     try {
       const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
-        estimate: estimate => { if (mine()) { this.receive(estimate); this.wake(); } },
+        estimate: (estimate, heard) => { if (mine()) { this.receive(estimate); if (this.ending?.over(estimate, heard)) this.finish(); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); } },
         stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
         kept: performance => { if (where) this.dispatchEvent(new CustomEvent<PlayedPerformance>('performance-played', { detail: { ...performance, where } })); },
       }, where);
       if (!mine()) { microphone.close(); return false; }
       this.microphone = microphone;
+      this.expectEnd();
       this.opening = false;
       if (microphone.cancelsEcho && this.settings.mode === 'loopback') this.notice = 'This browser is taking the speakers’ sound out of the microphone, so the follower may hear little.';
       this.hearing = { played: 0, loudest: -Infinity, off: 0 };
@@ -409,6 +413,14 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     } else { this.playing = false; this.plucker.hush(); }
     this.follow();
   }
+  /** The piece has been played to its end: stop, and be ready for it to be played again. */
+  private finish() {
+    this.pause();
+    this.startFrom(0);
+    this.notice = 'You reached the end, so listening has stopped.';
+    this.follow();
+  }
+  private expectEnd() { this.ending = this.settings.mode === 'microphone' && !this.heardLoop ? new Ending(this.timeline!.end) : null; }
   /** To the bar before or after (← →). */
   step(bars: 1 | -1) {
     if (this.calibration || !this.timeline) return;
@@ -481,6 +493,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     // The place is shared: the score, and the synth, are there too.
     if (this.player?.scorePosition?.ordinal !== barAt(bars, this.from + 0.03)) this.player?.seek(barAt(bars, this.from + 0.03));
     this.microphone?.restart({ score: this.listened, from: this.from, bpm: this.bpm });
+    this.expectEnd();
     this.wake();
   }
   act(action: PlayerAction) {

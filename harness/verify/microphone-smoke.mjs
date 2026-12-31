@@ -49,7 +49,7 @@ try {
   await vite.close();
   const document_ = JSON.parse(readFileSync('src/playalong/passages/ukulele-picking.mnx.json', 'utf8')), compiled = compilePerformance(document_);
   const routed = hostSetup(compiled.performance, document_);
-  const { audio: [left, right] } = render({ setup: routed.setup, notes: performanceToStream(compiled.performance, { partOf: routed.partOf, document: document_ }).notes.filter(n => n.at < 14), seconds: 16, rate: 48000 });
+  const { audio: [left, right] } = render({ setup: routed.setup, notes: performanceToStream(compiled.performance, { partOf: routed.partOf, document: document_ }).notes, seconds: 29, rate: 48000 });
   const pcm = Int16Array.from(left, (v, i) => Math.max(-1, Math.min(1, v + right[i])) * 32000);
   const BPS = 72 / 60, BAR = 4 / BPS;
 
@@ -143,9 +143,21 @@ try {
   console.log(`second time round the loop: ${again.off.toFixed(3)} s from the player, in bar ${again.bar + 1}`);
   assert.ok(Math.abs(again.off) < 0.35, `the cursor did not go back with the loop: ${JSON.stringify(again)}`);
   assert.equal(await c.evaluate('window.__opened'), 3, 'the loop opened the microphone again');
+  assert.equal(await c.evaluate(`${player}.session.ending`), null, 'a loop would stop by itself');
   await click('Stop listening');
   await wait(`!!${button('Listen')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 
-  console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; another bar was a new start with the microphone still open; a loop took the cursor back each time it was played; it was let go.');
+  // ── the last two bars: a while after the end it stops by itself, ready at the top ──
+  await c.evaluate(`${tray}.setLoopBars(null); ${tray}.goTo(6)`);
+  await wait(`${tray}.loop === null && ${player}.session.bar === 6`);
+  await click('Listen');
+  await wait(`/Listening. Start from bar/.test(${status})`);
+  await c.evaluate(`window.__play(${6 * BAR}, ${2 * BAR + 1})`);
+  await wait(`!!${button('Listen')} && /reached the end/.test(${notice}) && ${player}.session.bar === 0 && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
+  const after = await c.evaluate(`performance.now() / 1000 - window.__began`) - 2 * BAR;
+  console.log(`stopped ${after.toFixed(1)} s after the last bar`);
+  assert.ok(after > 4 && after < 9, `it stopped ${after} s after the last bar`);
+
+  console.log('Microphone smoke passed: tapping measured the microphone; the cursor waited for the first note and kept with the player; another bar was a new start with the microphone still open; a loop took the cursor back each time it was played; it was let go; and at the end of the piece it stopped by itself.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); await fs.rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }

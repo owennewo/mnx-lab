@@ -94,6 +94,7 @@ player is you and it is a new start.
 | `src/follow/follower.ts` | The model: a probability for every place in the score |
 | `src/follow/noteJudge.ts` | Which written notes were heard or missed |
 | `src/follow/scoreFollower.ts` | The two together, behind the contract |
+| `src/follow/ending.ts` | Whether the piece is over |
 | `src/follow/followerLink.ts`, `follower.worker.ts` | The same in a worker, which is how the page runs it |
 | `src/elements/microphoneFollower.ts`, `src/follow/listener.worker.ts` | The follower with a microphone for ears |
 | `src/elements/calibration.ts`, `src/follow/lag.ts`, `src/audio/tapOnsets.ts` | How late the synth is heard, or a tap, measured |
@@ -191,6 +192,8 @@ microphone would hear. How it listens is under Loopback, below.
   with the microphone still open. It is not news given to the one that is following.
 - **A loop** is what there is to play: the follower is given only those bars (`barsOnly`), so the only place to go
   after the last is back to the first. It is chosen before listening, which starts from its first bar. Nobody counts the repeats.
+- **The end** stops it too: five seconds after the last bar with nothing heard (`Ending`), and the next start is from the top. Until then it can be played again
+  from anywhere. A long wait just before the last note can look the same, because a last note nobody heard does. A loop has no end, so it is listened to until it is stopped.
 - **Stop** closes the microphone, as does leaving the piece or turning Record off. The next start is from the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
   ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
