@@ -97,25 +97,26 @@ All but the fluent get notes wrong and go back over bars, and the middle ones st
 
 ### On the six recordings
 
-[recordings.ts](recordings.ts), with JIT-MPE's notes, by the page's cursor: share of the time within a beat of the player, and bad jumps a minute.
+[recordings.ts](recordings.ts), with JIT-MPE's notes, by the page's cursor: share of the time within a beat of the player, and bad jumps a minute. The page's own column was run last, at the
+commit that put it there; the others are from the run that chose it, and came out within about 2 points when repeated.
 
-| | Timed | Any speed | Tracked | Note by note |
-|---|---|---|---|---|
-| Straight through | **97.5%** · 0.0 | 96.0% · 0.4 | 96.8% · 0.3 | 77.1% · 6.7 |
-| Told half the speed | 19.7% · 5.5 | 83.1% · 0.7 | **88.0%** · 0.3 | 76.9% · 6.4 |
-| Told twice | 6.9% · 4.9 | 95.0% · 0.4 | **96.4%** · 0.5 | 76.3% · 7.2 |
-| Told four times | 3.7% · 19.2 | 91.7% · 0.5 | **93.9%** · 0.6 | 75.5% · 8.0 |
-| Stops of 4 s | **87.8%** · 0.2 | 83.0% · 0.8 | 85.5% · 0.4 | 72.2% · 5.7 |
-| Replay this bar | **90.8%** · 0.4 | 89.7% · 0.7 | 90.5% · 0.6 | 73.0% · 6.3 |
-| Replay from previous bar | **90.5%** · 0.3 | 88.5% · 0.8 | 89.8% · 0.6 | 73.3% · 7.0 |
-| Replay from 3 bars back | **88.9%** · 0.4 | 86.3% · 0.7 | 87.6% · 0.5 | 65.3% · 6.5 |
-| 15% missed, 10% wrong | **95.7%** · 0.1 | 92.5% · 0.6 | 94.3% · 0.4 | 67.7% · 9.9 |
+| | Timed | Any speed | Tracked, to 1.7 times | Tracked, on the page | Note by note |
+|---|---|---|---|---|---|
+| Straight through | **97.5%** · 0.0 | 96.0% · 0.4 | 96.8% · 0.3 | 96.8% · 0.3 | 77.1% · 6.7 |
+| Told half the speed | 19.7% · 5.5 | 83.1% · 0.7 | 88.0% · 0.3 | **96.6%** · 0.1 | 76.9% · 6.4 |
+| Told twice | 6.9% · 4.9 | 95.0% · 0.4 | **96.4%** · 0.5 | 95.8% · 0.6 | 76.3% · 7.2 |
+| Told four times | 3.7% · 19.2 | 91.7% · 0.5 | **93.9%** · 0.6 | 93.6% · 0.8 | 75.5% · 8.0 |
+| Stops of 4 s | **87.8%** · 0.2 | 83.0% · 0.8 | 85.5% · 0.4 | 85.5% · 0.5 | 72.2% · 5.7 |
+| Replay this bar | **90.8%** · 0.4 | 89.7% · 0.7 | 90.5% · 0.6 | 90.5% · 0.6 | 73.0% · 6.3 |
+| Replay from previous bar | **90.5%** · 0.3 | 88.5% · 0.8 | 89.8% · 0.6 | 89.8% · 0.6 | 73.3% · 7.0 |
+| Replay from 3 bars back | **88.9%** · 0.4 | 86.3% · 0.7 | 87.6% · 0.5 | 87.6% · 0.6 | 65.3% · 6.5 |
+| 15% missed, 10% wrong | **95.7%** · 0.1 | 92.5% · 0.6 | 94.3% · 0.4 | 94.4% · 0.4 | 67.7% · 9.9 |
 
 - **Tracked is what the page uses.** It gives up 0.3 to 2.3 points to the timed one where the tempo told is right, and holds where it is wrong and the timed one is lost.
 - **The independent tempo helps here** (0.8 to 4.9 points over any speed) though it did not on made-up players, whose notes are heard far more cleanly.
-- **It then got three times the tempo told, from 1.7**: on two scores of the made-up players, told 50, showing off went from 17% to 89% and nothing else moved by more than a point. The table above is from before that.
+- **It then got three times the tempo told, from 1.7**: on two scores of the made-up players, told 50, showing off went from 17% to 89% and nothing else moved by more than a point. On the recordings it is what took half the speed from 88.0% to 96.6%.
 - **And it sets off believing mostly in the tempo set** (`startSteady` 0.8). Without that, the cursor of somebody exactly on the tempo was up to 0.41 of a beat behind
-  in the first bars; with it 0.12, as with the timed one. Whole takes of the made-up players moved by a point at most. Also after the table.
+  in the first bars; with it 0.12, as with the timed one. Whole takes of the made-up players moved by a point at most.
 - **What this does not test**: a real beginner. The recordings are fluent; the beginners are made up.
 
 ## Known limits
