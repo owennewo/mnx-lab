@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 const fixture = fileURLToPath(new URL('../../converters/fixtures/House-of-the-Rising-Sun.gpx', import.meta.url));
+const verses = fileURLToPath(new URL('../../scenarios/lab/50-lyrics/02-tab-verses/document.mnx.json', import.meta.url));
 const library = await startLocalLibrary();
 const { origin, session } = library;
 const profile = await fs.mkdtemp(`${os.tmpdir()}/mnx-play-along-browser-`);
@@ -133,6 +134,19 @@ try {
   await wait(`${player}?.session?.timeline?.bars.length === 49`);
   await wait(`${colours} > 4`);
   assert.match(await c.evaluate(key), /place. Left hand guessed/);
+
+  // ── the words ─────────────────────────────────────────────────────────────
+  const song = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });
+  await c.send('DOM.setFileInputFiles', { files: [verses], objectId: song.result.result.objectId });
+  await wait(`${player}?.session?.timeline?.words.length > 0 && ${player}.view.layout?.words`);
+  await c.evaluate(`void (window.__before = ${picture})`);
+  await choose('lyrics', 'Hide');
+  await wait(`!${player}.view.layout.words && ${picture} !== window.__before`);
+  await choose('lyrics', 'Current verse');
+  await wait(`${player}.view.layout.words`);
+  const again = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });
+  await c.send('DOM.setFileInputFiles', { files: [fixture], objectId: again.result.result.objectId });
+  await wait(`${player}?.session?.timeline?.bars.length === 49`);
 
   // ── the simulated player ──────────────────────────────────────────────────
   await choose('mode', 'Simulated');

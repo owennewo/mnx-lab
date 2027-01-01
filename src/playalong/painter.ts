@@ -20,6 +20,8 @@ export interface Show {
   readonly tracks: boolean;
   /** The shape of each chord, above its bar. */
   readonly boxes: boolean;
+  /** The words of the verse being sung, under the count. */
+  readonly lyrics: boolean;
 }
 /** Resolved CSS colours, `rgb()` or `rgba()`. */
 export interface Palette {
@@ -62,6 +64,8 @@ export const bendLabel = (up: number) => {
   return quarters === 4 ? 'full' : `${whole || ''}${['', '¼', '½', '¾'][quarters % 4]}`;
 };
 const HARMONICS: Readonly<Record<NonNullable<Technique['harmonic']>, string>> = { natural: '', artificial: 'A.H.', pinch: 'P.H.', tap: 'T.H.', semi: 'S.H.', feedback: 'fdbk.' };
+/** The size of the words. */
+const WORD = 17;
 /** The radius of a finger in a chord box, and of a fingertip in the key. */
 const DOT = 7.5;
 /** The left hand from behind, fingers spread: each from its knuckle to its tip. */
@@ -88,6 +92,7 @@ function outline(g: CanvasRenderingContext2D, voice: number, x: number, y: numbe
 export class Painter {
   private readonly g: CanvasRenderingContext2D;
   private index: { of: readonly PlayNote[]; starts: { from: Beat }[]; reach: number; joined: number[]; muted: { from: Beat; to: Beat }[] } | null = null;
+  private sung: { of: Layout; probe: number; places: readonly { x: number; wide: number }[] } | null = null;
   constructor(private readonly canvas: HTMLCanvasElement) {
     const g = canvas.getContext('2d');
     if (!g) throw new Error('This browser cannot draw the play-along view.');
@@ -134,6 +139,7 @@ export class Painter {
     this.bars(layout, s, bottom, x0, x1);
     this.legend(layout, s, bottom);
     this.timing(layout, s, bottom + 50, x0, x1);
+    if (layout.words) this.words(layout, s, bottom + 76, x0, x1);
     if (layout.box) for (const box of t.hand.boxes) if (X(box.beat) < x1 && X(box.beat + box.room) > x0) this.box(layout, box, s);
     if (s.show.tracks) this.tracks(layout, lineOf, s, x0, x1);
 
@@ -226,6 +232,7 @@ export class Painter {
   private place(layout: Layout, index: number): number {
     const { notes } = layout.timeline, n = notes[index]!, at = layout.x(n.beat);
     if (!n.grace) return at;
+    if (n.early) return at - 4 - 17 * n.early;
     let next = index + 1;
     while (next < notes.length && notes[next]!.beat <= n.beat + 1e-6) next++;
     return next < notes.length ? Math.min(at, this.place(layout, next) - (notes[next]!.grace ? 17 : 21)) : at;
@@ -340,6 +347,38 @@ export class Painter {
     }
   }
 
+  /** The verse this time through, each syllable under its note and moved on only where it would run into the one before. The one being sung is bold. */
+  private words(layout: Layout, s: Scene, y: number, x0: number, x1: number) {
+    const C = s.palette, { words } = layout.timeline, { beat, waiting } = s.cursor;
+    const spaced = this.spaced(layout);
+    for (const [i, word] of words.entries()) {
+      const { x, wide } = spaced[i]!, next = spaced[i + 1];
+      if (x - wide / 2 > x1) break;
+      if ((next?.x ?? x + wide) < x0) continue;
+      const sung = !waiting && beat + 0.03 >= word.from && beat + 0.03 < word.to;
+      this.text(word.text, x, y, WORD, sung ? 800 : 500, beat + 0.03 < word.to ? C.ink : C.soft);
+      if (!word.continues || !next) continue;
+      const from = x + wide / 2, to = next.x - next.wide / 2;
+      if (to - from > 5) this.text('-', (from + to) / 2, y, WORD, 500, C.soft);
+    }
+  }
+  /** Where each syllable stands in this layout: by its boldest, so that being sung moves nothing. */
+  private spaced(layout: Layout) {
+    const { g } = this;
+    g.font = `800 ${WORD}px ${FONT}`;
+    // The font may arrive after the first frame, and is another width.
+    const probe = g.measureText('mnx').width;
+    if (this.sung?.of === layout && this.sung.probe === probe) return this.sung.places;
+    let clear = -Infinity;
+    const places = layout.timeline.words.map(word => {
+      const wide = g.measureText(word.text).width, x = Math.max(layout.x(word.from), clear + wide / 2);
+      clear = x + wide / 2 + (word.continues ? 11 : 6);
+      return { x, wide };
+    });
+    this.sung = { of: layout, probe, places };
+    return places;
+  }
+
   /** A pale line where a finger is down and its string is silent, and a diagonal where it changes string. */
   private tracks(layout: Layout, lineOf: ReadonlyMap<number, number>, s: Scene, x0: number, x1: number) {
     const { g } = this, { gap, timeline: { hand } } = layout, C = s.palette, X = (b: Beat) => layout.x(b);
@@ -411,7 +450,9 @@ export class Painter {
     }
     // The finger that plucks it, small beside it: bold where the score writes it, light where guessed.
     if (s.show.right && n.right) {
-      const weight = n.guessed.right ? 500 : 800, u = x - size - 2, v = y - size + 5;
+      const weight = n.guessed.right ? 500 : 800;
+      // Under a grace note, as the one before it may be where the number would go.
+      const u = n.grace ? x + 3.5 : x - size - 2, v = n.grace ? y + size + 11 : y - size + 5;
       // Kept readable where it falls on a bar line.
       g.font = `${weight} 12px ${FONT}`; g.textAlign = 'right'; g.strokeStyle = C.paper; g.lineWidth = 3; g.lineJoin = 'round';
       g.strokeText(PLUCKS[n.right], u, v);

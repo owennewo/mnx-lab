@@ -136,6 +136,7 @@ player is you and it is a new start.
 | `src/audio/flac.ts`, `src/follow/performanceLog.ts`, `src/storage/performanceOutbox.ts` | A performance: its file, the log in it, and its way to the library |
 | `src/audio/native/microphone.ts`, `capture.worklet.js` | The microphone, as blocks of samples |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
+| `src/playalong/words.ts` | What is sung, each time through its own verse |
 | `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
 | `src/playalong/layout.ts` | Where each beat sits as the music scrolls under a still cursor |
 | `src/playalong/hand.ts` | How long each finger stays down, where it goes next, and each chord's shape |
@@ -360,6 +361,10 @@ the next note, with no track over them, were tried on 2026-12-30 and taken out a
   worked out from the notes played, so it can be less than the full chord. A view too low to hold the
   boxes leaves them out.
 
+- **Lyrics**: the verse this time through sings, under the count, with the syllable being sung in bold. It is the verse the page
+  lights (`PerformedEntry.verse`), so a time through with no verse of its own has no words. They come from the part that is drawn, or the first
+  that has any. The line is there only when the piece has words, and in a view too low for it is left out after the chord boxes.
+
 Tracks and boxes come from `leftHand`, which only knows the finger on each note. It puts a finger down
 at the start of its chord unless its string or the hand is needed elsewhere first, and lifts it when
 the chord ends or it is needed again. So they are as good as the fingering they are drawn from.
@@ -401,7 +406,8 @@ Drawn from `_x.mnxLab`'s `technique`, and always shown.
 - **Harmonic**: the fret to touch between angle brackets, with A.H., P.H., T.H. where it is not a natural one.
 - **Palm mute**: P.M. above the strings, with a dashed line as far as it lasts, for each voice.
 - **Grace note**: smaller, moved left where it would touch the note it leans on, so it can be read. It is the
-  one mark not exactly at its time.
+  one mark not exactly at its time. Its plucking finger is under it. One with nothing before it to take its time from
+  (the first note of the piece, after a rest, or as a repeat comes round) is not sounded by the synth, and is drawn all the same (`early`).
 
 Rendered by the synth, the listener hears nearly all of these at the written pitch, harmonics at the pitch they sound.
 Two it cannot: a string bent before it is plucked starts at the bent pitch, so that is the pitch to listen for
@@ -412,4 +418,8 @@ helps, but not hearing one says nothing and is never a miss.
 
 Fretted notes with no finger
 are drawn in the ink colour. Only the first part with
-declared strings is shown.
+declared strings is shown. The page also has these, and Scroll does not: which way a chord is strummed or rolled, the held fret of an
+artificial harmonic, the capo and the tuning, fermatas, dynamics and hairpins, written directions, swing, and the staff's accents and staccato.
+
+Left out on purpose: repeat signs, endings and jumps, because the music is written out; ties, because one stroke is one note; a rest in
+one voice while another plays; and stems and beams, because the spacing and the count give the rhythm.

@@ -14,7 +14,7 @@ import { PlayAlongView } from '../playalong/view.ts';
 import type { FollowSession, FollowView } from './followSession.ts';
 
 const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
-const SHOWN = ['colour', 'right', 'tracks', 'boxes'] as const;
+const SHOWN = ['colour', 'right', 'tracks', 'boxes', 'lyrics'] as const;
 /** A press that moves less than this (pixels) is not a drag. */
 const SLOP = 4;
 

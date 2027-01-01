@@ -10,6 +10,9 @@ export const CALIBRATE = 'calibrate';
 const ON_OFF = [{ value: 'off', word: 'Off' }, { value: 'on', word: 'On' }];
 const SHOW_HIDE = [{ value: 'show', word: 'Show' }, { value: 'hide', word: 'Hide' }];
 
+/** Said as the score's own row says it; every verse at once is for the page. */
+const LYRICS = [{ value: 'current', word: 'Current verse' }, { value: 'hide', word: 'Hide' }];
+
 /** The tick for a take, which both renderers show, and for a test who plays. `delay`: how late the microphone hears, to be measured, where there is something to measure it. Nothing of it while a take is recorded. */
 export function followRows(settings: PlayAlongSettings, delay = settings.mode !== 'keep-up'): PadRow[] {
   const lag = settings.mode === 'loopback' ? settings.lag : settings.micLag;
@@ -24,11 +27,13 @@ export function playAlongRows(settings: PlayAlongSettings): PadRow[] {
   return [
     ...followRows(settings, true),
     ...SHOWS.map(([key, label]) => ({ key, label, choices: SHOW_HIDE, value: settings[key] ? 'show' : 'hide', changed: !settings[key] })),
+    { key: 'lyrics', label: 'Lyrics', choices: LYRICS, value: settings.lyrics ? 'current' : 'hide', changed: !settings.lyrics },
   ];
 }
 /** The settings with a row's new value in them. */
 export function withPlayAlongRow(settings: PlayAlongSettings, { key, value }: PadRowChange): PlayAlongSettings {
   const mode = MODES.find(([m]) => m === value)?.[0], show = SHOWS.find(([k]) => k === key)?.[0];
   if (key === 'tick') return { ...settings, tick: value === 'on' };
+  if (key === 'lyrics') return { ...settings, lyrics: value === 'current' };
   return key === 'mode' && mode ? { ...settings, mode } : show ? { ...settings, [show]: value === 'show' } : settings;
 }

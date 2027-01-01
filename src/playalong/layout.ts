@@ -9,6 +9,8 @@ export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.ma
 
 /** Room above the top string for the section and chords, and below the last for the count, the time signature and the tempo. */
 export const HEAD = 62, FOOT = 60;
+/** Under those, for the words. */
+const WORDS = 26;
 /** Between the strings of a chord box, and the box with the space around it. */
 export const BOX_GAP = 16;
 /** Past this a pulse is given no more room: a run of 64ths would push everything else off the screen. */
@@ -39,18 +41,22 @@ export class Layout {
   readonly top: number;
   /** The height given to chord boxes; 0 when they are off or do not fit. */
   readonly box: number;
+  /** There is a line for the words: they are wanted, the piece has some and they fit. */
+  readonly words: boolean;
   /** The top line of the chord boxes. The fret numbers are just above it. */
   readonly boxTop: number;
   /** Where the last bar ends. */
   readonly right: number;
   private readonly perBeat: number;
-  constructor(readonly timeline: Timeline, readonly width: number, readonly height: number, boxes = false) {
+  constructor(readonly timeline: Timeline, readonly width: number, readonly height: number, boxes = false, words = false) {
     const spaces = Math.max(1, timeline.strings.length - 1), box = BOX_GAP * spaces + UNDER_BOX + 2;
-    const spare = height - (HEAD + box + TIGHTEST * spaces + FOOT), ease = clamp(spare / 2, 0, EASE);
+    this.words = words && timeline.words.length > 0 && height >= HEAD + TIGHTEST * spaces + FOOT + WORDS;
+    const foot = FOOT + (this.words ? WORDS : 0);
+    const spare = height - (HEAD + box + TIGHTEST * spaces + foot), ease = clamp(spare / 2, 0, EASE);
     this.box = boxes && spare >= 0 ? box + ease : 0;
     const head = HEAD + this.box;
-    this.gap = clamp((height - head - FOOT - 20) / spaces, TIGHTEST, WIDEST);
-    this.top = head + Math.max(0, (height - head - this.gap * spaces - FOOT) / 2);
+    this.gap = clamp((height - head - foot - 20) / spaces, TIGHTEST, WIDEST);
+    this.top = head + Math.max(0, (height - head - this.gap * spaces - foot) / 2);
     this.boxTop = this.top - BOX_GAP * spaces - UNDER_BOX - ease * 0.7;
     // Every beat is the same width, so a steady tempo is a steady scroll.
     const densest = Math.max(...timeline.pulses.map(p => parts(p) / Math.max(1e-6, p.to - p.from)));

@@ -155,6 +155,23 @@ describe('the layout', () => {
       expect(layout.top + layout.gap * (timeline.strings.length - 1)).toBeLessThan(h);
     }
   });
+  it('has the words of the verse each pass sings, for as long as they sound, and a line for them only where there are any', () => {
+    const sung = (step: string, lines: Record<string, Item>, extra: Item = {}) => ({ ...quarter(1, step, 4, extra), lyrics: { lines } });
+    const document = score([{ global: { ...time(4, 4), repeatStart: {}, repeatEnd: { times: 3 } }, content: [
+      sung('E', { a: { text: 'Hel', type: 'start' }, b: { text: 'Good' } }, { id: 't', ties: [{ target: 'u' }] }), quarter(1, 'E', 4, { id: 'u' }),
+      sung('F', { a: { text: 'lo', type: 'end' } }), { ...rest('quarter'), lyrics: { lines: { b: { text: 'bye' } } } },
+    ] }]);
+    const { timeline } = read(document), word = (from: number, to: number, text: string, continues = false) => ({ from, to, text, continues });
+    // The third time through has no verse of its own, so nothing is sung.
+    expect(timeline.words).toEqual([word(0, 2, 'Hel', true), word(2, 3, 'lo'), word(4, 6, 'Good'), word(7, 8, 'bye')]);
+    expect([new Layout(timeline, 900, 600, true, true).words, new Layout(timeline, 900, 600, true, false).words, new Layout(timeline, 900, 190, true, true).words]).toEqual([true, false, false]);
+    expect(new Layout(read(score([{ global: time(4, 4), content: [quarter(1, 'E', 4)] }])).timeline, 900, 600, true, true).words).toBe(false);
+    // Words on the singer's part go with the tab of the guitar's.
+    const [voice] = structuredClone(document).parts, guitar = structuredClone(document).parts[0]!;
+    delete voice!._x;
+    for (const m of guitar.measures ?? []) for (const s of m.sequences ?? []) for (const e of s.content as Item[]) delete e.lyrics;
+    expect(read({ ...document, parts: [voice!, { ...guitar, id: 'g' }] } as MnxStructure).timeline.words.map(w => w.text)).toEqual(['Hel', 'lo', 'Good', 'bye']);
+  });
   it('makes room for chord boxes above the strings, and leaves them out where there is none', () => {
     const { timeline } = read(fixture('Vestapol')), without = new Layout(timeline, 800, 500, false), boxed = new Layout(timeline, 800, 500, true);
     expect(without.box).toBe(0);
@@ -444,6 +461,20 @@ describe('playing techniques', () => {
     expect(notes.map(n => n.midi)).toEqual([64, 62]);
     expect(notes[0]!.technique.bend).toEqual([{ at: 0, up: 2 }, { at: 1, up: 0 }]);
     expect([1, 2, 3, 4, 0.5, 5].map(bendLabel)).toEqual(['½', 'full', '1½', '2', '¼', '2½']);
+  });
+  it('draws a grace note the synth has nothing to steal from, before its beat, each time it comes round', () => {
+    const grace = (...content: Item[]) => ({ type: 'grace', graceType: 'stealPrevious', content });
+    const { timeline } = read(score([{ global: { ...time(4, 4), repeatStart: {}, repeatEnd: {} }, content: [
+      grace(asks(3, 'G', 3, 'g1'), asks(3, 'A', 3, 'g2', { hammerPull: { target: 'm' } })), asks(3, 'B', 3, 'm'), rest('quarter'),
+      grace(asks(2, 'C', 4, 'g3')), asks(2, 'D', 4, 'n'), grace(asks(1, 'F', 4, 'g4')), asks(1, 'G', 4, 'o'),
+    ] }]));
+    expect(timeline.notes.map(n => [n.id.slice(3), n.beat, n.early])).toEqual([0, 4].flatMap(bar => [
+      ['g1', bar, 2], ['g2', bar, 1], ['m', bar, 0], ['g3', bar + 2, 1], ['n', bar + 2, 0], ['g4', bar + 2.875, 0], ['o', bar + 3, 0],
+    ]));
+    // All of them lean, and none is asked of a listener or divides the beat.
+    expect(timeline.notes.filter(n => n.grace && n.faint)).toHaveLength(8);
+    expect(timeline.notes.find(n => n.id === 'w1:m')!.slurredFrom).toBe(1);
+    expect(timeline.pulses.every(p => p.divisions === 2)).toBe(true);
   });
   it('never calls a grace note or a dead note missed, nor doubts the player for not hearing one', () => {
     const { timeline } = read(score([{ global: time(4, 4), content: [
