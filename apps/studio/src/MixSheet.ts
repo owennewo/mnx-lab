@@ -3,7 +3,7 @@
 //
 // Three layers, each headed by the same toggle the tray shows (Mix panel: recordings as
 // channels, 2026-10-22; roadmap/inprogress/studio-mix-layers.md): the RECORDING — on, it leads
-// and its video shows; the radio to choose it only when the piece has more than one — the SYNTH,
+// and its video shows; which one is chosen in the Recordings panel (OriginalRecordings.ts) — the SYNTH,
 // a row per part (the eye takes it off the score; its instrument; its level), and the CLICK on
 // every beat. The synth and the click play along with a recording that leads, through its sync.
 // No mute or solo: the toggles and the levels are the whole mix. The Master — the tray's volume
@@ -23,11 +23,7 @@ import { BASIC_KEYS, BASIC_KIT, parsePartRig, type FactoryDesign } from '../../.
 import type { RoutedPart } from '../../../src/audio/hostSetup.ts';
 import { linearizePasses } from '../../../src/model/passes.ts';
 import { compilePerformance } from '../../../src/audio/performance.ts';
-import { syncSummary, type SyncSummary } from './syncSummary.ts';
 import { playbackNotes } from './playbackNotes.ts';
-import { isImportedSync, storedScoreShape, storedSyncSegments } from '../../../src/model/recordingAttachment.ts';
-import { performedBarBeats } from '../../../src/audio/recordingSync.ts';
-import { staleSegmentBars } from '../../../src/model/syncSegments.ts';
 
 export interface MixPart {
   /** The part's index in the document. */
@@ -39,11 +35,7 @@ export interface MixPart {
   kit: boolean;
 }
 
-const line = (d: string, px: number) => svg`<svg width=${px} height=${px} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d}></path></svg>`;
 const cross = html`<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>`;
-const pencil = line('M4 20h4l10-10-4-4L4 16v4zM13 7l4 4', 13);
-const plus = line('M12 5v14M5 12h14', 13);
-const warnMark = line('M12 4l9 16H3zM12 10v4M12 17v.5', 14);
 const sliders = svg`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>`;
 const glyph = (d: string, px: number) => svg`<svg width=${px} height=${px} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d}></path></svg>`;
 const ICON = {
@@ -65,11 +57,6 @@ export class MixSheet extends LitElement {
   /** The recording the layer plays when it is on: the one playing, else the last chosen. */
   @property() chosenId: string | null = null;
   @property({ attribute: false }) layers: MixLayers = { synth: true, click: false, clickLevel: 0.6, recordingLevel: 1, synthLevel: 1 };
-  /** The live score-follow warning for the active recording. */
-  @property() syncWarning = '';
-  @property({ type: Boolean }) canAdd = false;
-  /** The score as a recording sees it now; an imported sync stamped with another shape may be out of date. */
-  @property() scoreShape = '';
   // ── the mix ──
   @property({ attribute: false }) parts: readonly MixPart[] = [];
   /** Part indices off the score (not `hidden`, which every element already owns). */
@@ -151,20 +138,13 @@ export class MixSheet extends LitElement {
     .eye[aria-pressed='true'] { color: var(--ink-faint, var(--ink-3)); }
     .note { grid-column: 2 / -1; padding-bottom: 8px; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
     .note.problem { color: light-dark(#a3341f, #f0907c); }
-    .choice { display: flex; align-items: center; }
-    .pick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 6px; border: 0; text-align: left; font-size: 13px; color: var(--ink-2); }
-    .pick > span:last-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .pick[aria-checked='true'] { color: var(--ink); font-weight: 600; }
-    .one { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 6px; font-size: 13px; font-weight: 600; }
-    .one > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .one > .icon { display: grid; color: var(--ink-2); }
-    .alarm { flex: none; display: grid; color: light-dark(#a12121, #ffb4ab); }
-    .add { align-self: flex-start; display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 6px; border: 0; font-size: 13px; color: var(--ink-3); }
-    .add:hover { color: var(--ink); }
-    .dot { width: 12px; height: 12px; flex: none; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--ink-3); }
-    [aria-checked='true'] .dot { border: 3.5px solid var(--accent); }
     .diagnostic ul { margin: 4px 0 0; padding-left: 18px; }
     .diagnostic { margin: 2px 0 4px; font-size: 13px; padding: 10px; background: light-dark(#efeeeb, #343330); line-height: 1.5; }
+    /* Which recording: chosen in the Recordings panel, a press away. */
+    .which { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; padding: 0 6px; border: 0; font-size: 13px; color: var(--ink-2); text-align: left; }
+    .which span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .which b { flex: none; font-weight: 500; color: var(--ink-3); text-decoration: underline; }
+    .which:hover b { color: var(--ink); }
     .empty { margin: 0; padding: 4px 6px 2px; font-size: 12px; color: var(--ink-3); }
 
     /* ── the synth's settings, behind the Synth heading ── */
@@ -230,23 +210,6 @@ export class MixSheet extends LitElement {
 
   // ── what plays ─────────────────────────────────────────────────────────
 
-  /** An imported sync whose bars have moved since it was last known good. */
-  private outOfDate(row: LibraryRecording): boolean {
-    const stamped = isImportedSync(row) ? storedScoreShape(row.provenance) : null;
-    return !!stamped && !!this.scoreShape && stamped !== this.scoreShape;
-  }
-  /** Bars a one-segment-a-bar sync no longer counts right: they play at the wrong speed. */
-  private staleBars(row: LibraryRecording): number[] {
-    const segments = storedSyncSegments(row.provenance), compiled = this.compiled;
-    return segments && compiled?.ok ? staleSegmentBars(segments, performedBarBeats(compiled.performance, compiled.writtenBarDurations, segments)) : [];
-  }
-  /** How a recording follows this score. */
-  private follows(summary: SyncSummary, active: boolean, outOfDate = false) {
-    if (summary.warning || (active && this.syncWarning)) return 'sync warning';
-    if (outOfDate) return 'may be out of date';
-    if (!summary.points.length) return 'no sync points';
-    return summary.coverage === 'full' ? 'follows the whole score' : 'follows part of the score';
-  }
   private toggleSettings(button: HTMLElement) {
     if (this.settingsAt !== null) { this.settingsAt = null; return; }
     const head = button.closest('.head') as HTMLElement;
@@ -271,45 +234,17 @@ export class MixSheet extends LitElement {
     return this.recordings.find(r => r.id === this.activeId) ?? this.recordings.find(r => r.id === this.chosenId) ?? this.recordings[0];
   }
   private recordingSection() {
-    const chosen = this.chosen, on = this.activeId !== 'synth' && !!chosen;
-    const icon = chosen?.kind === 'audio' ? ICON.audio : ICON.video;
-    const add = this.canAdd ? html`<button class="add" type="button" aria-label="Add recording" title="Add a recording" @click=${() => this.emit('recording-add')}>${plus}<span>Add recording</span></button>` : nothing;
-    return html`<section aria-label="Recordings">
+    const chosen = this.chosen, on = this.activeId !== 'synth' && !!chosen, name = chosen?.name ?? 'the recording';
+    return html`<section aria-label="Recording">
       <div class="head">
-        ${this.layerToggle('recording', on, icon, 'Recordings', !chosen ? 'Add a recording first' : on ? 'Turn the recording off' : `Play ${chosen.name ?? 'the recording'}`,
+        ${this.layerToggle('recording', on, chosen?.kind === 'audio' ? ICON.audio : ICON.video, 'Recording', !chosen ? 'Add a recording first' : on ? 'Turn the recording off' : `Play ${name}`,
           () => this.emit('recording-toggle', { on: !on }), !chosen)}
         <span class="grow"></span>
         ${this.level(chosen ? `${chosen.name ?? 'Recording'} level` : 'Recording level', this.layers.recordingLevel, value => this.setLayers({ recordingLevel: value }), !chosen)}
       </div>
-      ${!chosen
-        ? html`<p class="empty">${this.canAdd ? 'None yet: add a YouTube video or an audio file to play along to.' : 'None.'}</p>${add}`
-        : html`<div class=${on ? 'rows' : 'rows off'}>
-            ${this.recordings.length > 1
-              ? html`<div role="radiogroup" aria-label="Which recording">${this.recordings.map(r => html`<div class="choice">
-                  <button class="pick" type="button" role="radio" aria-checked=${r.id === chosen.id} data-source=${r.id}
-                    @click=${() => this.emit('recording-choose', { id: r.id })}><span class="dot"></span><span>${r.name ?? 'Unnamed recording'}</span>${this.alarmMark(r, on && r.id === chosen.id)}</button>
-                  ${this.editButton(r)}
-                </div>`)}</div>`
-              : html`<div class="choice"><span class="one"><span class="icon">${glyph(icon, 15)}</span><span>${chosen.name ?? 'Unnamed recording'}</span>${this.alarmMark(chosen, on)}</span>${this.editButton(chosen)}</div>`}
-            ${add}
-            ${this.recordingNotes(chosen, on)}
-          </div>`}
+      <button class="which" type="button" data-recordings title="Choose, add or edit a recording" @click=${() => this.emit('recordings-open')}><span>${chosen ? chosen.name ?? 'Unnamed recording' : 'None yet'}</span><b>${chosen ? 'Recordings' : 'Add one in Recordings'}</b></button>
     </section>`;
   }
-  private editButton(r: LibraryRecording) {
-    return html`<button class="plain" type="button" data-edit=${r.id} aria-label=${`Edit ${r.name ?? 'recording'}`}
-      title="Edit the recording and its sync" @click=${() => this.emit('recording-edit', { id: r.id })}>${pencil}</button>`;
-  }
-  /** Why a recording's sync is not to be trusted — a mark by its name, its words in the title. */
-  private alarm(row: LibraryRecording, active: boolean): string {
-    const follows = this.follows(syncSummary(row, this.compiled, this.passes), active, this.outOfDate(row) || this.staleBars(row).length > 0);
-    return follows === 'sync warning' || follows === 'may be out of date' ? follows : '';
-  }
-  private alarmMark(row: LibraryRecording, active: boolean) {
-    const alarm = this.alarm(row, active);
-    return alarm ? html`<span class="alarm" data-alarm=${alarm} role="img" aria-label=${`Sync: ${alarm}`} title=${`Sync: ${alarm}`}>${warnMark}</span>` : nothing;
-  }
-
   /** Why the score plays other than as written, or not at all: the synth plays this
    *  performance and every recording follows it, so it sits under the Synth row. */
   private playbackNotes() {
@@ -318,29 +253,6 @@ export class MixSheet extends LitElement {
     if (!notes.length) return nothing;
     return html`<div class="diagnostic" role="status" data-playback-notes><strong>Plays not quite as written:</strong>
       ${notes.length === 1 ? notes[0] : html`<ul>${notes.map(n => html`<li>${n}</li>`)}</ul>`}</div>`;
-  }
-
-  /** What the recording playing needs said: a sync gone stale, a sync warning, or none to follow by. */
-  private recordingNotes(row: LibraryRecording, on: boolean) {
-    const summary = syncSummary(row, this.compiled, this.passes);
-    const outOfDate = this.outOfDate(row), stale = this.staleBars(row);
-    const points = summary.points.length;
-    const warning = on && (this.syncWarning || summary.warning || summary.dropped);
-    // The synth and the click follow the recording's sync: without one they have nothing to go by.
-    const alone = on && (this.layers.synth || this.layers.click) && (!points || summary.warning);
-    return html`
-      ${outOfDate && on
-        ? html`<div class="diagnostic" role="status" data-out-of-date><strong>May be out of date:</strong> the score's bars have changed since this sync was made. It counts bars by number, so everything after the change may now be early or late. Make a new sync in the sync bar to replace it.</div>`
-        : nothing}
-      ${stale.length && on
-        ? html`<div class="diagnostic" role="status" data-out-of-date data-stale-bars=${stale.length}><strong>May be out of date:</strong> ${stale.length === 1 ? `bar ${stale[0]! + 1} has` : `${stale.length} bars, from bar ${stale[0]! + 1}, have`} changed length since this sync was made, so ${stale.length === 1 ? 'it plays' : 'they play'} at the wrong speed and later bars drift. Make a new sync in the sync bar to replace it.</div>`
-        : nothing}
-      ${warning
-        ? html`<div class="diagnostic" role="status"><strong>Sync warning:</strong> ${this.syncWarning || (summary.warning ? summary.message : `${summary.dropped} out-of-range sync ${summary.dropped === 1 ? 'point' : 'points'} dropped.`)} Score following and seeking may be unavailable.</div>`
-        : nothing}
-      ${alone && !warning
-        ? html`<div class="diagnostic" role="status" data-unsynced>The synth and the click play along once this recording is synced to the score: open the sync bar in the tray.</div>`
-        : nothing}`;
   }
 
   private settings() {

@@ -79,10 +79,10 @@ try {
    await delay(600);
    check(saves.length===2,'the echo of the write-back caused another write: '+saves.length);
    check(player.sourceId===rows[0].id,'the echo re-cued the source');
-   // The Mix panel's list of what plays says which imported sync to distrust.
-   player.shadowRoot.querySelector('[data-mix-open]').click();
-   await until(()=>page.shadowRoot.querySelector('mnx-studio-mix')?.shadowRoot?.querySelectorAll('[data-source]').length===4,'no Mix panel');
-   const sheet=page.shadowRoot.querySelector('mnx-studio-mix').shadowRoot;
+   // The Recordings panel's list of what plays says which imported sync to distrust.
+   page.openPanel('performances');
+   await until(()=>page.shadowRoot.querySelector('mnx-studio-originals')?.shadowRoot?.querySelectorAll('[data-source]').length===4,'no Recordings panel');
+   const sheet=page.shadowRoot.querySelector('mnx-studio-originals').shadowRoot;
    // The list marks the recording whose sync to distrust, by its name; the others carry no mark.
    const mark=name=>[...sheet.querySelectorAll('[data-source]')].find(s=>s.textContent.includes(name))?.querySelector('[data-alarm]')?.dataset.alarm??'';
    for(const [name,says] of [['Studio take',''],['Imported, never opened',''],['Imported, other bars','may be out of date'],['One segment a bar','may be out of date']]){

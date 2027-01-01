@@ -26,7 +26,7 @@ const POINTER: EditorIntent = {
 
 describe('refusalNotice', () => {
   it('says how to unlock a score somebody is playing from, and nothing of a move', () => {
-    expect(refusalNotice(FRET, 'playing-along')?.message).toMatch(/Record off/);
+    expect(refusalNotice(FRET, 'playing-along')?.message).toMatch(/stop recording/);
     expect(refusalNotice({ type: 'nextPosition' }, 'playing-along')).toBeNull();
   });
   it('explains a read-only piece, and says how to fix it', () => {

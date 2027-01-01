@@ -422,7 +422,7 @@ renditions/<sha256>                 the file, any format; format and name live i
 recordings/<sha256>                 uploaded audio/video
 ```
 
-`performances/<owner>/<id>` is the exception to all of this: what the owner played with Record on, one file to one row, deleted with it after 30 days unless pinned
+`performances/<owner>/<id>` is the exception to all of this: what the owner played in a take, one file to one row, deleted with it after 30 days unless pinned
 ([play-along.md](play-along.md#performances)). What the listener hears in a recording (`recording_notes`) is a row that goes with its recording.
 
 Filenames and MIME types live on the D1 row, not in object metadata; the row is the record

@@ -156,7 +156,7 @@ try {
   // Three layers (studio-mix-layers.md): no recording yet, the synth on, the click off.
   const part = `${mix}?.querySelector('section[aria-label="Synth"] .ch')`;
   await wait(`${mix}?.querySelectorAll('section[aria-label="Synth"] .ch').length === 1 && ${handle}.getAttribute('aria-expanded') === 'true'`);
-  await wait(`${mix}.querySelector('[data-layer="synth"]')?.getAttribute('aria-pressed') === 'true' && ${mix}.querySelector('[data-layer="recording"]').disabled && !!${mix}.querySelector('[aria-label="Add recording"]')`);
+  await wait(`${mix}.querySelector('[data-layer="synth"]')?.getAttribute('aria-pressed') === 'true' && ${mix}.querySelector('[data-layer="recording"]').disabled && !!${mix}.querySelector('[data-recordings]')`);
   // A lone part cannot leave the score; a level and a sound reach the player's mix and the
   // per-piece preference, and the click layer reaches the player and the tray.
   await wait(`${part}.querySelector('button[aria-label^="Hide"]').disabled`);
