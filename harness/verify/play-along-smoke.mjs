@@ -50,6 +50,8 @@ try {
     for (let i = 0; i < d.length; i += 4 * 97) seen.add(d[i] << 16 | d[i + 1] << 8 | d[i + 2]); return seen.size; })()`;
 
   // ── the library leads to it ───────────────────────────────────────────────
+  // The simulated player is offered to tests alone.
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('mnx-studio.follow-tests', 'on')` });
   await c.send('Page.navigate', { url: `${origin}/studio/#/` });
   await wait(`!!${app}?.querySelector('header a[aria-label="Play along"]')`);
   await c.evaluate(`${app}.querySelector('header a[aria-label="Play along"]').click()`);

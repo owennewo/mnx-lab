@@ -152,7 +152,7 @@ try {
   await wait(`${handle}?.getAttribute('aria-label')?.startsWith('Loaded: Synth, From the tab')`);
   assert.equal(await c.evaluate(`['Stop', 'Record'].some(l => ${player}.shadowRoot.querySelector('button[aria-label=' + l + ']'))`), false, 'the tray has more than the one button');
   await c.evaluate(`${handle}.click()`);
-  const mix = `${piece}.querySelector('mnx-studio-play-panel[slot=side]')?.shadowRoot`;
+  const mix = `${piece}.querySelector('mnx-studio-play-panel[slot=panel]')?.shadowRoot`;
   // No recording yet: the synth is loaded, so it is not offered along with itself, and the click is off.
   const part = `${mix}?.querySelector('section[aria-label="Parts"] .ch')`;
   await wait(`${mix}?.querySelectorAll('section[aria-label="Parts"] .ch').length === 1 && ${handle}.getAttribute('aria-expanded') === 'true'`);

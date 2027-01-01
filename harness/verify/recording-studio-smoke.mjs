@@ -70,7 +70,12 @@ try {
    await delay(200);check(!player.playback||!player.playback.wantsPlayback,'Cueing the stored source started playback');
    page.pieceId='next';await page.updateComplete;await delay(60);check(!player.playback||!player.playback.wantsPlayback,'Old piece played during loading');
    gate();await delay(250);check(player.documentId==='library:next'&&player.sourceId==='synth','New piece retained old source');
-   check(frame.videoDividerPercent===null,'New piece retained old video divider');page.remove();
+   check(frame.videoDividerPercent===null,'New piece retained old video divider');
+   // What to play is chosen under the video, in its column: both are seen whole, the video never under 200px, and the score is beside them.
+   await player.selectSource('youtube');page.openPanel('play');await delay(400);
+   const box=e=>e.getBoundingClientRect(),panel=page.shadowRoot.querySelector('mnx-studio-play-panel'),video=box(frame.shadowRoot.querySelector('.video-surface')),under=box(panel),stage=box(frame.shadowRoot.querySelector('.stage')),tray=box(frame.shadowRoot.querySelector('.strip.bottom'));
+   check(video.height>=200&&under.top>=video.bottom-.5&&under.height>=200&&Math.abs(under.left-video.left)<1&&stage.left>=under.right&&Math.abs(under.bottom-tray.top)<2,'The panel does not share the video’s column: '+JSON.stringify([video,under,stage,tray]));
+   page.openPanel(null);await page.updateComplete;await delay(50);check(box(frame.shadowRoot.querySelector('.video-surface')).height>=200,'The video went with the panel');page.remove();
    return {studioRows:true,httpSeek:true,frameReadout:true,navigationStops:true,prefsStored:true,prefsCued:true,dividerStored:true,dividerRestored:true};
  })()`);
  assert.ok(ranges>0,'Browser did not request a byte range');console.log('recording Studio OK',JSON.stringify({...result,ranges}));

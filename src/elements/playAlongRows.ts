@@ -2,6 +2,7 @@
 import type { PlayAlongMode, PlayAlongSettings } from './playAlongSettings.ts';
 import type { PadRow, PadRowChange } from './SettingsPad.ts';
 
+/** The two that are not keeping up are tests of the follower, offered only where `settings.tests` says so. */
 const MODES: readonly (readonly [PlayAlongMode, string])[] = [['keep-up', 'Keep up'], ['loopback', 'Loopback'], ['simulated', 'Simulated']];
 const SHOWS = [['colour', 'Finger colours'], ['right', 'Right fingers'], ['tracks', 'Finger tracks'], ['boxes', 'Chord boxes']] as const;
 /** The row that is something to do: `FollowSession.calibrate`, not a setting. */
@@ -9,12 +10,12 @@ export const CALIBRATE = 'calibrate';
 const ON_OFF = [{ value: 'off', word: 'Off' }, { value: 'on', word: 'On' }];
 const SHOW_HIDE = [{ value: 'show', word: 'Show' }, { value: 'hide', word: 'Hide' }];
 
-/** Who plays, which both renderers show, and the tick for a take. `delay`: how late the microphone hears, to be measured, where there is something to measure it. Nothing of it while a take is recorded. */
+/** The tick for a take, which both renderers show, and for a test who plays. `delay`: how late the microphone hears, to be measured, where there is something to measure it. Nothing of it while a take is recorded. */
 export function followRows(settings: PlayAlongSettings, delay = settings.mode !== 'keep-up'): PadRow[] {
   const lag = settings.mode === 'loopback' ? settings.lag : settings.micLag;
   if (settings.mode === 'microphone') return [];
   return [
-    { key: 'mode', label: 'Follow', choices: MODES.map(([value, word]) => ({ value, word })), value: settings.mode },
+    ...(settings.tests ? [{ key: 'mode', label: 'Follow', choices: MODES.map(([value, word]) => ({ value, word })), value: settings.mode }] : []),
     { key: 'tick', label: 'Tick while recording', choices: ON_OFF, value: settings.tick ? 'on' : 'off', changed: settings.tick },
     ...(delay && settings.mode !== 'simulated' ? [{ key: CALIBRATE, label: 'Mic delay', choices: [{ value: 'start', word: lag === null ? 'Calibrate' : 'Recalibrate' }], value: 'start', action: true }] : []),
   ];

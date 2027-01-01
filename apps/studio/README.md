@@ -47,8 +47,8 @@ Tags, the theme toggle) and the player's tray below it, which carries one button
 (Record or Play), the name of what is loaded, the readout, rail and rate; one focus mark on the score's top-right
 corner, faded until hovered, hides and shows both together and takes the browser into
 and out of fullscreen with them (a tap, not the remembered choice — fullscreen needs
-the gesture). The name opens **Play or record** (`PlayPanel.ts`) in the frame's side slot, at
-the score's left: New take, which records; then the original recordings (edited or added in the same slot,
+the gesture). The name opens **Play or record** (`PlayPanel.ts`) in the frame's left column,
+under the video if there is one: New take, which records; then the original recordings (edited or added in the same slot,
 [docs/studio-recordings.md](../../docs/studio-recordings.md)), the reader's takes and the synth, one of
 them loaded; what sounds along with it (the synth, the click); **Parts and instruments**, one row per part (hide it
 from the score while it keeps playing, its instrument, its level) with the synth's device settings; and

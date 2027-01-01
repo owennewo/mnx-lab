@@ -69,6 +69,10 @@ import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoom
  * Terms and Close video elsewhere (studio: the library page, the Mix toggle)
  * turns the row under the video off with `videoControls`.
  *
+ * What plays is chosen in that column too (slot `panel`), at the foot of it and so next to the
+ * player's own corner. It takes the lyrics' place, or the whole column, and a video above it gives
+ * up height, down to YouTube's 200px, rather than be covered.
+ *
  * On a narrow upright frame (`stacked`, a phone) the column becomes rows: the video
  * across the top, a short strip of lyrics under it, the score below. A pane beside
  * the score left it a sliver there. Nothing may cover the video, since a covered
@@ -99,6 +103,8 @@ type Pad = 'zoom' | 'settings' | null;
 
 /** The widest frame that stacks: a 320px pane and its divider leave the score about 390px here. */
 const STACK_WIDTH = 720;
+/** The narrowest a panel in the left column is drawn. */
+const PANEL_WIDTH = 360;
 /** How much taller than wide a frame must be to stack. A phone held upright is 1.5 and more;
  *  a desktop window with the workbench rail and panel beside the score leaves it about square
  *  (710 × 711 in a 1400 × 900 window), and stacking that put the lyric panel over the score. */
@@ -173,6 +179,8 @@ export class ScoreFrame extends LitElement {
   @state() private videoOpen = false;
   /** Something is in the `lyrics` slot: the left column shows for it alone. */
   @state() private lyricsShown = false;
+  /** Something is in the `panel` slot: the left column shows for it alone, in the lyrics' place. */
+  @state() private panelShown = false;
   @state() private videoWidth = 320;
   private videoObserver: ResizeObserver | null = null;
   /** Watches the slotted scroller's content box: a vertical scrollbar coming
@@ -197,6 +205,12 @@ export class ScoreFrame extends LitElement {
     this.lyricsShown = (event.target as HTMLSlotElement).assignedElements().length > 0;
     if (this.lyricsShown) this.fitVideo();
   };
+  private readonly onPanelSlot = () => {
+    // Asked of the host's own children: the slot is another one when the frame stacks.
+    this.panelShown = [...this.children].some(child => child.slot === 'panel');
+  };
+  /** The column's width: a panel needs more than the least a video may have. */
+  private get columnWidth() { return this.panelShown ? Math.min(this.videoMaximum, Math.max(PANEL_WIDTH, this.videoWidth)) : this.videoWidth; }
   private fitShape() {
     const width = this.clientWidth, height = this.clientHeight;
     this.stacked = width > 0 && width <= STACK_WIDTH && height >= width * STACK_ASPECT;
@@ -205,7 +219,7 @@ export class ScoreFrame extends LitElement {
   private get videoHeight() {
     return Math.max(200, this.stacked
       ? Math.min(this.clientWidth * 9 / 16, this.clientHeight * STACKED_VIDEO_SHARE)
-      : this.videoWidth * 9 / 16);
+      : this.columnWidth * 9 / 16);
   }
   private get videoMaximum() { return Math.max(200, this.clientWidth * 0.75); }
   private resizeVideo(width: number) { this.videoWidth = Math.max(200, Math.min(this.videoMaximum, width)); }
@@ -233,7 +247,7 @@ export class ScoreFrame extends LitElement {
     const video = this.renderRoot.querySelector<HTMLIFrameElement>('.video-surface iframe');
     if (video) video.style.pointerEvents = 'none';
     divider.setPointerCapture(event.pointerId);
-    const start = event.clientX, width = this.videoWidth;
+    const start = event.clientX, width = this.columnWidth;
     const move = (e: PointerEvent) => this.resizeVideo(width + e.clientX - start);
     const end = () => {
       if (video) video.style.pointerEvents = '';
@@ -246,7 +260,7 @@ export class ScoreFrame extends LitElement {
   };
   private readonly resizeVideoKey = (event: KeyboardEvent) => {
     const width = event.key === 'Home' ? 200 : event.key === 'End' ? this.videoMaximum
-      : event.key === 'ArrowLeft' ? this.videoWidth - 20 : event.key === 'ArrowRight' ? this.videoWidth + 20 : null;
+      : event.key === 'ArrowLeft' ? this.columnWidth - 20 : event.key === 'ArrowRight' ? this.columnWidth + 20 : null;
     if (width === null) return;
     event.preventDefault(); this.placeVideo(width);
   };
@@ -307,6 +321,10 @@ export class ScoreFrame extends LitElement {
          its content would lie over the video, which then counts as covered and will not play. */
       .video-under { display: flex; flex-direction: column; flex: 1 0 auto; max-height: calc(100% - 200px); overflow: auto; }
       .lyrics-alone .video-under { max-height: 100%; }
+      /* A panel has a height of its own, which the video above it gives up; and it scrolls itself. */
+      .paneled .video-under { flex: 0 1000 auto; min-height: 0; }
+      .paneled ::slotted([slot='lyrics']) { display: none; }
+      .video-pane ::slotted([slot='panel']) { flex: 1 0 min(380px, calc(100% - 200px)); min-height: 0; width: 100%; height: auto; border: 0; }
       .video-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; flex: none; }
       .video-controls .btn { white-space: normal; }
       .youtube-notice, .youtube-error { padding: 12px; overflow-wrap: anywhere; }
@@ -351,7 +369,7 @@ export class ScoreFrame extends LitElement {
       }
       :host([stacked]) .video-pane.lyrics-alone ::slotted([slot='lyrics']) { height: max(160px, 30vh); }
       :host([stacked]) .stage { position: relative; flex: 1 1 0; }
-      :host([stacked]) ::slotted([slot='side']) {
+      :host([stacked]) ::slotted([slot='side']), :host([stacked]) ::slotted([slot='panel']) {
         position: absolute;
         inset: 0;
         z-index: 5;
@@ -1169,12 +1187,13 @@ export class ScoreFrame extends LitElement {
   }
 
   render() {
+    const panel = this.panelShown && !this.stacked, column = this.videoOpen || panel || (this.lyricsShown && !this.covered);
     return html`
       ${this.focused && !this.covered ? nothing : this.topStrip()}
       <div class="body">
       <div class="workspace">
-        <aside class=${this.videoOpen ? 'video-pane' : 'video-pane lyrics-alone'} aria-label=${!this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!this.videoOpen && (!this.lyricsShown || this.covered)}
-          style="--video-width: ${this.videoWidth}px; --video-height: ${this.videoHeight}px">
+        <aside class=${`video-pane${this.videoOpen ? '' : ' lyrics-alone'}${panel ? ' paneled' : ''}`} aria-label=${panel ? (this.videoOpen ? 'Video, and what to play' : 'What to play') : !this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!column}
+          style="--video-width: ${this.columnWidth}px; --video-height: ${this.videoHeight}px">
           <div class="video-surface" ?hidden=${this.player?.playback?.kind !== 'youtube'}></div>
           <div class="video-under">
             ${this.player?.renderYouTubeError() ?? nothing}
@@ -1185,10 +1204,11 @@ export class ScoreFrame extends LitElement {
             ${this.player?.renderYouTubeNotice() ?? nothing}
             <slot name="lyrics" @slotchange=${this.onLyricsSlot}></slot>
           </div>
+          ${this.stacked ? nothing : html`<slot name="panel" @slotchange=${this.onPanelSlot}></slot>`}
         </aside>
         <div class="video-divider" role="separator" tabindex="0" aria-label="Video pane width" aria-orientation="vertical"
-          aria-valuemin="200" aria-valuemax=${Math.round(this.videoMaximum)} aria-valuenow=${Math.round(this.videoWidth)}
-          ?hidden=${!this.videoOpen && (!this.lyricsShown || this.covered)} @pointerdown=${this.dragVideo} @keydown=${this.resizeVideoKey}></div>
+          aria-valuemin="200" aria-valuemax=${Math.round(this.videoMaximum)} aria-valuenow=${Math.round(this.columnWidth)}
+          ?hidden=${!column} @pointerdown=${this.dragVideo} @keydown=${this.resizeVideoKey}></div>
         <div class="stage">
           <div class="pane">
             <div class="score" ?inert=${this.covered}><slot @slotchange=${this.onScoreSlot}></slot></div>
@@ -1199,6 +1219,7 @@ export class ScoreFrame extends LitElement {
             <div class="cover" ?hidden=${!this.covered}><slot name="cover"></slot></div>
           </div>
           <slot name="side"></slot>
+          ${this.stacked ? html`<slot name="panel" @slotchange=${this.onPanelSlot}></slot>` : nothing}
         </div>
       </div>
       <slot name="playing"></slot>

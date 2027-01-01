@@ -476,8 +476,6 @@ export class PiecePage extends LitElement {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
-    /* It opens from the footer's left, and the score moves over. */
-    mnx-studio-play-panel { order: -1; }
     /* Keys, after a rule at the end of the frame's tools. What plays and how it
        sounds moved to the tray's Mix field and its panel (2026-10-16). */
     span.rule[slot='actions'] {
@@ -1720,7 +1718,7 @@ export class PiecePage extends LitElement {
           }}
           @source-selected=${(e: CustomEvent<{ id: string }>) => this.onSource(e.detail.id)}>
         </mnx-player>
-        ${this.recordingsOpen && this.snapshot && this.doc ? keyed(this.addingRecording ? 'new' : this.editingRecordingId, html`<mnx-studio-recordings slot="side" .syncWarning=${!this.addingRecording && this.recordingWarning?.id === this.editingRecordingId ? this.recordingWarning.message : ''} .recordingId=${this.addingRecording ? null : this.editingRecordingId} .client=${this.client} .snapshot=${this.snapshot} .document=${this.doc}
+        ${this.recordingsOpen && this.snapshot && this.doc ? keyed(this.addingRecording ? 'new' : this.editingRecordingId, html`<mnx-studio-recordings slot="panel" .syncWarning=${!this.addingRecording && this.recordingWarning?.id === this.editingRecordingId ? this.recordingWarning.message : ''} .recordingId=${this.addingRecording ? null : this.editingRecordingId} .client=${this.client} .snapshot=${this.snapshot} .document=${this.doc}
           @recordings-changed=${async (e: CustomEvent<LibrarySnapshot>) => { this.player?.pause(); if (this.snapshot?.piece.canonical_rendition_id !== e.detail.piece.canonical_rendition_id) { await this.load(); return; } this.snapshot = { ...e.detail, tags: this.snapshot?.tags ?? [] }; this.setRecordings(e.detail); }}
           @recording-saved=${async (e: CustomEvent<{ id: string }>) => { if (!this.snapshot?.recordings.some(r => r.id === e.detail.id)) return; this.addingRecording = false; this.editingRecordingId = e.detail.id; await this.updateComplete; await this.player?.updateComplete; await this.loadSlot(e.detail.id); }}
           @recording-deleted=${() => {
@@ -1736,7 +1734,7 @@ export class PiecePage extends LitElement {
               .snapshot=${this.snapshot}
               .work=${this.doc.mnxJson._x?.mnxLab?.work}
               .readOnly=${this.readOnly || !!this.viewing || this.playingAlong}
-              .readOnlyReason=${this.playingAlong ? 'The score is locked while you play along. Stop recording, or choose Keep up in View, to edit it.' : this.viewing ? 'This is an older version. Go back to the current one to edit, or make this one current.' : this.playOnly ? 'This device plays. Open the piece on a computer with a keyboard to edit it.' : ''}
+              .readOnlyReason=${this.playingAlong ? 'The score is locked while you record. Stop recording to edit it.' : this.viewing ? 'This is an older version. Go back to the current one to edit, or make this one current.' : this.playOnly ? 'This device plays. Open the piece on a computer with a keyboard to edit it.' : ''}
               .canDelete=${!!this.snapshot && !!this.session && !this.viewing}
               .canUndo=${!!this.editor?.canUndo}
               .canRedo=${!!this.editor?.canRedo}
@@ -1792,7 +1790,7 @@ export class PiecePage extends LitElement {
               @close=${() => (this.saveOpen = false)}></mnx-studio-save>`
           : nothing}
         ${this.playOpen && this.doc
-          ? html`<mnx-studio-play-panel slot="side"
+          ? html`<mnx-studio-play-panel slot="panel"
               .client=${this.snapshot ? this.client : null}
               .pieceId=${this.pieceId}
               .recordings=${playable}

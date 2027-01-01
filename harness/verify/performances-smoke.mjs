@@ -60,6 +60,7 @@ try {
   // ── the player: the piece's own score, played by the synth ────────────────
   const pcm = played(14);
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+    localStorage.getItem('mnx-studio.play-along') ?? localStorage.setItem('mnx-studio.play-along', '{"mode":"loopback"}');
     localStorage.getItem('mnx-studio.mode') ?? localStorage.setItem('mnx-studio.mode', 'follow');
     let hub, wire;
     navigator.mediaDevices.getUserMedia = async () => {
@@ -75,6 +76,9 @@ try {
     };` });
   await c.send('Page.navigate', { url: `${origin}/studio/#/piece/${id}` });
   await wait(`!!${follow}?.session?.timeline && !!${player}?.performance`);
+  // The tests of the follower are not offered, and one left on by an older build is not gone back to.
+  assert.equal(await c.evaluate(`${follow}.session.settings.mode`), 'keep-up');
+  assert.ok(await c.evaluate(`${piece}.querySelector('mnx-score-frame').coverRows.every(r => r.key !== 'mode')`), 'View offers the follower’s tests');
   const press = text => c.evaluate(`${within(player, text)}.click()`);
   // One button: with the synth loaded it plays, and with a new take loaded it records.
   const open = async () => { await c.evaluate(`${panel} || ${slot}.click()`); await wait(`!!${panel}?.renderRoot.querySelector('[data-source=new]')`); };

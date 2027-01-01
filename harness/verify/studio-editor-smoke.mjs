@@ -101,7 +101,7 @@ try {
   await wait(`JSON.parse(${frets}).some(f => f.endsWith(':3')) && window.__auditions.length === 5`);
   // Switched off in the Play or record panel's synth settings, the arrows are silent.
   await c.evaluate(`${player}.shadowRoot.querySelector('[data-loaded]').click()`);
-  const mix = `${piece}.querySelector('mnx-studio-play-panel[slot=side]')?.shadowRoot`;
+  const mix = `${piece}.querySelector('mnx-studio-play-panel[slot=panel]')?.shadowRoot`;
   await wait(`!!${mix}?.querySelector('.settings input[type=checkbox]')`);
   await c.evaluate(`${mix}.querySelector('.settings input[type=checkbox]').click()`);
   await wait(`${player}.auditionNotes === false && localStorage.getItem('mnx-studio.audition-notes') === 'off'`);
