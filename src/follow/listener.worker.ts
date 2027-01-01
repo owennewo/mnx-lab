@@ -10,6 +10,7 @@ import { FlacWriter, fromSixteen, toSixteen } from '../audio/flac.ts';
 import { ClockMatch, type MicrophoneBlock } from '../audio/clockMatch.ts';
 import { OnsetDetector } from '../audio/noteOnsets.ts';
 import type { Estimate, HeardNote, Start } from './contract.ts';
+import { RANGE } from './hearSound.ts';
 import { PerformanceRecorder, exact, type Whereabouts } from './performanceLog.ts';
 import { TrackingFollower } from './trackingFollower.ts';
 
@@ -29,10 +30,8 @@ const EVERY = 0.04, LEVEL_EVERY = 0.25;
 const EARLIEST = 0.05;
 /** Seconds between the first note and the last for it to be a performance, and the most of one that is kept, in bytes. */
 const SHORTEST = 10, MOST = 60 * 1024 * 1024;
-/** The pitches a guitar and its relatives play. */
-const LOWEST = 33, HIGHEST = 90;
 
-const model = createChain([new NoteSpectrogram({ minimumMidi: LOWEST, maximumMidi: HIGHEST })]);
+const model = createChain([new NoteSpectrogram(RANGE)]);
 model.catch(say);
 /** Follows a new `Start` from here on. */
 let again: (start: Start) => void = () => {};

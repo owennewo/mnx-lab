@@ -160,6 +160,9 @@ export class LibraryClient {
     return this.recordingRequest<{ snapshot: LibrarySnapshot }>(`/uploads/${encodeURIComponent(id)}`, 'PUT', null, signal, file);
   }
   performances(piece: string) { return this.get<{ performances: LibraryPerformance[] }>(`/pieces/${encodeURIComponent(piece)}/performances`); }
+  /** What the listener heard in a recording, and which listener; null: nobody has listened. */
+  recordingNotes(id: string) { return this.get<{ heard: { ears: string; notes: number[] } | null }>(`/recordings/${encodeURIComponent(id)}/notes`); }
+  saveRecordingNotes(id: string, heard: { ears: string; notes: number[] }) { return this.send<{ ok: true }>('PUT', `/recordings/${encodeURIComponent(id)}/notes`, heard); }
   performanceUrl(id: string) { return `/api/library/performances/${encodeURIComponent(id)}/audio`; }
   pinPerformance(id: string, pinned: boolean) { return this.send<{ ok: true }>('PATCH', `/performances/${encodeURIComponent(id)}`, { pinned }); }
   deletePerformance(id: string) { return this.send<void>('DELETE', `/performances/${encodeURIComponent(id)}`, {}); }

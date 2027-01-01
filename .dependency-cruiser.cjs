@@ -109,7 +109,7 @@ module.exports = {
       from: { path: '^apps/studio/' },
       to: {
         path: '^(src|worker|apps|harness|converters|experiments)/',
-        pathNot: '^apps/studio/|^src/(model|engine|audio|edit|playalong|elements|storage|importers)/|^worker/generated/'
+        pathNot: '^apps/studio/|^src/(model|engine|audio|follow|edit|playalong|elements|storage|importers)/|^worker/generated/'
       }
     },
     {

@@ -7,6 +7,7 @@ import type { AudioRange } from '../library/audioRange.ts';
 import { accessIdentity, AccessError, type LibraryUser } from '../library/access.ts';
 
 import { Performances } from '../library/performances.ts';
+import { RecordingNotesStore } from '../library/recordingNotes.ts';
 import { RecordingManager, type RecordingChange } from '../library/recordings.ts';
 
 export const INGEST_OWNER = 'operator';
@@ -111,6 +112,13 @@ library.get('/ingest/studio/performances/:id', async c => {
   const { body } = await performances(c).read(INGEST_OWNER, c.req.param('id'));
   c.header('Content-Type', 'audio/flac'); c.header('X-Content-Type-Options', 'nosniff');
   return c.newResponse(body as unknown as ReadableStream | null);
+});
+// What the listener hears in the recordings a browser cannot hand it: YouTube's (tools/originals.ts).
+library.get('/ingest/studio/originals', async c => c.json({ originals: await recordingNotes(c).all(INGEST_OWNER) }));
+library.put('/ingest/studio/originals/:id', async c => {
+  const { ears, notes } = object(await boundedJson(c.req.raw, 1024 * 1024, 'Notes heard'));
+  await recordingNotes(c).write(INGEST_OWNER, c.req.param('id'), ears, notes);
+  return c.json({ ok: true });
 });
 library.get('/ingest/:sourceId', async c => {
   const lib = new Library(c.env.LIBRARY_DB, c.env.LIBRARY_BUCKET);
@@ -476,6 +484,14 @@ const ranged = (c: Context) => ({ head: c.req.method === 'HEAD', range: c.req.he
 library.on(['GET', 'HEAD'], '/recordings/:id/audio', async c => {
   const { recording, range, body } = await reader(c).readRecording(c.get('libraryUser').id, c.req.param('id'), ranged(c));
   return sound(c, range, recording.bytes, recording.mime && /^audio\/[a-z0-9.+-]+$/i.test(recording.mime) ? recording.mime : 'application/octet-stream', body);
+});
+
+function recordingNotes(c: { env: Env }) { return new RecordingNotesStore(c.env.LIBRARY_DB); }
+library.get('/recordings/:id/notes', async c => c.json({ heard: await recordingNotes(c).read(c.get('libraryUser').id, c.req.param('id')) }));
+library.put('/recordings/:id/notes', async c => {
+  const { ears, notes } = object(await boundedJson(c.req.raw, 1024 * 1024, 'Notes heard'));
+  await recordingNotes(c).write(c.get('libraryUser').id, c.req.param('id'), ears, notes);
+  return c.json({ ok: true });
 });
 
 // What was played with the microphone in Follow. Not an edit of the piece, so its revision has no part in it.
