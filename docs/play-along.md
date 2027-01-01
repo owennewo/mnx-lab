@@ -268,7 +268,8 @@ original recording taken to be played excellently, so that a tricky piece is kno
 - **Notes**: the share of written notes heard, out of the share the same listener hears *of those same notes* in the piece's original recording, times one less the
   share of wrong notes. A note counts each time it is played. Overtones, and a note heard twice, are the listener's doing and not wrong notes.
 - **Steadiness**: the share of bars within 10% of *their own* usual tempo. Playing slowly costs nothing. Where the original's sync stretches a bar, they may too.
-- **Five stars from 0.8**, then 0.65, 0.5 and 0.35, for both. Set on the six recordings of `experiments/performance-follower/`, played and spoilt by known
+- **Five stars from 0.8**, then four from 0.65, three from 0.5 and two from 0.35, for both, and a half more from midway to the next (the owner, 2027-01-01:
+  "half stars to give a bit more granularity"). The whole ones were set on the six recordings of `experiments/performance-follower/`, played and spoilt by known
   amounts (`scoring.ts` there measures it again), so they have not been tried on recordings they were not set on, nor on many real takes.
 - **About**: with no original heard, 80% of the notes is taken to be usual, and the rating says "about". So it does where under half of the score is heard in the
   original: that is another arrangement, or a sync that is out.

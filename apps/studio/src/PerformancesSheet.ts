@@ -129,7 +129,7 @@ export class PerformancesSheet extends LitElement {
   private rated(name: string, rating: Rating | null) {
     if (!rating) return nothing;
     return html`<span>${name}</span>
-      <svg width="86" height="16" viewBox="0 0 86 16" role="img" aria-label=${`${name}: ${rating.approximate ? 'about ' : ''}${rating.stars} out of 5 stars`}>${[0, 1, 2, 3, 4].map(i => svg`<path class=${i < rating.stars ? 'on' : 'off'} transform=${`translate(${i * 17.5} 0)`} d="M8 1l2.1 4.6 5 .6-3.7 3.4 1 4.9L8 12l-4.4 2.5 1-4.9L.9 6.2l5-.6z"></path>`)}</svg>
+      <svg width="86" height="16" viewBox="0 0 86 16" role="img" aria-label=${`${name}: ${rating.approximate ? 'about ' : ''}${rating.stars} out of 5 stars`}>${[0, 1, 2, 3, 4].map(i => svg`<g transform=${`translate(${i * 17.5} 0)`}><path class=${i + 1 <= rating.stars ? 'on' : 'off'} d="M8 1l2.1 4.6 5 .6-3.7 3.4 1 4.9L8 12l-4.4 2.5 1-4.9L.9 6.2l5-.6z"></path>${i + 0.5 === rating.stars ? svg`<path class="on" d="M8 1V12l-4.4 2.5 1-4.9L.9 6.2l5-.6z"></path>` : nothing}</g>`)}</svg>
       <small>${rating.approximate ? 'about' : ''}</small>`;
   }
   private named(beats: readonly number[]) {
