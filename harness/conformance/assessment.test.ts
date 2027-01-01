@@ -43,6 +43,10 @@ describe('stars for notes', () => {
     const { measures, notes } = assess([take(all), take(i => i % 2 === 0)], original(all));
     expect([measures!.due, measures!.found, notes!.stars]).toEqual([192, 144, 4]);
   });
+  it('count what the follower passed over while it was unsure, but not bars that were skipped', () => {
+    const played = take(all), without = (from: number, to: number) => ({ ...played, results: played.results.filter((_, i) => i < from || i >= to) });
+    expect([without(40, 50), without(40, 56), without(20, 60)].map(s => assess([s], original(all)).measures!.due)).toEqual([96, 96, 56]);
+  });
   it('are not given for too little, or for another piece', () => {
     expect(assess([take(all, steady, [], 12)], original(all))).toMatchObject({ notes: null, steadiness: null, problem: 'little' });
     const at = clock(steady), strangers = score.notes.flatMap((n, i) => [20, 21].map(down => ({ midi: n.midi - down, time: at[i]! + 0.1 })));
