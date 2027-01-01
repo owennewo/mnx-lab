@@ -62,14 +62,14 @@ export class FollowPanel extends LitElement {
     .status { margin: 0; }
     .acts .status { flex: 1 1 320px; font-weight: 600; }
     .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 16px; }
-    .acts { background: #f4b93a; color: #151515; }
+    .acts { border-top: 1px solid var(--line); }
     button {
       font: 600 15px/1 Archivo, system-ui, sans-serif; min-height: 44px; padding: 0 13px; border: 2px solid currentColor; border-radius: 22px;
       background: transparent; color: inherit; cursor: pointer; touch-action: manipulation; display: inline-flex; align-items: center; justify-content: center;
     }
     button:focus-visible { outline: 3px solid #1a62c4; outline-offset: 2px; }
     button:disabled { opacity: 0.4; cursor: default; }
-    .acts button[aria-pressed='true'] { background: #151515; color: #fff; border-color: #151515; }
+    .acts button[aria-pressed='true'] { background: var(--ink); color: var(--paper); border-color: var(--ink); }
     .acts button { flex: 1 1 auto; padding: 0 10px; }
     @media (max-width: 480px) {
       .bar { padding: 6px 8px; gap: 6px; }

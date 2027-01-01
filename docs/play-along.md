@@ -30,14 +30,15 @@ The switch is in the piece's header. The last one used opens the next piece, whi
 - The place is a place in the performance: on the second playing of a repeat, both views are on the second
   playing. Coming back from the bar it opened at leaves the cursor on its note; from another, the cursor goes there.
 - Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
-- The Play or record panel opens beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
-- **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: who plays (Keep up,
-  Loopback, Simulated), the tick for a take, and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
+- Play or record opens beside Scroll too, in the left column. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
+- **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: the tick for a take, and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
   ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
-- **What is said about whoever plays** (`<mnx-follow-panel>`: the tempos, and for Loopback and the simulated
-  player the words and buttons) is over the footer in both. While a take is recorded it is only
+- **What is said about whoever plays** (`<mnx-follow-panel>`: the tempos, and for the two tests below
+  the words and buttons) is over the footer in both. While a take is recorded it is only
   the tempos, led by theirs against the target in words ("12% slow"): the score shows where they are. If five seconds pass without a sound, that is said in the place of their tempo.
 - **Calibrate** is a row of the View card: in Scroll always, and on Page in Loopback.
+- **Loopback and the simulated player are tests of the follower**, and a reader is not offered them (2027-01-01). With `mnx-studio.follow-tests` set to `on` in
+  the browser's localStorage, as the smokes set it, View has a row for who plays. Without it one left on is not gone back to either.
 
 ### On the page
 
@@ -57,9 +58,11 @@ On a library piece the footer has one button, and beside it the name of what it 
 | **New take** | **Record**, in red, and **Stop** while it does |
 | a take, an original recording or the synth | **Play**, then **Pause** |
 
-Red is for recording and nothing else. Pressing the name opens **Play or record** ([PlayPanel.ts](../apps/studio/src/PlayPanel.ts)) at the left of the score, which
+Red is for recording and nothing else. Pressing the name opens **Play or record** ([PlayPanel.ts](../apps/studio/src/PlayPanel.ts)) in the left column, over the name itself, which
 took the place of the Mix and Recordings panels: New take, then what there is to listen to, then what sounds along with it (the synth and the click, or a take's tick),
 the parts and their instruments, and the master volume. Loading something starts nothing and leaves the panel open.
+A YouTube video stays above it in the same column, uncovered and never under 200 pixels tall, or it would not play; the lyrics give way until the panel is closed. On a phone
+the panel lies over the score instead.
 
 - **A take that ends is loaded**, if it is long enough to keep, so the next press plays it, from where it began. Record again and New take go back to recording.
 - **A take plays with the score** ([takeSync.ts](../src/follow/takeSync.ts)): its log says which beat was played when, so the cursor goes with it, at its own speed. It can begin

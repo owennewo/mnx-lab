@@ -60,7 +60,7 @@ try {
     await wait(`${page}?.pieceId === '${id}' && !!${page}.doc && !!${player}?.performance`);
   };
 
-  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('mnx-studio.view', 'tab')` });
+  await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('mnx-studio.view', 'tab'); localStorage.setItem('mnx-studio.follow-tests', 'on');` });
   await c.send('Page.navigate', { url: `${origin}/studio/#/piece/${first}` });
   await wait(`!!${page}?.editor && !!${player}?.performance`);
   assert.equal(await c.evaluate(`${mode('Page')}.getAttribute('aria-pressed') === 'true' && !${follow}`), true, 'a piece does not open in Edit the first time');

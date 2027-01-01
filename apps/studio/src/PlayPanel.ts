@@ -1,5 +1,5 @@
 // Play or record: what the footer's one button does next, and how it sounds (docs/play-along.md, One button).
-// It opens from the name beside that button and stands at the score's left, over it.
+// It opens from the name beside that button and stands over it, at the foot of the left column, under a video if there is one.
 //
 // ONE thing is loaded: a new take, which the button records, or something to listen to: an original recording
 // (OriginalRecordings.ts), a take (PerformancesSheet.ts), or the synth. Loading starts nothing. Under it is what

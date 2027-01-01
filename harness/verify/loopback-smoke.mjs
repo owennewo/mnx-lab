@@ -63,6 +63,7 @@ try {
       }
       return connect.call(this, to, ...rest);
     };
+    localStorage.setItem('mnx-studio.follow-tests', 'on');
     navigator.mediaDevices.getUserMedia = async constraints => {
       window.__asked = constraints.audio;
       if (window.__refuse) throw new DOMException('no', 'NotAllowedError');
