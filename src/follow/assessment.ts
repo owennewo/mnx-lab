@@ -10,9 +10,9 @@ import { hearAgain, type PerformanceLog } from './performanceLog.ts';
 import { TrackingFollower } from './trackingFollower.ts';
 
 /** Raise it when the same take would get other stars. */
-export const ASSESSMENT = 2;
-/** Scores from which each star is given, the fifth first. Set on six fluent recordings, as played and spoilt (experiments/performance-follower/). */
-export const STARS = [0.8, 0.65, 0.5, 0.35] as const;
+export const ASSESSMENT = 3;
+/** Scores from which five stars are given, four and a half, and so on down to one and a half. The whole stars were set on six fluent recordings, as played and spoilt (experiments/performance-follower/); the halves are midway between. */
+export const STARS = [0.8, 0.725, 0.65, 0.575, 0.5, 0.425, 0.35, 0.275] as const;
 /** The share of written notes the listener usually hears in fluent playing. */
 const USUAL = 0.8;
 /** An original with less than this of the score in it is another arrangement, or its sync is out. */
@@ -39,7 +39,7 @@ export interface Original {
   /** What the listener heard in it; null: nobody has listened. */
   readonly heard: readonly HeardNote[] | null;
 }
-export interface Rating { readonly stars: 1 | 2 | 3 | 4 | 5; readonly score: number; /** There was no original to judge it by. */ readonly approximate: boolean }
+export interface Rating { /** From 1 to 5, in halves. */ readonly stars: number; readonly score: number; /** There was no original to judge it by. */ readonly approximate: boolean }
 export interface Measures {
   /** Written notes that were due, and how many of them were heard. */
   readonly due: number; readonly found: number;
@@ -155,7 +155,7 @@ function decided(score: FollowScore, results: readonly NoteResult[]): readonly N
 }
 const rate = (score: number, approximate: boolean): Rating => {
   const at = STARS.findIndex(s => score >= s);
-  return { stars: (at < 0 ? 1 : 5 - at) as Rating['stars'], score, approximate };
+  return { stars: at < 0 ? 1 : 5 - at / 2, score, approximate };
 };
 
 export function assess(stretches: readonly Stretch[], original: Original | null): Assessment {

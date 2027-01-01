@@ -26,8 +26,8 @@ describe('stars for notes', () => {
   it('do not count what the listener cannot hear in the original either', () => {
     expect(assess([take(most)], original(most)).notes).toMatchObject({ stars: 5, approximate: false });
     // Without the original nobody can say, and with one it hears well they left notes out.
-    expect(assess([take(most)], null).notes).toMatchObject({ stars: 4, approximate: true });
-    expect(assess([take(most)], original(all)).notes).toMatchObject({ stars: 3, approximate: false });
+    expect(assess([take(most)], null).notes).toMatchObject({ stars: 4.5, approximate: true });
+    expect(assess([take(most)], original(all)).notes).toMatchObject({ stars: 3.5, approximate: false });
   });
   it('are approximate where the original is another arrangement', () => {
     expect(assess([take(all)], original(i => i % 4 === 0)).notes).toMatchObject({ stars: 5, approximate: true });
@@ -38,11 +38,16 @@ describe('stars for notes', () => {
     expect(assess([take(all, steady, beside(0, 2))], original(all)).notes!.score).toBe(1);
     const wrong = assess([take(all, steady, beside(-20, 3))], original(all));
     expect(wrong.measures!.wrong).toBeCloseTo(0.25, 2);
-    expect(wrong.notes!.stars).toBe(4);
+    expect(wrong.notes!.stars).toBe(4.5);
   });
   it('count a passage each time it is played', () => {
     const { measures, notes } = assess([take(all), take(i => i % 2 === 0)], original(all));
-    expect([measures!.due, measures!.found, notes!.stars]).toEqual([192, 144, 4]);
+    expect([measures!.due, measures!.found, notes!.stars]).toEqual([192, 144, 4.5]);
+  });
+  it('go down by halves, and never below one', () => {
+    const given = (percent: number) => assess([take(i => i * 37 % 100 < percent)], original(all)).notes!;
+    for (const percent of [95, 77, 69, 61, 54, 46, 39, 31]) { const { stars, score } = given(percent); expect(stars, `${score}`).toBe(Math.min(5, 1 + Math.floor((score - 0.2) / 0.075 + 1e-9) / 2)); }
+    expect([95, 77, 69, 61, 54, 46, 39, 31].map(p => given(p).stars)).toEqual([5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5]);
   });
   it('count what the follower passed over while it was unsure, but not bars that were skipped', () => {
     const played = take(all), without = (from: number, to: number) => ({ ...played, results: played.results.filter((_, i) => i < from || i >= to) });
