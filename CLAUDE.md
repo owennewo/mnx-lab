@@ -47,6 +47,7 @@ npm run typecheck:harness  # the harness part alone (tsc over harness/; worker/ 
 npm run build:lib          # the mnx-lab library face → dist/lib
 npm run build:embed        # the embed face → dist/embed/mnx-lab.js
 npm run performances -- --latest --piece <title> --out <dir>   # what the owner last played in Follow: sound + follower log (docs/play-along.md, Performances)
+npm run originals -- --list   # which pieces' YouTube originals the listener has heard, for the stars; --piece/--all listens (docs/play-along.md, Stars)
 npm run smoke:lib          # npm pack → install → render SVG in Node via mnx-lab/engine
 npm run deploy             # build + wrangler deploy (mnx-lab.totai.uk)
 ```

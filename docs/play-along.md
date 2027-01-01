@@ -218,6 +218,30 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
 - **To look into one**: `npm run performances -- --latest --piece <title> --out <dir outside the repo>` writes the sound and its log
   ([tools/performances.mjs](../tools/performances.mjs) says how to reach the library on this computer).
 
+### Stars
+
+Each take in Performances has two ratings out of five, and the measurements behind them under **Details**. They are worked out in the browser
+([src/follow/assessment.ts](../src/follow/assessment.ts), in a worker) from the notes in the take's log, by today's follower, and the library never holds
+them: a better follower gives every old take its better stars. This browser remembers them until the build, the original or its sync changes.
+
+The owner's directions (2026-12-31, 2027-01-01): "I'm ok with 5 stars being given to e.g 80% more detection to hide limitations of detection", and the
+original recording taken to be played excellently, so that a tricky piece is known to be tricky.
+
+- **Notes**: the share of written notes heard, out of the share the same listener hears *of those same notes* in the piece's original recording, times one less the
+  share of wrong notes. A note counts each time it is played. Overtones, and a note heard twice, are the listener's doing and not wrong notes.
+- **Steadiness**: the share of bars within 10% of *their own* usual tempo. Playing slowly costs nothing. Where the original's sync stretches a bar, they may too.
+- **Five stars from 0.8**, then 0.65, 0.5 and 0.35, for both. Set on the six recordings of `experiments/performance-follower/`, played and spoilt by known
+  amounts (`scoring.ts` there measures it again), so they have not been tried on recordings they were not set on, nor on many real takes.
+- **About**: with no original heard, 80% of the notes is taken to be usual, and the rating says "about". So it does where under half of the score is heard in the
+  original: that is another arrangement, or a sync that is out.
+- **No stars** for fewer than 24 notes, or where over 60% of what was heard is wrong: that is another piece. Steadiness needs four timed bars.
+- Tempo, timing, stops, and the bars that were slower or faster are said and not rated. There are no stars for a single bar: in good playing of one piece
+  the listener missed most of the notes in three bars of ten.
+
+What the listener hears in an original (`recording_notes`) is kept in the library, being slow to work out. For sound the library holds, studio listens the
+first time Performances has something to judge. It cannot hear YouTube's, so those wait for the operator: `npm run originals -- --list`, then `--piece <title>` or `--all`
+([tools/originals.ts](../tools/originals.ts)). Raise `EARS` ([src/follow/ears.ts](../src/follow/ears.ts)) when the listener changes, and all are listened to again.
+
 ## Loopback
 
 The synth plays aloud, the microphone hears it, and the follower chases it by ear. It is a test of the
