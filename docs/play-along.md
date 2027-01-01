@@ -315,8 +315,8 @@ some notes are marked missed that the player did play. The synth sounds the note
 ## What it shows
 
 A note's **shape** is its voice, by the document's own order: circle, square, pentagon, hexagon (a
-fifth voice would share the hexagon). A fret struck again on the same string in a bar is a small mark
-with no number. These are fixed; the rest the player can switch off, and the choices are remembered.
+fifth voice would share the hexagon). Every note shows its fret, also where
+it repeats the one before. These are fixed; the rest the player can switch off, and the choices are remembered.
 
 A note's **trail** is as long as the note is written, so it can stop before the string is played again. The next finger's
 track can start over the end of it, in its own colour: that finger is going down early. Trails that rang on until
