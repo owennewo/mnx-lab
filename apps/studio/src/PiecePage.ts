@@ -616,6 +616,8 @@ export class PiecePage extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    // Opening in Scroll, what draws it is fetched beside the piece rather than after it.
+    if (this.mode === 'follow') void this.loadFollow();
     document.addEventListener('visibilitychange', this.onHidden);
     window.addEventListener('pagehide', this.onPageHide);
     window.addEventListener('keydown', this.onSaveKey);
