@@ -1713,6 +1713,7 @@ export class PiecePage extends LitElement {
           : nothing}
         ${this.performancesOpen && this.doc
           ? html`<mnx-studio-performances slot="side" .client=${this.client} .pieceId=${this.pieceId} .latest=${this.performed}
+              .document=${this.doc.mnxJson} .recordings=${[...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }))}
               @close=${() => (this.performancesOpen = false)}></mnx-studio-performances>`
           : nothing}
         ${this.keysOpen && this.editor

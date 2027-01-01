@@ -145,6 +145,8 @@ export class FlacWriter {
   }
 }
 
+/** From the first 46 bytes of a file this wrote: how many it takes to have its note. */
+export const noteSize = (start: Uint8Array) => 46 + (new DataView(start.buffer, start.byteOffset, start.byteLength).getUint32(42) & 0xffffff);
 /** The note in a file this wrote, and where its sound starts. */
 export function readNote(file: Uint8Array): { note: string; sampleRate: number; samples: number; frames: number } {
   const view = new DataView(file.buffer, file.byteOffset, file.byteLength), text = new TextDecoder();

@@ -77,6 +77,7 @@
     "test": "vitest run",
     "ingest:library": "node tools/library-ingest.mjs",
     "defects:library": "node tools/library-defects.mjs",
+    "originals": "vite-node --config vitest.config.ts tools/originals.ts --",
     "performances": "node tools/performances.mjs",
     "sync:library": "node tools/library-sync.mjs",
     "deploy": "npm run build && wrangler deploy",
