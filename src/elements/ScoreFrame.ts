@@ -295,7 +295,8 @@ export class ScoreFrame extends LitElement {
          scrolls inside, so the mark sits on the pane's corner rather than the
          document's. */
       .body { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; min-width: 0; }
-      .cover { position: absolute; inset: 0; z-index: 4; }
+      /* Opaque by itself: what it holds may still be loading, and the score is laid out underneath. */
+      .cover { position: absolute; inset: 0; z-index: 4; background: light-dark(#fff, #17181b); }
       :host([covered]) ::slotted([slot='lyrics']) { display: none; }
       .cover[hidden] { display: none; }
       ::slotted([slot='cover']) { position: absolute; inset: 0; }

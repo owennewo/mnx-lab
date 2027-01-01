@@ -208,6 +208,29 @@ try {
   await wait(following);
   assert.ok(await c.evaluate(`!!${mode('Page')}?.getClientRects().length`), 'a focused score hid the way out of Follow');
   await c.evaluate(`localStorage.setItem('mnx-studio.focused', 'false')`);
+
+  // ── opening in Scroll never shows the page first, however late what draws it arrives ──
+  const held = [], hold = event => { const m = JSON.parse(event.data); if (m.method === 'Fetch.requestPaused') held.push(m.params.requestId); };
+  ws.addEventListener('message', hold);
+  await c.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await c.send('Fetch.enable', { patterns: [{ urlPattern: '*/follow-*.js' }] });
+  await c.send('Page.reload');
+  await wait(`!!${page}?.editor && !!${viewer}.shadowRoot.querySelector('svg')`);
+  assert.ok(held.length > 0, 'what draws Scroll was not held back');
+  assert.equal(await c.evaluate(`!!customElements.get('mnx-play-along')`), false, 'Scroll arrived although it was held back');
+  await c.evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  await shot('edit-follow-opening');
+  // One colour all over the score's place: read from the picture, since the page is there underneath.
+  const box = JSON.parse(await c.evaluate(`JSON.stringify((({ x, y, width, height }) => ({ x, y, width, height }))(${frame}.querySelector('.cover').getBoundingClientRect()))`));
+  const picture = (await c.send('Page.captureScreenshot', { clip: { ...box, scale: 1 } })).result.data;
+  const colours = await c.evaluate(`(async () => { const i = new Image(); i.src = 'data:image/png;base64,${picture}'; await i.decode(); const a = document.createElement('canvas'); a.width = i.width; a.height = i.height; const g = a.getContext('2d'); g.drawImage(i, 0, 0);
+    return new Set(new Uint32Array(g.getImageData(0, 0, a.width, a.height).data.buffer)).size; })()`);
+  assert.equal(colours, 1, 'the page showed before Scroll');
+  for (const requestId of held) await c.send('Fetch.continueRequest', { requestId });
+  await c.send('Fetch.disable');
+  await c.send('Network.setCacheDisabled', { cacheDisabled: false });
+  ws.removeEventListener('message', hold);
+  await wait(following);
   await press('Page');
   await wait(`!${follow}`);
   await open(first);
