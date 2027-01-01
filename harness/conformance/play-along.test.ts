@@ -169,7 +169,7 @@ describe('the layout', () => {
     // Words on the singer's part go with the tab of the guitar's.
     const [voice] = structuredClone(document).parts, guitar = structuredClone(document).parts[0]!;
     delete voice!._x;
-    for (const m of guitar.measures ?? []) for (const s of m.sequences ?? []) for (const e of s.content as Item[]) delete e.lyrics;
+    for (const m of guitar.measures ?? []) for (const s of m.sequences ?? []) for (const e of s.content as unknown as Item[]) delete e.lyrics;
     expect(read({ ...document, parts: [voice!, { ...guitar, id: 'g' }] } as MnxStructure).timeline.words.map(w => w.text)).toEqual(['Hel', 'lo', 'Good', 'bye']);
   });
   it('makes room for chord boxes above the strings, and leaves them out where there is none', () => {
