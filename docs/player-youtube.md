@@ -61,7 +61,8 @@ also update the shared playback state.
 
 `ScoreFrame` now ships in both embed formats as well as the library. A frame opens its
 player strip when a YouTube source/notice is selected. The video lives in a separate pane to the left of the score,
-outside the score's scroll container. Terms and privacy and Close video controls
+outside the score's scroll container. What is under it (controls, notice, errors, lyrics)
+scrolls in a box of its own, so no scrollbar is ever drawn over the video. Terms and privacy and Close video controls
 sit directly beneath the embed in that pane — unless the host turns them off with
 `videoControls` (studio does: Terms are linked from the library page's footer, and the
 Mix panel's recording toggle is Close video). The pane is the frame's left column, and a

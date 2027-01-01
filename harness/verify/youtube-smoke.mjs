@@ -122,6 +122,13 @@ try{
  const sought=await c.evaluate(`({time:test.player.playback.mediaTime,ordinal:test.player.scorePosition?.ordinal,issue:test.player.playback.issue})`);console.log('YouTube seek',JSON.stringify(sought));
  if(sought.ordinal!==0)throw new Error('YouTube score seek failed');
  await c.evaluate(`test.frame.shadowRoot.querySelector('.video-divider').dispatchEvent(new KeyboardEvent('keydown',{key:'End'}))`);
+ // More under the video than there is room for: that scrolls, and the video neither moves nor lies under its scrollbar.
+ // (A desktop that draws scrollbars over the content put the column's own over the video, and Play was refused.)
+ const crowd=await c.evaluate(`(async()=>{const r=test.frame.shadowRoot,video=r.querySelector('iframe'),e=document.createElement('div');e.id='tall';e.slot='lyrics';e.style.minHeight='900px';test.frame.append(e);await new Promise(d=>setTimeout(d,100));
+  const top=video.getBoundingClientRect().top,holds=[],scrolled=[];for(let n=e.assignedSlot;n&&n!==r;n=n.parentNode){const was=n.scrollTop;n.scrollTop=50;if(n.scrollTop!==was){scrolled.push(n.className);if(n.contains(video))holds.push(n.className);}}
+  const moved=video.getBoundingClientRect().top-top;return {holds,scrolled,moved};})()`);
+ if(crowd.holds.length||crowd.moved||!crowd.scrolled.length)throw new Error('The video scrolls with what is under it '+JSON.stringify(crowd));
+ await c.evaluate(`test.player.play()`);await wait(`test.player.playback.state==='playing'`);await c.evaluate(`test.player.pause();document.getElementById('tall').remove()`);await settle(c);
  await c.send('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:true});await settle(c);
  // A phone held upright: the video across the top, a strip of lyrics under it, a side panel over the
  // score alone. Each is where it is so that the video stays uncovered and plays, and the score keeps real room.
