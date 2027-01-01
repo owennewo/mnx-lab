@@ -32,7 +32,10 @@ if (!given.has('list') && !given.has('all') && !given.has('piece')) throw new Er
 const endpoint = given.get('endpoint') ?? 'https://mnx-lab.totai.uk';
 const { token, access } = await operatorCredentials({ endpoint, tokenFile: given.get('token-file'), accessFile: given.get('access-token-file'), localSessionFile: given.get('local-session-file') }) as { token: string; access: Record<string, string> };
 async function call<T>(path: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${endpoint}/api/library/ingest/studio/originals${path}`, { redirect: 'error', headers: { Authorization: `Bearer ${token}`, ...access, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { method: 'PUT', body: JSON.stringify(body) } : {}) });
+  const send = () => fetch(`${endpoint}/api/library/ingest/studio/originals${path}`, { redirect: 'error', headers: { Authorization: `Bearer ${token}`, ...access, ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { method: 'PUT', body: JSON.stringify(body) } : {}) });
+  // A save comes after a long silence, when the connection kept from the first request may have closed: it has been seen to
+  // fail there and work when repeated. Reading and saving are both safe to send twice.
+  const response = await send().catch(send);
   if (!response.ok) throw new Error(`originals${path}: HTTP ${response.status}`);
   return await response.json() as T;
 }
@@ -68,7 +71,7 @@ if (given.has('list')) {
       const heard = await hearSound(samples(file), RATE, r.cents);
       await call(`/${encodeURIComponent(r.id)}`, { ears: earsFor(r.cents), notes: packNotes(heard) });
       console.log(`${r.title}: ${heard.length} notes`);
-    } catch (error) { failed++; console.error(`${r.title}: ${error instanceof Error ? error.message : String(error)}`); }
+    } catch (error) { failed++; console.error(`${r.title}: ${error instanceof Error ? [error.message, (error.cause as Error | undefined)?.message].filter(Boolean).join(': ') : String(error)}`); }
     finally { rmSync(dir, { recursive: true, force: true }); }
   }
   if (failed) process.exitCode = 1;
