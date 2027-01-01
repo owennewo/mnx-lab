@@ -67,7 +67,7 @@ sit directly beneath the embed in that pane — unless the host turns them off w
 `videoControls` (studio does: Terms are linked from the library page's footer, and the
 loading something else in Play or record closes the video). The pane is the frame's left column, and a
 host may put lyrics under the video in its `lyrics` slot (studio does), or a panel in its `panel` slot, which
-takes the lyrics' place and as much of the video's height as leaves it 200 pixels (studio's Play or record). The initial disclosure shares that left
+has the column to itself while it is there: the video is put away, so the host pauses it first (studio's Play or record). The initial disclosure shares that left
 pane beneath the video controls while the video loads. Reopening it keeps the same
 position. Drag its divider to resize from 200 pixels to
 75% of the frame width. The focused divider also accepts Left/Right (20-pixel steps)

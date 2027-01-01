@@ -5,7 +5,7 @@ import { LitElement, css, html, nothing, svg, type PropertyValues, type Template
 import { customElement, property, state } from 'lit/decorators.js';
 import type { Assessment, Rating } from '../../../src/follow/assessment.ts';
 import type { MnxStructure } from '../../../src/model/mnx.ts';
-import type { LibraryClient } from '../../../src/storage/libraryClient.ts';
+import { LibraryRequestError, type LibraryClient } from '../../../src/storage/libraryClient.ts';
 import type { Assessor, NamedBar, OriginalRecording, Scored } from './assessments.ts';
 import { rowStyles } from './loadRow.ts';
 import type { Take } from './takes.ts';
@@ -115,7 +115,11 @@ export class PerformancesSheet extends LitElement {
       if (generation === this.generation) { this.performances = performances; this.error = ''; void this.score(); }
     } catch (error) { if (generation === this.generation) this.error = this.said(error); }
   }
-  private said(error: unknown) { return `Your takes could not be reached. ${error instanceof Error ? error.message : ''}`; }
+  private said(error: unknown) {
+    // The piece was read while they were signed in, so it has run out since.
+    if (error instanceof LibraryRequestError && error.status === 401) return 'Your sign-in has run out, so your takes cannot be listed. Reload the page to sign in again.';
+    return `Your takes could not be reached. ${error instanceof Error ? error.message : ''}`;
+  }
   private async change(id: string, act: () => Promise<unknown>) {
     this.busy = id;
     try { await act(); this.removing = ''; await this.load(); }

@@ -48,6 +48,8 @@ try {
    page.pieceId='first';document.body.append(page);
    await until(()=>page.shadowRoot?.querySelector('mnx-player')?.performance,'no performance');
    const player=page.shadowRoot.querySelector('mnx-player'),root=player.shadowRoot;
+   // Studio does not offer the toggle; what it does for a host that would is tested here, on studio's page.
+   player.syncToggleShown=true;
    check(!root.querySelector('.bar-toggle'),'The toggle showed for the synth');
    // On the synth, an edit keeps the sink and a paused place (core-player-live-edit).
    player.seek(1);player.pause();await player.updateComplete;const sinkBefore=player.session.backend.sink;

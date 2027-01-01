@@ -69,7 +69,8 @@ is still moving), `sync-seek` `{ seconds }`, `sync-loop` `{ start, end } | null`
 ## The player
 
 `syncEditable` (off by default; the workbench never sets it) offers the toggle while a
-recording is the source. In sync mode the readout prints recording time and one button is
+recording is the source, unless `syncToggleShown` is off. **Studio has it off since 2027-01-01**: its owner syncs with
+`tools/recording-align` and never by hand. Studio still stores what the player derives again (`sync-refresh`). In sync mode the readout prints recording time and one button is
 added: the click. The player:
 
 - seeks and loops the recording in **media seconds** (`RecordingBackend.seekMedia`,

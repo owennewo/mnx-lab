@@ -79,6 +79,8 @@ export interface LoadedSlot {
   /** It cannot be started just now. */
   busy?: boolean;
 }
+/** Said as the one button, or Space, is about to start something. */
+export interface LoadedStart { waitUntil(ready: Promise<unknown>): void }
 export interface SyncEdit { sourceId: string; segments: SyncSegments; syncpoints: SoundsliceSyncpoint[] | null }
 
 /** The tray's stacked form, for the control line `scope` names — written once,
@@ -167,6 +169,8 @@ export class Player extends LitElement {
   /** A host that stores what the sync bar makes (`sync-edit`) opts in; the
    *  tray then offers the rail/sync toggle while a recording is the source. */
   @property({ type: Boolean }) syncEditable = false;
+  /** The rail/sync toggle itself. Off, a host still stores the syncs the player derives again (`sync-refresh`) without offering to edit one. */
+  @property({ attribute: false }) syncToggleShown = true;
   /** The bars a host's editor has selected (`CursorPlayback.range`): what the Loop button loops
    *  while the music is not playing. Null: the bar the cursor or the playhead is on. */
   @property({ attribute: false }) loopCandidate: LoopBars | null = null;
@@ -587,6 +591,8 @@ export class Player extends LitElement {
       inset: -4px;
     }
     button.primary {
+      justify-content: center;
+      padding: 0;
       width: 44px;
       height: 44px;
       background: var(--accent);
@@ -1506,7 +1512,7 @@ export class Player extends LitElement {
         if (id !== 'synth') void this.selectSource(this.recordings.some(r => r.id === id) ? id : 'synth', true);
       }
     }
-    if (this.syncMode && (this.sourceId === 'synth' || !this.syncEditable)) this.setSyncMode(false);
+    if (this.syncMode && (this.sourceId === 'synth' || !this.syncEditable || !this.syncToggleShown)) this.setSyncMode(false);
     if (!reinstall && changed.has('sampleRate') && changed.get('sampleRate') !== this.sampleRate && this.session?.backend instanceof HostBackend) {
       this.session.pause();
       void this.selectSource('synth', true);
@@ -1889,8 +1895,18 @@ export class Player extends LitElement {
   }
   private dropAuditioner() { this.auditioner?.dispose(); this.auditioner = undefined; this.applied = { ...this.applied, companion: undefined }; }
   stop() { this.localError = ''; this.session?.stop(); }
+  /** With one button, the host is told first (`loaded-start`), and can have it wait: a video has to be seen before it will play. */
   toggle() {
-    if (this.follow?.busy) return;
+    if (this.follow?.busy || this.waiting) return;
+    const lead = this.follow?.lead, waits: Promise<unknown>[] = [];
+    if (this.loaded && !this.loaded.busy && !(lead ? lead.take || lead.playing : this.playback?.wantsPlayback))
+      this.dispatchEvent(new CustomEvent<LoadedStart>('loaded-start', { detail: { waitUntil: ready => waits.push(ready) }, bubbles: true, composed: true }));
+    if (!waits.length) { this.startOrStop(); return; }
+    this.waiting = true;
+    void Promise.allSettled(waits).then(() => { this.waiting = false; this.startOrStop(); });
+  }
+  private waiting = false;
+  private startOrStop() {
     const lead = this.follow?.lead;
     if (this.loaded?.record && !(lead ? lead.take || lead.playing : this.playback?.wantsPlayback)) { if (!this.loaded.busy) this.askToRecord(); }
     else if (lead) lead.toggle();
@@ -2246,7 +2262,7 @@ export class Player extends LitElement {
     this.dispatchEvent(new CustomEvent<SyncEdit>('sync-edit', { detail: { sourceId: backend.id, segments, syncpoints }, bubbles: true, composed: true }));
   }
   private syncToggle() {
-    if (!this.syncEditable || this.sourceId === 'synth') return nothing;
+    if (!this.syncEditable || !this.syncToggleShown || this.sourceId === 'synth') return nothing;
     return html`<span class="bar-toggle" role="group" aria-label="The bar shows">
       <button type="button" class="icon" aria-pressed=${!this.syncMode} aria-label="Rail: written bars" title="Rail: written bars"
         @click=${() => this.setSyncMode(false)}>${Player.stroke('M5 8v8M9.7 8v8M14.3 8v8M19 8v8')}</button>
@@ -2814,7 +2830,6 @@ export class Player extends LitElement {
           title=${record ? 'Record yourself playing: one bar is counted in, and the cursor follows you' : playing && this.status?.strained ? 'Pause — the synth is struggling to keep up on this device' : playWord}
           @click=${(e: MouseEvent) => {
             if (record && e.detail) (e.currentTarget as HTMLElement).blur();
-            if (loaded && !playing) this.dispatchEvent(new CustomEvent('loaded-start', { bubbles: true, composed: true }));
             this.toggle();
           }}
         >
@@ -2863,7 +2878,7 @@ export class Player extends LitElement {
   render() {
     const lead = this.follow?.lead, playing = lead ? lead.playing : this.status?.wantsPlayback ?? false;
     const playWord = playing ? 'Pause' : 'Play', take = lead?.take ?? null;
-    const busy = this.syncEditable && this.sourceId !== 'synth'
+    const busy = this.syncEditable && this.syncToggleShown && this.sourceId !== 'synth'
       || this.sourceControl && (this.recordings.length > 0 || this.canAddRecording);
     // The line's height is the rail's cells, never under 30px: a piece without
     // repeats still gets values a finger can catch, and one with deep repeats

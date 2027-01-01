@@ -57,7 +57,7 @@ note entry rather than Space (`src/edit/keymap.ts`). The Source select (and the 
 plays in its Play or record panel and calls `selectSource()`, which behaves the same either way. A host
 with such a panel sets `loaded = { name, detail, record, open, busy? }`: the tray then has one button, which plays
 what is loaded or, with `record`, fires `record` for the host to start a take, and the volume field gives way to
-the name beside it, whose click fires `loaded-toggle`. `loaded-start` says it was pressed to play. The
+the name beside it, whose click fires `loaded-toggle`. `loaded-start` says it was pressed, or Space, to start, before it does, and its `waitUntil(promise)` has it wait. The
 host's Master drives `setMasterVolume()` / `toggleMasterMute()` and follows `volume-changed`.
 
 ## The part mix
