@@ -269,7 +269,7 @@ export function refusalNotice(intent: EditorIntent, reason: RefusalReason, conte
   if (reason === 'playing') return null;
   // A press or an arrow moves whoever is playing instead.
   if (reason === 'playing-along')
-    return isNavigationIntent(intent) ? null : { ok: false, message: 'The score is locked while you play along. To edit, turn Record off, or choose Keep up in View.' };
+    return isNavigationIntent(intent) ? null : { ok: false, message: 'The score is locked while you play along. To edit, stop recording, or choose Keep up in View.' };
   if (reason === 'suspended')
     return { ok: false, message: 'This is an older version — go back to the current one to edit it, or make this one current.' };
   if (reason === 'read-only')

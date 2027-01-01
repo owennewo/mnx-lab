@@ -10,9 +10,10 @@ export function readPlayAlongSettings(raw: string | null = read(SETTINGS_KEY)): 
   let stored: Partial<Record<keyof PlayAlongSettings, unknown>> | null = null;
   try { stored = JSON.parse(raw ?? 'null'); } catch { /* not ours: the defaults */ }
   if (!stored || typeof stored !== 'object') return settings;
-  if (stored.mode === 'simulated' || stored.mode === 'microphone' || stored.mode === 'loopback') settings.mode = stored.mode;
-  for (const key of ['truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
+  if (stored.mode === 'simulated' || stored.mode === 'loopback') settings.mode = stored.mode;
+  for (const key of ['tick', 'truth', 'colour', 'right', 'tracks', 'boxes'] as const) if (typeof stored[key] === 'boolean') settings[key] = stored[key];
   for (const key of ['lag', 'micLag'] as const) { const lag = stored[key]; if (typeof lag === 'number' && lag >= LAG_RANGE.least && lag <= LAG_RANGE.most) settings[key] = lag; }
   return settings;
 }
-export const writePlayAlongSettings = (settings: PlayAlongSettings) => write(SETTINGS_KEY, JSON.stringify(settings));
+/** A take is not a way of following to come back to. */
+export const writePlayAlongSettings = (settings: PlayAlongSettings) => { if (settings.mode !== 'microphone') write(SETTINGS_KEY, JSON.stringify(settings)); };

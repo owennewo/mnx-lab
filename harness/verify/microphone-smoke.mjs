@@ -80,8 +80,7 @@ try {
   await wait(`!!${player}?.session?.timeline`);
   await c.evaluate(`window.__pcm = ${JSON.stringify(Buffer.from(pcm.buffer).toString('base64'))}; { const s = ${page}.querySelector('select'); s.value = 'ukulele-picking'; s.dispatchEvent(new Event('change')); }`);
   await wait(`${player}.session.timeline.strings.length === 4`);
-  await choose('mode', 'Microphone');
-  await wait(`/Press Listen, then start from bar 1/.test(${status}) && !!${button('Listen')}`);
+  await wait(`!!${button('Record')} && !!${button('Play')}`);
 
   assert.equal(await c.evaluate(`${panel}.renderRoot.textContent.trim()`), '', 'there is a panel before anything is listening');
 
@@ -101,8 +100,11 @@ try {
   assert.equal(await c.evaluate(`${player}.session.settings.lag`), null, 'the loopback figure was changed too');
 
   // ── someone plays from the first bar ──────────────────────────────────────
-  await click('Listen');
-  await wait(`!!${button('Stop listening')} && /Listening. Start from bar 1/.test(${status})`);
+  // One press counts a bar in, and nothing that is heard meanwhile counts.
+  await click('Record');
+  await wait(`/Counting in to bar 1/.test(${status}) && !!${button('Stop recording')} && !!${button('Restart')} && !${button('Play')} && !${button('Record')}`);
+  await c.evaluate('window.__play(0, 1)');
+  await wait(`/Listening. Start from bar 1/.test(${status})`);
   const against = async (bar, seconds) => { const errors = await c.evaluate(`(async () => { const p = ${player}, out = []; for (let i = 0; i < ${seconds * 10}; i++) { await new Promise(r => setTimeout(r, 100));
     const at = performance.now() / 1000 - window.__began; if (at > 1) out.push(p.session.following.cursor.beat / ${BPS} - at - ${bar * BAR}); } return out; })()`);
     const middle = [...errors].sort((a, b) => a - b)[errors.length >> 1], worst = Math.max(...errors.map(Math.abs));
@@ -123,24 +125,32 @@ try {
   await turn('Right');
   const from = await c.evaluate(beat);
   assert.ok(from % 4 === 0 && from >= 4, `the next start is at beat ${from}`);
-  assert.ok(await c.evaluate(`!!${button('Stop listening')}`), 'the arrow key stopped the listening');
+  assert.ok(await c.evaluate(`!!${button('Stop recording')}`), 'the arrow key stopped the listening');
   await wait(`/Listening. Start from bar/.test(${status})`);
   await c.evaluate(`window.__play(${from / BPS}, 4)`);
   await against(from / 4, 3.5);
   assert.equal(await c.evaluate('window.__opened'), 2, 'the microphone was opened again');
 
+  // ── again from where it began, in one press ──────────────────────────────
+  await wait(`/waiting for you/.test(${status})`);
+  await click('Restart');
+  await wait(`/Listening. Start from bar 1/.test(${status}) && Math.abs(${beat}) < 0.05`);
+  await c.evaluate('window.__play(0, 4)');
+  await against(0, 3.5);
+  assert.match(await c.evaluate(`${panel}.renderRoot.querySelector('.pace').textContent`), /On tempo|% (slow|fast)/);
+
   // ── a loop is all there is to listen for: playing it again takes the cursor back ──
   // What is still sounding would be heard as the loop's first notes.
   await wait(`/waiting for you/.test(${status})`);
   // One performance is of the same bars at the same speed: neither can be changed until the listening stops.
-  const tray = `${player}.session.player`, held = `[...${tray}.renderRoot.querySelectorAll('.field.loop button, button.field.rate')].every(b => b.disabled && /microphone is listening/.test(b.title))`;
+  const tray = `${player}.session.player`, held = `[...${tray}.renderRoot.querySelectorAll('.field.loop button, button.field.rate')].every(b => b.disabled && /while you record/.test(b.title))`;
   assert.ok(await c.evaluate(held), 'the loop or the rate can be changed while the microphone is listening');
   await c.evaluate(`${tray}.setLoopBars({ first: 1, last: 2 }); ${tray}.setRate(0.5)`);
   assert.deepEqual(await c.evaluate(`[${tray}.loop, ${tray}.playback.rate]`), [null, 1], 'the loop or the rate was changed while the microphone was listening');
-  await click('Stop listening');
+  await click('Stop recording');
   await wait(`!${tray}.renderRoot.querySelector('button.field.rate').disabled && !${tray}.renderRoot.querySelector('.field.loop .toggle').disabled`);
   await c.evaluate(`${tray}.setLoopBars({ first: 1, last: 2 })`);
-  await click('Listen');
+  await click('Record');
   await wait(`/Listening. Start from bar 2/.test(${status}) && Math.abs(${beat} - 4) < 0.05`);
   await c.evaluate(`window.__play(${BAR}, ${2 * BAR})`);
   await wait(`${beat} > 10`);
@@ -150,20 +160,20 @@ try {
   const again = await c.evaluate(`({ off: ${beat} / ${BPS} - (performance.now() / 1000 - window.__began) - ${BAR}, bar: ${player}.session.bar })`);
   console.log(`second time round the loop: ${again.off.toFixed(3)} s from the player, in bar ${again.bar + 1}`);
   assert.ok(Math.abs(again.off) < 0.35, `the cursor did not go back with the loop: ${JSON.stringify(again)}`);
-  assert.equal(await c.evaluate('window.__opened'), 3, 'the loop opened the microphone again');
+  assert.equal(await c.evaluate('window.__opened'), 4, 'the loop opened the microphone again');
   assert.equal(await c.evaluate(`${player}.session.ending`), null, 'a loop would stop by itself');
-  await click('Stop listening');
-  await wait(`!!${button('Listen')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
+  await click('Stop recording');
+  await wait(`!!${button('Record')} && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
 
   // ── the last two bars: a while after the end it stops by itself, ready at the top ──
   await c.evaluate(`${tray}.setLoopBars(null); ${tray}.goTo(6)`);
   await wait(`${tray}.loop === null && ${player}.session.bar === 6`);
   // The loop's playing goes on for a while after it was let go, and would be heard as these bars' first notes.
   await wait(`performance.now() / 1000 - window.__began > ${2 * BAR + 1}`);
-  await click('Listen');
+  await click('Record');
   await wait(`/Listening. Start from bar/.test(${status})`);
   await c.evaluate(`window.__play(${6 * BAR}, ${2 * BAR + 1})`);
-  await wait(`!!${button('Listen')} && /reached the end/.test(${notice}) && ${player}.session.bar === 0 && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
+  await wait(`!!${button('Record')} && /reached the end/.test(${panel}.renderRoot.textContent) && ${player}.session.bar === 0 && window.__stream.getTracks().every(t => t.readyState === 'ended')`);
   const after = await c.evaluate(`performance.now() / 1000 - window.__began`) - 2 * BAR;
   console.log(`stopped ${after.toFixed(1)} s after the last bar`);
   assert.ok(after > 4 && after < 9, `it stopped ${after} s after the last bar`);

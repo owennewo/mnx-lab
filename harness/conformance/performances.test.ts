@@ -167,7 +167,7 @@ describe('the way there', () => {
   it('waits in the browser until the library has it', async () => {
     const held = new Map<string, WaitingPerformance>(), sent: string[] = [];
     let up = false;
-    const outbox = new PerformanceOutbox({ addPerformance: async (_piece, id) => { if (!up) throw new LibraryRequestError(0); sent.push(id); } },
+    const outbox = new PerformanceOutbox({ addPerformance: async (_piece, id) => { if (!up) throw new LibraryRequestError(0); sent.push(id); }, deletePerformance: async id => { if (!up) throw new LibraryRequestError(0); if (!sent.includes(id)) throw new LibraryRequestError(404); sent.splice(sent.indexOf(id), 1); } },
       { all: async () => [...held.values()], put: async p => { held.set(p.id, p); }, remove: async id => { held.delete(id); } });
     expect(await outbox.keep(waiting('a'))).toBe('waiting');
     await outbox.sendWaiting();
@@ -180,7 +180,7 @@ describe('the way there', () => {
   });
   it('is still sent from a browser that stores nothing, and says so when it cannot be', async () => {
     const store = { all: async () => [], put: async () => { throw new Error('blocked'); }, remove: async () => {} };
-    expect(await new PerformanceOutbox({ addPerformance: async () => {} }, store).keep(waiting('a'))).toBe('saved');
-    await expect(new PerformanceOutbox({ addPerformance: async () => { throw new LibraryRequestError(0); } }, store).keep(waiting('a'))).rejects.toThrow();
+    expect(await new PerformanceOutbox({ addPerformance: async () => {}, deletePerformance: async () => {} }, store).keep(waiting('a'))).toBe('saved');
+    await expect(new PerformanceOutbox({ addPerformance: async () => { throw new LibraryRequestError(0); }, deletePerformance: async () => {} }, store).keep(waiting('a'))).rejects.toThrow();
   });
 });

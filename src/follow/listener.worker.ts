@@ -15,7 +15,7 @@ import { PerformanceRecorder, exact, type Whereabouts } from './performanceLog.t
 import { TrackingFollower } from './trackingFollower.ts';
 
 /** `origin`: the page's `performance.timeOrigin`, to put times on its clock. */
-export type ListenerMessage = { readonly again: Start } | { readonly start: Start; readonly port: MessagePort; readonly origin: number; /** Keep what is played, and say this about it. */ readonly keep: Whereabouts | null } | { readonly sampleRate: number; readonly latency: number } | { /** The end: where the cursor was, and when. Answered with what was kept. */ readonly finish: readonly (readonly [number, number])[] };
+export type ListenerMessage = { readonly again: Start } | { readonly start: Start; readonly port: MessagePort; readonly origin: number; /** Keep what is played, and say this about it. */ readonly keep: Whereabouts | null; /** Hear nothing until `go`. */ readonly hold: boolean } | { readonly go: true } | { readonly sampleRate: number; readonly latency: number } | { /** The end: where the cursor was, and when. Answered with what was kept. */ readonly finish: readonly (readonly [number, number])[] };
 /** A performance kept: a FLAC file with its log in it. */
 export interface Kept { readonly file: Uint8Array<ArrayBuffer>; readonly seconds: number; readonly playedAt: string }
 export type ListenerReply = { readonly ready: true } | { readonly estimate: Estimate; readonly heard: readonly HeardNote[]; /** Which `Start` it answers, from 0. */ readonly turn: number } | { readonly level: number } | { readonly problem: string } | { readonly kept: Kept | null };
@@ -38,6 +38,8 @@ let again: (start: Start) => void = () => {};
 /** Hands over what was kept. */
 let finish: (shown: readonly (readonly [number, number])[]) => void = () => scope.postMessage({ kept: null });
 let begun: { start: Start; port: MessagePort; origin: number; keep: Whereabouts | null } | null = null;
+/** What reaches the microphone is dropped: somebody is being counted in. */
+let held = false;
 
 async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, sampleRate: number, latency: number) {
   let follower = new TrackingFollower(start), turn = 0;
@@ -86,6 +88,7 @@ async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, 
   };
   let queue: Promise<void> = Promise.resolve();
   port.onmessage = (event: MessageEvent<MicrophoneBlock>) => {
+    if (held) return;
     const arrived = (performance.timeOrigin - origin + performance.now()) / 1000;
     queue = queue.then(() => take(event.data, arrived)).catch(error => { port.onmessage = null; say(error); });
   };
@@ -102,6 +105,7 @@ async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, 
 scope.onmessage = ({ data }) => {
   if ('again' in data) again(data.again);
   else if ('finish' in data) finish(data.finish);
-  else if ('start' in data) begun = data;
+  else if ('go' in data) held = false;
+  else if ('start' in data) { begun = data; held = data.hold; }
   else if (begun) listen(begun, data.sampleRate, data.latency).catch(say);
 };

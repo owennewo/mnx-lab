@@ -58,7 +58,7 @@ export const ALIGN_PYTHON = path.join(os.homedir(), '.venvs', 'muscriptor', 'bin
 const SYNTH_PROSE = /^synth\/[^/]+\.md$/;
 // Root tests that play mnx-lab's performances through the synth (they read its WASM and data
 // from disk, which vitest's import graph cannot see): they run with any synth change.
-export const SYNTH_READERS = ['contract-stream', 'host-backend', 'host-instruments', 'mix-layers', 'play-along-listening'].map(name => `harness/conformance/${name}.test.ts`);
+export const SYNTH_READERS = ['contract-stream', 'host-backend', 'host-instruments', 'mix-layers', 'play-along-listening', 'tick'].map(name => `harness/conformance/${name}.test.ts`);
 
 /** The areas a smoke may declare in `covers` (harness/verify/run-smokes.mjs). Playback in
  *  src/audio is reached through the shared src/ layers, which run every smoke. */

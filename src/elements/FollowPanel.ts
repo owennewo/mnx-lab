@@ -2,19 +2,26 @@
  * <mnx-follow-panel> — what is said and done about whoever is playing along, over the footer whichever view is
  * showing (docs/play-along.md): the tempos; how to calibrate, while it is done; and, for the two ways that are tests,
  * where they are in words and the buttons. Nothing at all while the reader keeps up with the footer, which says it,
- * nor with the microphone until it listens: the score shows where they are.
+ * nor with the microphone until it listens: the score shows where they are. And when a take has stopped, what to do with it.
  */
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, query, state } from 'lit/decorators.js';
+import { pace } from '../follow/playingTempo.ts';
 import type { PlayerAction } from '../playalong/simulation.ts';
-import type { FollowSession } from './followSession.ts';
+import type { FollowSession, TakeOver } from './followSession.ts';
 
 const ACTIONS: readonly (readonly [PlayerAction, string])[] = [['faster', 'Speed up'], ['slower', 'Slow down'], ['hesitate', 'Hesitate'], ['wrong', 'Wrong notes']];
 
 @customElement('mnx-follow-panel')
 export class FollowPanel extends LitElement {
   @property({ attribute: false }) session: FollowSession | null = null;
+  /** The last take's sound, for Play back, and what it was made from. */
+  private sound: { of: Blob; url: string } | null = null;
+  @state() private sounding = false;
+  @query('audio') private audio!: HTMLAudioElement | null;
   private readonly onChange = () => this.requestUpdate();
+  /** The music and the take are not to play over each other. */
+  private readonly onPlayer = () => { if (this.sounding && this.session?.player?.playback?.wantsPlayback) this.audio?.pause(); };
 
   static styles = css`
     :host {
@@ -29,6 +36,13 @@ export class FollowPanel extends LitElement {
       font: 500 15px/1.35 Archivo, system-ui, sans-serif;
     }
     :host([hidden]) { display: none; }
+    .pace { flex: 1 1 100%; font-size: 22px; line-height: 1.2; }
+    .tempo .pace::before { content: none; }
+    .take { border-top: 1px solid var(--line); }
+    .take p { margin: 0; flex: 1 1 220px; }
+    .take p b { font-weight: 700; }
+    .take button { min-height: 40px; }
+    .take button.plain { border-color: transparent; padding: 0 8px; }
     .notice { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); font-weight: 600; }
     .tempo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 8px 16px 10px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; color: var(--soft); }
     .tempo b { color: var(--ink); font-weight: 700; }
@@ -65,7 +79,7 @@ export class FollowPanel extends LitElement {
   `;
 
   connectedCallback() { super.connectedCallback(); this.session?.addEventListener('change', this.onChange); }
-  disconnectedCallback() { this.session?.removeEventListener('change', this.onChange); super.disconnectedCallback(); }
+  disconnectedCallback() { this.session?.removeEventListener('change', this.onChange); this.listenTo(null); this.release(); super.disconnectedCallback(); }
   protected willUpdate(changed: PropertyValues<this>) {
     if (changed.has('session')) {
       changed.get('session')?.removeEventListener('change', this.onChange);
@@ -73,10 +87,20 @@ export class FollowPanel extends LitElement {
     }
   }
 
+  protected updated() { this.listenTo(this.session?.player ?? null); }
+  private heardPlayer: EventTarget | null = null;
+  private listenTo(player: EventTarget | null) {
+    if (player === this.heardPlayer) return;
+    this.heardPlayer?.removeEventListener('playback-position', this.onPlayer);
+    (this.heardPlayer = player)?.addEventListener('playback-position', this.onPlayer);
+  }
+  private release() { if (this.sound) URL.revokeObjectURL(this.sound.url); this.sound = null; this.sounding = false; }
+
   /** The song's tempo, the one aimed for, and theirs, on one scale. */
   private tempos(session: FollowSession): TemplateResult {
     const song = session.timeline!.bpm, target = session.bpm, you = session.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round, heard = this.heard(session);
     return html`<div class="tempo" role="group" aria-label="Tempo, in beats a minute">
+      ${session.settings.mode === 'microphone' && you && !heard ? html`<b class="pace">${pace(you.now, target)}</b>` : nothing}
       <span class="song">Song <b>${n(song)}</b></span><span class="target">Target <b>${n(target)}</b></span>
       <span class="you">${session.settings.mode === 'microphone' ? 'You' : session.settings.mode === 'simulated' ? 'Player' : 'Heard'}${heard ? `: ${heard}` : html` ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b> bpm` : html`<b>–</b> bpm`}`}</span>
       <div class="scale" aria-hidden="true">
@@ -89,20 +113,40 @@ export class FollowPanel extends LitElement {
   /** Said in the place of their tempo when there is something about the microphone to know instead. */
   private heard(session: FollowSession): string | null {
     if (session.settings.mode !== 'microphone') return null;
-    return session.opening ? 'getting the microphone ready…' : session.silent ? 'no sound from the microphone' : session.playing && !session.played ? 'listening' : null;
+    return session.opening ? 'getting the microphone ready…' : session.counting ? 'start after the count' : session.silent ? 'no sound from the microphone' : session.playing && !session.played ? 'listening' : null;
   }
+
+  /** The take that has just stopped: how it went, and what to do with it. */
+  private take(session: FollowSession, over: TakeOver) {
+    const { performance, state } = over, seconds = performance && Math.round(performance.seconds);
+    if (performance?.file !== this.sound?.of) { this.release(); if (performance) this.sound = { of: performance.file, url: URL.createObjectURL(performance.file) }; }
+    const word = !performance ? (over.finishing ? 'Finishing your take…' : '') : state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved.' : state === 'waiting' ? 'Kept in this browser, to be saved when the library can be reached.' : 'It could not be saved.';
+    return html`<div class="bar take" role="group" aria-label="Your last take">
+      <p role="status">${over.why} ${seconds === null ? nothing : html`<b>${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}</b>`} ${!over.pace ? '' : over.pace === 'On tempo' ? 'On tempo.' : `${over.pace} on average.`} ${word}</p>
+      ${performance ? html`<audio src=${this.sound!.url} @play=${() => { session.player?.pause(); this.sounding = true; }} @pause=${() => (this.sounding = false)} @ended=${() => (this.sounding = false)}></audio>
+        <button type="button" @click=${() => { if (this.sounding) this.audio?.pause(); else void this.audio?.play().catch(() => {}); }}>${this.sounding ? 'Pause' : 'Play back'}</button>
+        <button type="button" @click=${() => session.deleteTake()}>Delete</button>` : nothing}
+      ${this.undo(session)}
+      <button type="button" @click=${() => { this.audio?.pause(); session.dispatchEvent(new CustomEvent<number>('record-again', { detail: over.from })); }}>Record again</button>
+      <button type="button" class="plain" aria-label="Close" @click=${() => session.putAway()}>✕</button>
+    </div>`;
+  }
+  private undo(session: FollowSession) { return session.dropped ? html`<button type="button" @click=${() => session.undo()}>Undo</button>` : nothing; }
 
   private truth(session: FollowSession) {
     return html`<button type="button" aria-pressed=${session.settings.truth} @click=${() => session.change({ truth: !session.settings.truth })}>Show true place</button>`;
   }
   render() {
     const { session } = this;
-    if (!session?.active) return nothing;
+    if (!session) return nothing;
+    if (!session.over?.performance) this.release();
+    const take = session.over ? this.take(session, session.over) : session.dropped ? html`<div class="bar take"><p role="status">Take thrown away.</p>${this.undo(session)}</div>` : nothing;
+    if (!session.active) return take;
     const { settings, timeline, calibration } = session, { mode } = settings, simulated = mode === 'simulated', ready = timeline !== null && !calibration;
     const status = html`<p class="status">${session.status}</p>`;
     // Nothing until there is something to say: with the microphone, that is once it listens.
-    const tempos = mode === 'microphone' ? !calibration && (session.playing || session.opening || session.played !== null) : mode !== 'keep-up';
-    return html`
+    const tempos = mode === 'microphone' ? !calibration && (session.playing || session.opening) : mode !== 'keep-up';
+    return html`${take}
       ${session.notice ? html`<p class="notice" role="alert">${session.notice}</p>` : nothing}
       ${timeline && tempos ? this.tempos(session) : nothing}
       ${calibration ? html`<div class="bar acts">${status}<button type="button" @click=${() => session.hush()}>Cancel</button></div>`

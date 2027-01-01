@@ -111,7 +111,7 @@ try {
   assert.ok(await c.evaluate(`${cursor} === ${JSON.stringify(before)} || ${place} < ${from}`), 'a key meant for Follow moved the cursor under it');
   // Follow's settings are in View, under the same button.
   await c.evaluate(`${frame}.querySelector('button[aria-label=View]').click()`);
-  await wait(`${frame}.querySelector('mnx-settings-pad')?.shadowRoot.querySelectorAll('.field').length === 6`);
+  await wait(`${frame}.querySelector('mnx-settings-pad')?.shadowRoot.querySelectorAll('.field').length === 8`);
   // Over the music, where a press reaches it.
   await wait(`(r => ${frame}.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.localName === 'mnx-settings-pad')(${frame}.querySelector('mnx-settings-pad').shadowRoot.querySelector('.card').getBoundingClientRect())`);
   await new Promise(r => setTimeout(r, 1500));
@@ -138,9 +138,9 @@ try {
   const layer = name => `${player}.renderRoot.querySelector('[data-layer=${name}]')`;
   await c.evaluate(`${layer('click')}.click()`);
   await wait(`${layer('click')}.getAttribute('aria-pressed') === 'true'`);
-  await choose('mode', 'Microphone');
-  await wait(`${layer('click')}.disabled && ${layer('synth')}.disabled && /microphone would hear/.test(${layer('click')}.title) && !!${player}.renderRoot.querySelector('button.primary[aria-label=Listen]')`);
-  await shot('edit-follow-microphone');
+  await choose('mode', 'Loopback');
+  await wait(`${layer('click')}.disabled && /microphone would hear/.test(${layer('click')}.title) && !!${player}.renderRoot.querySelector('button[aria-label=Record]')`);
+  await shot('edit-follow-loopback');
   await c.evaluate(`${player}.renderRoot.querySelectorAll('.rail .lane')[0].click()`);
   await wait(`${follow}.session.bar === 0 && ${player}.scorePosition.ordinal === 0`);
   await c.evaluate(`${player}.goTo(${from - 2})`);
