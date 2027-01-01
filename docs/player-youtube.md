@@ -65,7 +65,7 @@ outside the score's scroll container. What is under it (controls, notice, errors
 scrolls in a box of its own, so no scrollbar is ever drawn over the video. Terms and privacy and Close video controls
 sit directly beneath the embed in that pane — unless the host turns them off with
 `videoControls` (studio does: Terms are linked from the library page's footer, and the
-Mix panel's recording toggle is Close video). The pane is the frame's left column, and a
+loading something else in Play or record closes the video). The pane is the frame's left column, and a
 host may put lyrics under the video in its `lyrics` slot (studio does). The initial disclosure shares that left
 pane beneath the video controls while the video loads. Reopening it keeps the same
 position. Drag its divider to resize from 200 pixels to

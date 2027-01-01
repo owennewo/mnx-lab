@@ -141,47 +141,47 @@ try {
   await wait(`[...${sheet}.querySelectorAll('.row')].some(r => r.textContent.includes('A synthetic reading'))`);
   await c.evaluate(`${sheet}.querySelector('button[aria-label="Close"]').click()`);
   await wait(`!${piece}.querySelector('mnx-studio-edit-piece')`);
-  // The Mix panel: opened from the tray's Mix field, in the frame's side slot. What
-  // plays leads — Synth (checked) and Add recording — and one row per part sits over
-  // the Master, by the tray. Neither the tray nor the header carries a source or sound
+  // The Play or record panel: opened from the name beside the tray's one button, in the frame's
+  // side slot. What there is to load leads, and the Master is last, by the tray. Neither the tray nor the header carries a source or sound
   // control of its own.
   const player = `${piece}.querySelector('mnx-player')`;
   assert.equal(await c.evaluate(`!!${player}.shadowRoot.querySelector('select[aria-label="Playback sound"]')`), false);
   assert.equal(await c.evaluate(`!!${player}.shadowRoot.querySelector('select[aria-label="Playback source"]')`), false);
   assert.equal(await c.evaluate(`[...${piece}.querySelectorAll('button[slot=actions]')].some(b => /Source|Parts/.test(b.getAttribute('aria-label') ?? ''))`), false, 'the header still carries a source or parts button');
-  const handle = `${player}.shadowRoot.querySelector('[data-mix-open]')`;
-  await wait(`${handle}?.getAttribute('aria-label')?.startsWith('Mix: Synth')`);
+  const handle = `${player}.shadowRoot.querySelector('[data-loaded]')`;
+  await wait(`${handle}?.getAttribute('aria-label')?.startsWith('Loaded: Synth, From the tab')`);
+  assert.equal(await c.evaluate(`['Stop', 'Record'].some(l => ${player}.shadowRoot.querySelector('button[aria-label=' + l + ']'))`), false, 'the tray has more than the one button');
   await c.evaluate(`${handle}.click()`);
-  const mix = `${piece}.querySelector('mnx-studio-mix[slot=side]')?.shadowRoot`;
-  // Three layers (studio-mix-layers.md): no recording yet, the synth on, the click off.
-  const part = `${mix}?.querySelector('section[aria-label="Synth"] .ch')`;
-  await wait(`${mix}?.querySelectorAll('section[aria-label="Synth"] .ch').length === 1 && ${handle}.getAttribute('aria-expanded') === 'true'`);
-  await wait(`${mix}.querySelector('[data-layer="synth"]')?.getAttribute('aria-pressed') === 'true' && ${mix}.querySelector('[data-layer="recording"]').disabled && !!${mix}.querySelector('[data-recordings]')`);
+  const mix = `${piece}.querySelector('mnx-studio-play-panel[slot=side]')?.shadowRoot`;
+  // No recording yet: the synth is loaded, so it is not offered along with itself, and the click is off.
+  const part = `${mix}?.querySelector('section[aria-label="Parts"] .ch')`;
+  await wait(`${mix}?.querySelectorAll('section[aria-label="Parts"] .ch').length === 1 && ${handle}.getAttribute('aria-expanded') === 'true'`);
+  await wait(`${mix}.querySelector('[data-source="synth"]')?.getAttribute('aria-pressed') === 'true' && !${mix}.querySelector('[data-layer="synth"]') && ${mix}.querySelector('[data-layer="click"]').getAttribute('aria-pressed') === 'false' && !!${mix}.querySelector('mnx-studio-originals').shadowRoot.querySelector('.add')`);
   // A lone part cannot leave the score; a level and a sound reach the player's mix and the
   // per-piece preference, and the click layer reaches the player and the tray.
   await wait(`${part}.querySelector('button[aria-label^="Hide"]').disabled`);
-  // A lone part's level is the Synth heading's slider: the part's row keeps its sound, not a second slider.
-  const partLevel = `${mix}?.querySelector('section[aria-label="Synth"] .head input[type=range]')`;
-  assert.equal(await c.evaluate(`!${part}.querySelector('input[type=range]') && ${partLevel}.getAttribute('aria-label').endsWith(' volume')`), true, 'a lone part\'s level is not in the Synth heading');
+  // A lone part's level is the Synth row's slider: the part's row keeps its sound, not a second slider.
+  const partLevel = `${mix}?.querySelector('[data-source="synth"] ~ .under input[type=range]')`;
+  assert.equal(await c.evaluate(`!${part}.querySelector('input[type=range]') && ${partLevel}.getAttribute('aria-label').endsWith(' volume')`), true, 'a lone part\'s level is not in the Synth row');
   await c.evaluate(`{ const r = ${partLevel}; r.value = '0.5'; r.dispatchEvent(new Event('input')); }`);
   await wait(`${player}.partMix[0]?.volume === 0.5 && JSON.parse(localStorage.getItem('mnx-studio.parts.${pieceId}')).mix[0].volume === 0.5`);
   await c.evaluate(`${mix}.querySelector('[data-layer="click"]').click()`);
-  await wait(`${player}.layers.click === true && ${player}.shadowRoot.querySelector('[data-layer="click"]').getAttribute('aria-pressed') === 'true' && ${handle}.getAttribute('aria-label').startsWith('Mix: Synth + Click')`);
+  await wait(`${player}.layers.click === true && ${handle}.getAttribute('aria-label').startsWith('Loaded: Synth, with click')`);
   // An instrument is a synth design (core-campaign-synth Phase 6).
   await c.evaluate(`{ const s = ${mix}.querySelector('select'); s.value = 'design:basic-piano'; s.dispatchEvent(new Event('change')); }`);
   await wait(`${player}.partMix[0]?.instrument?.design === 'basic-piano'`);
-  // The Master is the tray's volume: moved here, the tray's field follows.
+  // The Master is the player's volume.
   await c.evaluate(`{ const r = ${mix}.querySelector('input[aria-label="Master volume"]'); r.value = '0.5'; r.dispatchEvent(new Event('input')); }`);
-  await wait(`${player}.masterVolume === 0.5 && ${handle}.getAttribute('aria-label').endsWith('master 50')`);
-  const mixShot = await c.send('Page.captureScreenshot'); await fs.writeFile('/tmp/mnx-studio-mix.png',Buffer.from(mixShot.result.data,'base64'));
+  await wait(`${player}.masterVolume === 0.5`);
+  const mixShot = await c.send('Page.captureScreenshot'); await fs.writeFile('/tmp/mnx-studio-play-panel.png',Buffer.from(mixShot.result.data,'base64'));
   // Put the mix back so the next run starts from the default.
   await c.evaluate(`{ const r = ${partLevel}; r.value = '1'; r.dispatchEvent(new Event('input')); }`);
-  await c.evaluate(`${player}.shadowRoot.querySelector('[data-layer="click"]').click()`);
+  await c.evaluate(`${mix}.querySelector('[data-layer="click"]').click()`);
   await c.evaluate(`{ const s = ${mix}.querySelector('select'); s.value = s.options[0].value; s.dispatchEvent(new Event('change')); }`);
   await c.evaluate(`{ const r = ${mix}.querySelector('input[aria-label="Master volume"]'); r.value = '0.7'; r.dispatchEvent(new Event('input')); }`);
   await wait(`${player}.partMix[0]?.volume === 1 && ${player}.layers.click === false && ${mix}.querySelector('[data-layer="click"]').getAttribute('aria-pressed') === 'false' && ${player}.partMix[0]?.instrument?.kind === 'design'`);
-  await c.evaluate(`${mix}.querySelector('button[aria-label="Close mix"]').click()`);
-  await wait(`!${piece}.querySelector('mnx-studio-mix') && ${handle}.getAttribute('aria-expanded') === 'false'`);
+  await c.evaluate(`${mix}.querySelector('button[aria-label="Close"]').click()`);
+  await wait(`!${piece}.querySelector('mnx-studio-play-panel') && ${handle}.getAttribute('aria-expanded') === 'false'`);
   // Back to the library without a reload: the frame goes with the piece, the header returns.
   await c.evaluate(`${piece}.querySelector('a[slot=back]').click()`);
   await wait(`!!${app}.querySelector('mnx-studio-library') && !!${app}.querySelector('header') && !${app}.querySelector('mnx-studio-piece')`);

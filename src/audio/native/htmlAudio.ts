@@ -1,5 +1,5 @@
 import type { MediaEvent, MediaPort } from '../recordingBackend.ts';
-import { encodeWav, isMp3 } from '../wav.ts';
+import { encodeWav, isFlac, isMp3 } from '../wav.ts';
 /** All browser media ownership is here. Constructed lazily on source selection. */
 export class HtmlAudioPort implements MediaPort {
   private readonly audio: HTMLAudioElement;
@@ -68,9 +68,9 @@ export class HtmlAudioPort implements MediaPort {
     })().catch(error => { this.ready = undefined; throw error; });
   }
   /**
-   * Give the element what it can seek EXACTLY: an MP3 decoded once to WAV (`../wav.ts` says why —
-   * a seek into a variable-bitrate MP3 lands up to ±0.7 s from where it reports). Anything else,
-   * or an MP3 the browser will not decode, plays as given.
+   * Give the element what it can seek EXACTLY: an MP3 or a FLAC decoded once to WAV (`../wav.ts` says why —
+   * a seek into a variable-bitrate MP3 lands up to ±0.7 s from where it reports, and one near the end of a FLAC
+   * breaks it). Anything else, or one the browser will not decode, plays as given.
    */
   private async attach() {
     const original = typeof this.media === 'string' ? this.media : (this.objectUrl = URL.createObjectURL(this.media));
@@ -79,7 +79,7 @@ export class HtmlAudioPort implements MediaPort {
         ? await (await fetch(this.media, { credentials: 'include' })).blob()
         : this.media;
       const bytes = new Uint8Array(await blob.arrayBuffer());
-      if (this.closed || !isMp3(bytes)) { this.audio.src = original; return; }
+      if (this.closed || !(isMp3(bytes) || isFlac(bytes))) { this.audio.src = original; return; }
       const context = new OfflineAudioContext(1, 1, 44_100);
       const decoded = await context.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
       if (this.closed) return;

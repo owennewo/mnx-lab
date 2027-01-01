@@ -159,6 +159,16 @@ describe('performed bar and recording time mapping', () => {
 });
 
 describe('unsupported or invalid maps produce reasons rather than fabricated positions', () => {
+  it('lets somebody’s own take begin where they did, with no position before that', () => {
+    const { performance, writtenBarDurations, passes } = compiled();
+    const made = createRecordingSync([[1, 3, 240], [2, 5]], { performance, writtenBarDurations }, passes, true);
+    if (!made.ok) throw new Error(made.diagnostic.message);
+    expect(made.value.coverage).toBe('partial');
+    expect(made.value.positionAt(2.9).ok).toBe(false);
+    const at = made.value.positionAt(3);
+    expect(at.ok && at.value.position.ordinal).toBe(1);
+    expect(made.value.secondsAt({ ordinal: 0, metricOffset: { num: 0n, den: 1n } }).ok).toBe(false);
+  });
   it('rejects underspecified maps and missing first-bar anchors', () => {
     const { performance, writtenBarDurations, passes } = compiled();
     for (const points of [[], [[0, 0]]]) expect(diagnostic(createRecordingSync(points, { performance, writtenBarDurations }, passes))).toBe('no-sync');

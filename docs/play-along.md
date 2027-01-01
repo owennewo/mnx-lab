@@ -30,7 +30,7 @@ The switch is in the piece's header. The last one used opens the next piece, whi
 - The place is a place in the performance: on the second playing of a repeat, both views are on the second
   playing. Coming back from the bar it opened at leaves the cursor on its note; from another, the cursor goes there.
 - Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
-- The Mix and Recordings panels open beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
+- The Play or record panel opens beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
 - **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: who plays (Keep up,
   Loopback, Simulated), the tick for a take, and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
   ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
@@ -48,17 +48,37 @@ Keeping up is what the page does by itself, so there the session is not active. 
 - **Doubt is grey.** Unsure of the place, the lights are grey instead of coloured; another place they may be is lit grey too.
 - A press on the page sends whoever plays to that bar, as the footer's bars do.
 
+### One button
+
+On a library piece the footer has one button, and beside it the name of what it will do that to. One thing is **loaded** at a time:
+
+| Loaded | The button |
+|---|---|
+| **New take** | **Record**, in red, and **Stop** while it does |
+| a take, an original recording or the synth | **Play**, then **Pause** |
+
+Red is for recording and nothing else. Pressing the name opens **Play or record** ([PlayPanel.ts](../apps/studio/src/PlayPanel.ts)) at the left of the score, which
+took the place of the Mix and Recordings panels: New take, then what there is to listen to, then what sounds along with it (the synth and the click, or a take's tick),
+the parts and their instruments, and the master volume. Loading something starts nothing and leaves the panel open.
+
+- **A take that ends is loaded**, if it is long enough to keep, so the next press plays it, from where it began. Record again and New take go back to recording.
+- **A take plays with the score** ([takeSync.ts](../src/follow/takeSync.ts)): its log says which beat was played when, so the cursor goes with it, at its own speed. It can begin
+  at any bar. Where the follower went back, the longest stretch that only goes forward is used; where the piece's bars have changed since, the take sounds and the cursor stays.
+- **The bar number goes back to the start**: of the loop if there is one, or of the take.
+- A take is never remembered as the piece's source. Opening the piece loads what was last chosen of the rest.
+- The player is told by its host (`Player.loaded`). A host that says nothing (`#/play`, the workbench) has Play, Stop and Record as buttons of their own.
+
 ### Record: one press, one take
 
-**Record** is in the footer, beside Play. It starts a take from the bar the reader is at, or a loop's first, and while that goes on there is no Play: only
-**Stop** and **Restart**. Nothing stays on afterwards. (It was a switch in the header, still lit after a take had ended, so the next press only
+**Record** starts a take from the bar the reader is at, or a loop's first, and while that goes on there are only
+**Stop**, **Restart** where the name was, and the tick where Loop was. Nothing stays on afterwards. (It was a switch in the header, still lit after a take had ended, so the next press only
 turned it off and it took two to record again.) In the session a take is the `microphone` mode: the host chooses it to start one, and
 when the take ends, for whatever reason, the session asks the host for the mode there was before (`goHome`). It is never remembered.
 
 - **Counted in** for a bar at the chosen tempo, with a tick, or before a pickup for the part of the bar it leaves out. The microphone is opened first and what it
   hears is dropped until just before the count is over, so neither the log nor the file has the count in it.
 - **Restart** throws the take away and begins it again from where it began. For ten seconds **Undo** has it back.
-- **After Stop** a strip over the footer says how long it was and how fast, with **Play back**, **Delete** (and Undo) and **Record again**, which begins where that take did.
+- **After Stop** a strip over the footer says how long it was and how fast, with **Delete** (and Undo) and **Record again**, which begins where that take did. Playing it back is the footer's button.
   It stays until it is closed or there is another take (`FollowSession.over`).
 - It stops by itself at the end of the piece, when the page is out of sight, and if the microphone is lost, and the strip says why.
 - **The score is not edited while anybody but the tray plays** (`bindEditor`'s `playingAlong`), so a stray key cannot end or
@@ -199,7 +219,7 @@ and the tempo; after the count the cursor waits there for the first note. How it
 
 - **The tick** ([src/audio/tick.ts](../src/audio/tick.ts)) is a few milliseconds of noise with no pitch. The mix's click is a beep: with 25 of them over
   a synthesised ukulele, as loud as it or at a third of that, the listener heard 16 or 12 notes that were not played; of the tick, none (`tick.test.ts`). That was not
-  a real room. It always counts a take in, and goes on after that only if it is asked for (the metronome in the footer during a take, or **Tick while recording** in View), at the tempo
+  a real room. It always counts a take in, and goes on after that only if it is asked for (the metronome in the footer during a take, or under *While you record* in Play or record, or **Tick while recording** in View), at the tempo
   of the bar the take began at, whatever the player does. Without headphones it is in the recording too.
 
 - Another bar is a **new start**: a new follower at that bar, waiting for its first note,
@@ -215,8 +235,7 @@ and the tempo; after the count the cursor waits there for the first note. How it
 ### Performances
 
 What is played with the microphone on a library piece is saved to the library, if there are more than ten seconds from its first note
-to its last. **Recordings**, in the piece's header, lists them under *My takes*, to play back, pin and delete, below the *Original* to play along with
-(which of them plays, and their sync: [OriginalRecordings.ts](../apps/studio/src/OriginalRecordings.ts)). Whether the original sounds, and how loud, is the Mix's. Each goes 30 days after it was
+to its last. **Play or record** lists them under *Listen to*, after the original recordings ([OriginalRecordings.ts](../apps/studio/src/OriginalRecordings.ts)), to load, pin and delete. Each goes 30 days after it was
 played unless it is pinned; unpinned, it has 30 days again. Passages, files from the device, Loopback and calibration are never saved.
 
 - **One FLAC file**, mono, 16-bit, at the microphone's own rate, about 2 MB a minute. Browsers cannot write FLAC, so
@@ -235,7 +254,7 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
 
 ### Stars
 
-Each take has two ratings out of five, and the measurements behind them under **Details**. They are worked out in the browser
+Each take has two ratings out of five, and the measurements behind them under **Details**, once it is loaded. They are worked out in the browser
 ([src/follow/assessment.ts](../src/follow/assessment.ts), in a worker) from the notes in the take's log, by today's follower, and the library never holds
 them: a better follower gives every old take its better stars. This browser remembers them until the build, the original or its sync changes.
 

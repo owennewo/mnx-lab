@@ -11,6 +11,12 @@
  * DOM-free: the decode is the browser's; this recognises the file and writes the WAV.
  */
 
+/**
+ * A FLAC by its bytes. Sent to its last seconds, Chrome's gives up on the file for good ("PTS is not defined",
+ * seen up to 2 s from the end of a take), so it is played as WAV too.
+ */
+export const isFlac = (bytes: Uint8Array): boolean => bytes[0] === 0x66 && bytes[1] === 0x4c && bytes[2] === 0x61 && bytes[3] === 0x43;
+
 /** An MP3 by its bytes: an ID3v2 tag, or an MPEG audio layer III frame header, at the start. */
 export function isMp3(bytes: Uint8Array): boolean {
   let at = 0;

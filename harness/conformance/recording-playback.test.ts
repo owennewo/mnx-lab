@@ -66,6 +66,7 @@ describe('recording clock and score following', () => {
     expect(b.snapshot.scorePosition).toEqual(pos(1,q(1n,2n))); expect(b.snapshot.highlight).toHaveLength(1);
     media.emit('waiting'); expect(b.snapshot.state).toBe('buffering');
     expect(b.snapshot.scorePosition).toEqual(pos(1,q(1n,2n)));
+    media.currentTime=1.999999; expect(b.snapshot.scorePosition).toEqual(pos(0)); expect(b.snapshot.mediaPhase).toBe('mapped'); // sent to 2, which media keep in whole microseconds
     media.currentTime=1; expect(b.snapshot.highlight).toEqual([]); expect(b.snapshot.scorePosition).toBeNull(); expect(b.snapshot.mediaPhase).toBe('pre-roll');
     media.currentTime=15; expect(b.snapshot.highlight).toEqual([]); expect(b.snapshot.transport).toBeUndefined(); expect(b.snapshot.mediaPhase).toBe('post-roll');
     b.pause(); expect(b.snapshot.state).toBe('paused'); b.stop(); await flush(); expect(b.snapshot.highlight).toEqual([]); expect(media.currentTime).toBe(0);

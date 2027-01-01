@@ -7,10 +7,9 @@ import { ASSESSMENT, syncLines, type Assessment, type Original } from '../../../
 import type { AssessorMessage, AssessorReply } from '../../../src/follow/assessor.worker.ts';
 import type { FollowBar } from '../../../src/follow/contract.ts';
 import { earsFor, packNotes, unpackNotes } from '../../../src/follow/ears.ts';
-import type { PerformanceLog } from '../../../src/follow/performanceLog.ts';
-import { noteSize, readNote } from '../../../src/audio/flac.ts';
 import type { LibraryClient } from '../../../src/storage/libraryClient.ts';
 import { BUILD } from './build.ts';
+import { readTakeLog, type Take } from './takes.ts';
 
 export interface NamedBar extends FollowBar { readonly label: string }
 /** The bars of a score as a take knows them: repeats written out, in beats. */
@@ -72,26 +71,17 @@ export class Assessor {
     }
     return first;
   }
-  /** The log in a performance's file, without the sound after it. */
-  private async log(id: string): Promise<PerformanceLog> {
-    const bytes = async (to: number) => {
-      const response = await fetch(this.client.performanceUrl(id), { headers: { Range: `bytes=0-${to - 1}` } });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return new Uint8Array(await response.arrayBuffer());
-    };
-    return JSON.parse(readNote(await bytes(noteSize(await bytes(46)))).note) as PerformanceLog;
-  }
-
-  async assess(ids: readonly string[], recordings: readonly OriginalRecording[], bars: readonly FollowBar[], progress: Progress) {
+  async assess(takes: readonly Pick<Take, 'id' | 'file'>[], recordings: readonly OriginalRecording[], bars: readonly FollowBar[], progress: Progress) {
     const original = await this.original(recordings, bars, progress);
     if (this.closed) return;
     const place = `mnx-studio.stars.${this.piece}`, by = `${ASSESSMENT} ${BUILD} ${digest(JSON.stringify(original))}`, kept = remembered(place, by), now: Record<string, Scored> = {};
-    for (const id of ids) {
+    for (const take of takes) {
+      const { id } = take;
       let scored = kept[id];
       if (!scored) {
         progress.working('Working out the stars…');
         try {
-          const reply = await this.ask({ log: await this.log(id), original });
+          const reply = await this.ask({ log: (await readTakeLog(this.client, take)).log, original });
           const assessment = 'assessment' in reply ? reply.assessment : null;
           scored = { assessment, original: !original ? 'none' : !original.heard ? 'unheard' : assessment?.notes?.approximate ? 'different' : 'heard' };
         } catch { scored = { assessment: null, original: 'none' }; }
