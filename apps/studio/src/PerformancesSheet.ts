@@ -1,5 +1,5 @@
-// The Performances sheet: what was played on this piece with the microphone in
-// Follow, latest first. Each is listened to here, pinned to keep it, or deleted;
+// My takes, the second half of the Recordings panel: what was recorded on this piece,
+// latest first. Each is listened to here, pinned to keep it, or deleted;
 // the rest go after 30 days (worker/library/performances.ts).
 import { LitElement, css, html, nothing, svg, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
@@ -10,7 +10,6 @@ import type { Assessor, NamedBar, OriginalRecording, Scored } from './assessment
 
 const otherwise = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
-const cross = html`<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>`;
 const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const length = (seconds: number) => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -39,11 +38,9 @@ export class PerformancesSheet extends LitElement {
   private generation = 0;
 
   static styles = css`
-    :host { box-sizing: border-box; display: flex; flex-direction: column; width: 380px; max-width: 100%; height: 100%; border-left: 1px solid var(--line); background: light-dark(oklch(0.975 0.003 60), oklch(0.2 0.004 60)); color: var(--ink); overflow-y: auto; }
-    header { display: flex; align-items: center; gap: 10px; padding: 14px 18px 10px; }
-    header b { font-weight: 600; font-size: 15px; flex: 1; }
+    :host { display: block; border-top: 1px solid var(--line); color: var(--ink); }
+    h3 { margin: 0; padding: 12px 18px 6px; font-size: 13px; font-weight: 600; }
     button { font: inherit; font-size: 13px; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 3px; padding: 6px 10px; min-height: 32px; cursor: pointer; }
-    button.plain { color: var(--ink-dim); border: 0; padding: 4px; min-height: 0; display: inline-flex; }
     button[aria-pressed='true'] { background: var(--ink); color: light-dark(#fff, #17181b); border-color: var(--ink); }
     button:disabled { opacity: 0.5; cursor: default; }
     button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -100,7 +97,7 @@ export class PerformancesSheet extends LitElement {
       if (generation === this.generation) { this.performances = performances; this.error = ''; void this.score(); }
     } catch (error) { if (generation === this.generation) this.error = this.said(error); }
   }
-  private said(error: unknown) { return `Performances could not be reached. ${error instanceof Error ? error.message : ''}`; }
+  private said(error: unknown) { return `Your takes could not be reached. ${error instanceof Error ? error.message : ''}`; }
   private async change(id: string, act: () => Promise<unknown>) {
     this.busy = id;
     try { await act(); this.removing = ''; await this.load(); }
@@ -140,18 +137,18 @@ export class PerformancesSheet extends LitElement {
     return html`<li>
       <div class="row"><b>${name}</b>${length(p.duration_s)}</div>
       ${scored ? scored.assessment ? this.assessment(scored.assessment, scored.original) : html`<p>It could not be scored.</p>` : nothing}
-      <audio controls preload="none" src=${this.client.performanceUrl(p.id)} aria-label=${`Performance of ${name}`}></audio>
+      <audio controls preload="none" src=${this.client.performanceUrl(p.id)} aria-label=${`Take of ${name}`}></audio>
       ${this.removing === p.id
         ? html`<div class="row"><span>Delete it for good?</span><button type="button" ?disabled=${busy} @click=${() => void this.change(p.id, () => this.client.deletePerformance(p.id))}>Delete</button>
             <button type="button" ?disabled=${busy} @click=${() => (this.removing = '')}>Keep</button></div>`
         : html`<div class="row"><span>${pinned ? 'Kept until you delete it' : `Goes in ${daysLeft(p.expires_at!)} ${daysLeft(p.expires_at!) === 1 ? 'day' : 'days'}`}</span>
             <button type="button" aria-pressed=${pinned} ?disabled=${busy} @click=${() => void this.change(p.id, () => this.client.pinPerformance(p.id, !pinned))}>${pinned ? 'Pinned' : 'Pin'}</button>
-            <button type="button" ?disabled=${busy} aria-label=${`Delete performance of ${name}`} @click=${() => (this.removing = p.id)}>Delete</button></div>`}
+            <button type="button" ?disabled=${busy} aria-label=${`Delete take of ${name}`} @click=${() => (this.removing = p.id)}>Delete</button></div>`}
     </li>`;
   }
   render() {
     return html`
-      <header><b>Performances</b><button class="plain" type="button" aria-label="Close performances" @click=${() => this.dispatchEvent(new CustomEvent('close'))}>${cross}</button></header>
+      <h3>My takes</h3>
       <p>What you record is saved here for 30 days, if it is longer than about ten seconds. Pin one to keep it.</p>
       ${this.working ? html`<p role="status">${this.working}</p>` : nothing}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}

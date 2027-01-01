@@ -90,6 +90,7 @@ import { libraryReturnHref, returnToLibrary } from './StudioApp.ts';
 import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
 import { isKitPart, type PartMix } from '../../../src/audio/partMix.ts';
 import './EditPieceSheet.ts';
+import './OriginalRecordings.ts';
 import './PerformancesSheet.ts';
 import { discardPerformance, keepPerformance, whereabouts } from './performances.ts';
 import './RecordingsSheet.ts';
@@ -109,7 +110,7 @@ import { activityWakeLock, type ActivityWakeLock } from '../../../src/elements/s
 import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACING_MODE_KEY, FOCUSED_KEY, SOUND_KEY, AUDITION_KEY, write, readSound, readAuditionNotes, soundRate, readView, readDisplay, readUnrolled, readSpacingMode, readStaffSp, readSpaceSp, readFocused, readMode, writeMode, type PieceMode, readParts, writeParts, normalizePiecePrefs, canonicalJson, DEFAULT_LAYERS, type PiecePreferences } from './scorePreferences.ts';
 
 /** Instruments: three faders, each knob at its own level. */
-const performancesGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v3"></path></svg>`;
+const performancesGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"></path></svg>`;
 const keysGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"></path></svg>`;
 const saveGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>`;
 /** Cut and copied selections, for this tab: a bar copied in one piece can be pasted into the next. */
@@ -161,7 +162,7 @@ export class PiecePage extends LitElement {
   @state() private recordingsOpen = false;
   /** The Mix panel: what plays and how it sounds, opened from the tray. */
   @state() private mixOpen = false;
-  /** The Performances panel, and how many have been saved since the page opened. */
+  /** The Recordings panel — the original and the takes — and how many have been saved since the page opened. */
   @state() private performancesOpen = false;
   @state() private performed = 0;
   /** The player's master volume, mirrored for the Mix panel's Master row. */
@@ -461,6 +462,21 @@ export class PiecePage extends LitElement {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
+    /* The original and the takes, one under the other, in one panel. */
+    .recordings-panel {
+      box-sizing: border-box;
+      width: 380px;
+      max-width: 100%;
+      height: 100%;
+      overflow-y: auto;
+      border-left: 1px solid var(--line);
+      background: light-dark(oklch(0.975 0.003 60), oklch(0.2 0.004 60));
+      color: var(--ink);
+    }
+    .recordings-panel header { display: flex; align-items: center; padding: 10px 12px 6px 18px; }
+    .recordings-panel header b { flex: 1; font-size: 15px; font-weight: 600; }
+    .recordings-panel header button { width: 32px; height: 32px; border: 0; background: transparent; color: var(--ink-dim); font: inherit; cursor: pointer; }
+    .recordings-panel header button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     /* Keys, after a rule at the end of the frame's tools. What plays and how it
        sounds moved to the tray's Mix field and its panel (2026-10-16). */
     span.rule[slot='actions'] {
@@ -1251,7 +1267,7 @@ export class PiecePage extends LitElement {
   private async onDeleted(id: string) {
     await this.keeping.get(id);
     try { await discardPerformance(this.client, id); }
-    catch { this.showNotice('The library could not be reached, so your take is still there. Delete it under Performances.', 'warning'); }
+    catch { this.showNotice('The library could not be reached, so your take is still there. Delete it under Recordings.', 'warning'); }
     this.performed++;
   }
   // ── the lyrics in the left column ───────────────────────────────────────
@@ -1344,7 +1360,7 @@ export class PiecePage extends LitElement {
     panel.showPlace({ ordinal: head.ordinal, onset: onsetOf(head.offset) }, false);
   };
 
-  /** A pick in the Mix panel plays from there; the panel stays open, since what you mix depends on it. */
+  /** A pick in the Recordings panel plays from there; the panel stays open, since what you mix depends on it. */
   private async chooseSource(id: string) {
     await this.player?.selectSource(id);
   }
@@ -1553,7 +1569,7 @@ export class PiecePage extends LitElement {
             </span>
             <span slot="actions" class="rule" aria-hidden="true"></span>
             ${this.snapshot
-              ? html`<button slot="actions" class="icon keys" type="button" aria-label="Performances" title="Performances: what you played with the microphone" aria-pressed=${this.performancesOpen} @click=${() => this.openPanel(this.performancesOpen ? null : 'performances')}>
+              ? html`<button slot="actions" class="icon keys" type="button" aria-label="Recordings" title="Recordings: the original, and your takes" aria-pressed=${this.performancesOpen || this.recordingsOpen} @click=${() => this.openPanel(this.performancesOpen || this.recordingsOpen ? null : 'performances')}>
                   ${performancesGlyph}
                 </button>`
               : nothing}
@@ -1624,7 +1640,7 @@ export class PiecePage extends LitElement {
           @render-scale=${(e: CustomEvent<RenderScale>) => (this.effectiveStaffSp = e.detail.staffSp)}
         ></mnx-document-viewer>
         <mnx-player slot="player" .recordable=${true} @record=${() => this.record()} .recordings=${this.recordings} .syncWarningsInPanel=${true}
-          .mixer=${this.doc ? { label: mixLabel, open: this.mixOpen || this.recordingsOpen } : null}
+          .mixer=${this.doc ? { label: mixLabel, open: this.mixOpen } : null}
           .layers=${this.layers} .recordingChoice=${this.chosenRecordingId}
           @layers-change=${(e: CustomEvent<MixLayers>) => this.setLayers(e.detail)}
           @mixer-toggle=${() => this.openPanel(this.mixOpen ? null : 'mix')}
@@ -1649,11 +1665,11 @@ export class PiecePage extends LitElement {
           @recording-deleted=${() => {
             // Back to the list; playback falls back to Synth only when the deleted recording was playing.
             const wasPlaying = this.editingRecordingId !== null && this.editingRecordingId === this.selectedRecordingId;
-            this.addingRecording = false; this.editingRecordingId = null; this.openPanel('mix');
+            this.addingRecording = false; this.editingRecordingId = null; this.openPanel('performances');
             if (wasPlaying) { this.selectedRecordingId = null; void this.player?.selectSource('synth'); }
             if (!this.recordings.some(r => r.id === this.chosenRecordingId)) this.chosenRecordingId = null;
           }}
-          @back=${() => this.openPanel('mix')}
+          @back=${() => this.openPanel('performances')}
           @close=${() => (this.recordingsOpen = false)}></mnx-studio-recordings>`) : nothing}
         ${this.editOpen && this.doc
           ? html`<mnx-studio-edit-piece slot="side"
@@ -1691,9 +1707,16 @@ export class PiecePage extends LitElement {
               @lyric-editor-close=${() => (this.lyricsOpen = false)}></mnx-lyric-text-editor>`)
           : nothing}
         ${this.performancesOpen && this.doc
-          ? html`<mnx-studio-performances slot="side" .client=${this.client} .pieceId=${this.pieceId} .latest=${this.performed}
-              .document=${this.doc.mnxJson} .recordings=${[...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }))}
-              @close=${() => (this.performancesOpen = false)}></mnx-studio-performances>`
+          ? html`<div slot="side" class="recordings-panel" role="group" aria-label="Recordings">
+              <header><b>Recordings</b><button type="button" aria-label="Close recordings" @click=${() => (this.performancesOpen = false)}>✕</button></header>
+              <mnx-studio-originals .recordings=${playable} .document=${this.doc} .activeId=${activeId} .chosenId=${this.chosenRecordingId} .layers=${this.layers}
+                .syncWarning=${this.recordingWarning?.id === activeId ? this.recordingWarning.message : ''} .canAdd=${!!this.snapshot} .scoreShape=${this.scoreShape}
+                @recording-choose=${(e: CustomEvent<{ id: string }>) => this.chooseRecording(e.detail.id)}
+                @recording-edit=${(e: CustomEvent<{ id: string }>) => void this.editRecording(e.detail.id)}
+                @recording-add=${() => this.addRecording()}></mnx-studio-originals>
+              <mnx-studio-performances .client=${this.client} .pieceId=${this.pieceId} .latest=${this.performed}
+              .document=${this.doc.mnxJson} .recordings=${[...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }))}></mnx-studio-performances>
+            </div>`
           : nothing}
         ${this.keysOpen && this.editor
           ? html`<mnx-studio-keys slot="side"
@@ -1728,9 +1751,6 @@ export class PiecePage extends LitElement {
               .activeId=${activeId}
               .chosenId=${this.chosenRecordingId}
               .layers=${this.layers}
-              .syncWarning=${this.recordingWarning?.id === activeId ? this.recordingWarning.message : ''}
-              .canAdd=${!!this.snapshot}
-              .scoreShape=${this.scoreShape}
               .parts=${this.instrumentParts(this.doc)}
               .routing=${routing?.parts ?? []}
               .routingNotes=${routing?.diagnostics ?? []}
@@ -1741,10 +1761,8 @@ export class PiecePage extends LitElement {
               .sound=${this.sound}
               .auditionNotes=${this.auditionNotes}
               @recording-toggle=${(e: CustomEvent<{ on: boolean }>) => this.toggleRecording(e.detail.on)}
-              @recording-choose=${(e: CustomEvent<{ id: string }>) => this.chooseRecording(e.detail.id)}
+              @recordings-open=${() => this.openPanel('performances')}
               @layers-change=${(e: CustomEvent<MixLayers>) => this.setLayers(e.detail)}
-              @recording-edit=${(e: CustomEvent<{ id: string }>) => void this.editRecording(e.detail.id)}
-              @recording-add=${() => this.addRecording()}
               @hidden-change=${(e: CustomEvent<number[]>) => this.setParts(e.detail, this.partMix)}
               @mix-change=${(e: CustomEvent<PartMix>) => this.setParts(this.hiddenParts, e.detail)}
               @master-change=${(e: CustomEvent<number>) => this.player?.setMasterVolume(e.detail)}

@@ -105,7 +105,7 @@ try {
   await count(0);
   await c.evaluate(`${within(take, 'Undo')}.click()`);
   await count(1);
-  await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
+  await c.evaluate(`${piece}.querySelector('button[aria-label=Recordings]').click()`);
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1 && !!${follow}`);
   // Judged by the original, which the page listens to first and the library then remembers. The synth is the original's equal.
   const labels = `[...${sheet}.renderRoot.querySelectorAll('.stars svg')].map(s => s.getAttribute('aria-label')).join('; ')`;
@@ -215,27 +215,27 @@ try {
   await c.send('Page.reload');
   await wait(`!!${follow}?.session?.timeline`);
   await wait(`fetch('/api/library/pieces/${id}/performances').then(r => r.json()).then(r => r.performances.length === 2)`);
-  await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
+  await c.evaluate(`${piece}.querySelector('button[aria-label=Recordings]').click()`);
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 2 && /Goes in 30 days/.test(${sheet}.renderRoot.textContent)`);
 
   // ── deleted, after asking; and a phone ────────────────────────────────────
-  await c.evaluate(`${sheet}.renderRoot.querySelector('li button[aria-label^="Delete performance"]').click()`);
+  await c.evaluate(`${sheet}.renderRoot.querySelector('li button[aria-label^="Delete take"]').click()`);
   await wait(`/Delete it for good/.test(${sheet}.renderRoot.textContent)`);
   await c.evaluate(`${within(sheet, 'Delete')}.click()`);
   await wait(`${sheet}.renderRoot.querySelectorAll('li').length === 1 && /Kept until/.test(${sheet}.renderRoot.textContent)`);
-  await c.evaluate(`${within(sheet, 'Close performances')}.click()`);
+  await c.evaluate(`${piece}.querySelector('.recordings-panel header button').click()`);
   await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await c.send('Page.reload');
   await wait(`${page}?.playOnly === true && !!${follow}?.session?.timeline`);
   await shot('performances-phone');
-  const reachable = `(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })(${piece}.querySelector('button[aria-label=Performances]'))`;
-  assert.ok(await c.evaluate(reachable), 'Performances is off the side of a phone');
+  const reachable = `(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })(${piece}.querySelector('button[aria-label=Recordings]'))`;
+  assert.ok(await c.evaluate(reachable), 'Recordings is off the side of a phone');
   assert.equal(await c.evaluate('document.documentElement.scrollWidth > innerWidth'), false, 'the page overflows a phone sideways');
-  await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
+  await c.evaluate(`${piece}.querySelector('button[aria-label=Recordings]').click()`);
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1`);
   await shot('performances-phone-list');
-  await c.evaluate(`${within(sheet, 'Close performances')}.click()`);
+  await c.evaluate(`${piece}.querySelector('.recordings-panel header button').click()`);
   await press('Record');
   await wait(`/Counting in/.test(${page}.follow.status)`);
   await shot('recording-phone');

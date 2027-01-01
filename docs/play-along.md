@@ -30,7 +30,7 @@ The switch is in the piece's header. The last one used opens the next piece, whi
 - The place is a place in the performance: on the second playing of a repeat, both views are on the second
   playing. Coming back from the bar it opened at leaves the cursor on its note; from another, the cursor goes there.
 - Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
-- The Mix and Performances panels open beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
+- The Mix and Recordings panels open beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
 - **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: who plays (Keep up,
   Loopback, Simulated), the tick for a take, and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
   ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
@@ -215,7 +215,8 @@ and the tempo; after the count the cursor waits there for the first note. How it
 ### Performances
 
 What is played with the microphone on a library piece is saved to the library, if there are more than ten seconds from its first note
-to its last. **Performances**, in the piece's header, lists them to play back, pin and delete. Each goes 30 days after it was
+to its last. **Recordings**, in the piece's header, lists them under *My takes*, to play back, pin and delete, below the *Original* to play along with
+(which of them plays, and their sync: [OriginalRecordings.ts](../apps/studio/src/OriginalRecordings.ts)). Whether the original sounds, and how loud, is the Mix's. Each goes 30 days after it was
 played unless it is pinned; unpinned, it has 30 days again. Passages, files from the device, Loopback and calibration are never saved.
 
 - **One FLAC file**, mono, 16-bit, at the microphone's own rate, about 2 MB a minute. Browsers cannot write FLAC, so
@@ -234,7 +235,7 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
 
 ### Stars
 
-Each take in Performances has two ratings out of five, and the measurements behind them under **Details**. They are worked out in the browser
+Each take has two ratings out of five, and the measurements behind them under **Details**. They are worked out in the browser
 ([src/follow/assessment.ts](../src/follow/assessment.ts), in a worker) from the notes in the take's log, by today's follower, and the library never holds
 them: a better follower gives every old take its better stars. This browser remembers them until the build, the original or its sync changes.
 
@@ -253,7 +254,7 @@ original recording taken to be played excellently, so that a tricky piece is kno
   the listener missed most of the notes in three bars of ten.
 
 What the listener hears in an original (`recording_notes`) is kept in the library, being slow to work out. For sound the library holds, studio listens the
-first time Performances has something to judge. It cannot hear YouTube's, so those wait for the operator: `npm run originals -- --list`, then `--piece <title>` or `--all`
+first time the panel has something to judge. It cannot hear YouTube's, so those wait for the operator: `npm run originals -- --list`, then `--piece <title>` or `--all`
 ([tools/originals.ts](../tools/originals.ts)). Raise `EARS` ([src/follow/ears.ts](../src/follow/ears.ts)) when the listener changes, and all are listened to again.
 
 ## Loopback
