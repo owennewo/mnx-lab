@@ -25,6 +25,8 @@ const NEAR = 0.25;
 const STEADY = Math.log(1.1);
 /** Notes, and bars, without which there is nothing to say; the share of wrong ones beyond which this is not the piece. */
 const ENOUGH = { notes: 24, bars: 4 }, ANOTHER = 0.6;
+/** Bars in a row with nothing heard in them, beyond which they were skipped and not left out. */
+const SKIPPED = 4;
 /** Semitones above a note that its overtones are heard, and the octave below. */
 const OVERTONES = [12, 19, 24, 28, 31, -12];
 
@@ -136,6 +138,21 @@ function strangers(heard: readonly HeardNote[], struck: readonly HeardNote[]): {
   }
   return { extra, wrong };
 }
+/** What the follower decided, and as missed the notes it passed over while it was unsure: between the first heard and the last, unless they skipped there. */
+function decided(score: FollowScore, results: readonly NoteResult[]): readonly NoteResult[] {
+  const said = new Set(results.map(r => r.id)), heard = new Set(results.filter(r => r.at !== undefined).map(r => r.id)), at = score.notes.flatMap((n, i) => heard.has(n.id) ? [i] : []);
+  const between = score.notes.slice(at[0] ?? 0, (at.at(-1) ?? -1) + 1), bars = new Map<number, FollowNote[]>();
+  for (const n of between) { const bar = barAt(score.bars, n.beat); (bars.get(bar) ?? bars.set(bar, []).get(bar)!).push(n); }
+  const silent: FollowNote[][] = [], missed: FollowNote[] = [];
+  const settle = () => { if (silent.length <= SKIPPED) missed.push(...silent.flat()); silent.length = 0; };
+  for (const notes of bars.values()) {
+    const left = notes.filter(n => !said.has(n.id));
+    if (left.length === notes.length) { silent.push(left); continue; }
+    settle();
+    missed.push(...left);
+  }
+  return [...results, ...missed.map(n => ({ id: n.id, result: 'missed' as const }))];
+}
 const rate = (score: number, approximate: boolean): Rating => {
   const at = STARS.findIndex(s => score >= s);
   return { stars: (at < 0 ? 1 : 5 - at) as Rating['stars'], score, approximate };
@@ -150,7 +167,7 @@ export function assess(stretches: readonly Stretch[], original: Original | null)
     if (!known.has(score)) known.set(score, original && heardIn(original, score.notes));
     const before = known.get(score);
     const pairs: { beat: Beat; at: number }[] = [], struck = new Map<string, HeardNote>();
-    for (const r of results) {
+    for (const r of decided(score, results)) {
       const n = written.get(r.id);
       if (!n) continue;
       if (r.at !== undefined) { pairs.push({ beat: n.beat, at: r.at }); struck.set(`${r.at}/${n.midi}`, { time: r.at, midi: n.midi }); const bar = score.bars[barAt(score.bars, n.beat)]!.from; from = Math.min(from, bar); to = Math.max(to, bar); }
