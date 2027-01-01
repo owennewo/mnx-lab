@@ -8,7 +8,7 @@ const BARS = 24, score: FollowScore = { notes: Array.from({ length: BARS * 4 }, 
   bars: Array.from({ length: BARS }, (_, i) => ({ from: i * 4, to: i * 4 + 4 })), end: BARS * 4, tempo: [{ beat: 0, scale: 1 }] };
 /** When each beat is played, by how long each bar's beats are. */
 const clock = (pace: (bar: number) => number) => { const at = [1]; for (let i = 0; i < BARS * 4; i++) at.push(at[i]! + pace(i >> 2)); return at; };
-const steady = () => 0.5;
+const steady: (bar: number) => number = () => 0.5;
 /** A take in which the listener heard only these, and these strangers too. */
 function take(heard: (i: number) => boolean, pace = steady, strangers: HeardNote[] = [], notes = score.notes.length): Stretch {
   const at = clock(pace), mine = score.notes.slice(0, notes), results: NoteResult[] = mine.map((n, i) => heard(i) ? { id: n.id, result: 'heard', at: at[i]! } : { id: n.id, result: 'missed' });
