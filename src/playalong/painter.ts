@@ -393,7 +393,7 @@ export class Painter {
     const { g } = this, C = s.palette, { gap, timeline: t } = layout, n = t.notes[index]!;
     const mark = s.marks.get(n.id), age = typeof mark === 'number' ? s.now - mark : 9;
     const size = Math.min(gap * 0.5, Math.max(8.5, layout.room(n.beat) * 0.47), 12.5)
-      * (n.grace ? 0.7 : n.same ? 0.62 : 1) * (s.calm ? 1 : 1 + 0.35 * Math.exp(-age / 0.16));
+      * (n.grace ? 0.7 : 1) * (s.calm ? 1 : 1 + 0.35 * Math.exp(-age / 0.16));
     const colour = this.colourOf(n, s);
     // The shape is the voice, so the parts of the music read apart whatever the colours say.
     const shape = (inset: number) => { g.beginPath(); outline(g, n.voice, x, y, size - inset); };
@@ -402,11 +402,11 @@ export class Painter {
     if (mark === 'missed') {
       shape(0.8);
       g.setLineDash([3, 2.5]); g.strokeStyle = C.soft; g.lineWidth = 1.6; g.stroke(); g.setLineDash([]);
-      if (!n.same) this.text(n.text, x, y + print * 0.35, print, 600, C.soft);
+      this.text(n.text, x, y + print * 0.35, print, 600, C.soft);
     } else {
       g.globalAlpha = mark === undefined ? 1 : 0.42 + 0.58 * Math.exp(-age / 0.7);
       shape(0); g.fillStyle = colour; g.fill();
-      if (!n.same) this.text(n.text, x, y + print * 0.35, print, 800, C.on);
+      this.text(n.text, x, y + print * 0.35, print, 800, C.on);
       g.globalAlpha = 1;
     }
     // The finger that plucks it, small beside it: bold where the score writes it, light where guessed.

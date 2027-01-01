@@ -36,8 +36,6 @@ export interface PlayNote extends FollowNote {
   readonly right: RightFinger | null;
   /** Which of those the document does not write: a guess, for the eye only. */
   readonly guessed: { readonly left: boolean; readonly right: boolean };
-  /** The string is still at this fret from its last note in the bar: drawn small. */
-  readonly same: boolean;
   /** Slurred (hammered on or pulled off) from the note this many notes before it in `notes`; 0: struck. */
   readonly slurredFrom: number;
   /** Slid to, on its string, from the note this many notes before it; 0: not. */
@@ -191,15 +189,12 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     notes.push({
       id: again ? `${w.id}#${again}` : w.id, key: w.noteKey, ordinal: w.ordinal,
       beat: beats(s.position), duration: beats(s.duration), midi: s.midi + started, ...(grace || at.fret === null ? { faint: true } : {}), string: at.string, text: at.text,
-      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, same: false, slurredFrom: 0, grace, technique,
+      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace, technique,
     });
   }
   notes.sort((a, b) => a.beat - b.beat || a.string - b.string);
-  const last = new Map<number, Draft>(), byKey = new Map<string, number>();
+  const byKey = new Map<string, number>();
   notes.forEach((n, i) => {
-    const before = last.get(n.string);
-    n.same = before !== undefined && before.ordinal === n.ordinal && before.text === n.text;
-    last.set(n.string, n);
     const from = targets.get(n.key), index = from && byKey.get(from.key);
     if (from && index !== undefined && notes[index]!.string === n.string) {
       n[from.by === 'slur' ? 'slurredFrom' : 'slidFrom'] = i - index;
