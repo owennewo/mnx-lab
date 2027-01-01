@@ -82,10 +82,13 @@ try {
   const press = text => c.evaluate(`${within(player, text)}.click()`);
   // One button: with the synth loaded it plays, and with a new take loaded it records.
   const open = async () => { await c.evaluate(`${panel} || ${slot}.click()`); await wait(`!!${panel}?.renderRoot.querySelector('[data-source=new]')`); };
-  const load = async id => { await open(); await c.evaluate(`${panel}.renderRoot.querySelector('[data-source=${id}]').click()`); await wait(`${page}.loaded === '${id}'`); };
+  const load = async id => { await open(); await c.evaluate(`${panel}.renderRoot.querySelector('[data-source=${id}]').click()`); await wait(`${page}.loaded === '${id}' && !${panel}`); };
   assert.deepEqual(await c.evaluate(`['Play', 'Stop', 'Record'].filter(l => [...${player}.renderRoot.querySelectorAll('button')].some(b => b.getAttribute('aria-label') === l))`), ['Play']);
   await load('new');
   await wait(`!!${within(player, 'Record')} && !${within(player, 'Play')} && /New take/.test(${slot}.textContent)`);
+  // The circle is in the middle of its button.
+  const off = await c.evaluate(`(b => { const r = b.getBoundingClientRect(), i = b.querySelector('i').getBoundingClientRect(); return Math.abs(r.x + r.width / 2 - i.x - i.width / 2) + Math.abs(r.y + r.height / 2 - i.y - i.height / 2); })(${within(player, 'Record')})`);
+  assert.ok(off < 1, `the circle is ${off} px off`);
   await shot('new-take');
   const take = `${piece}.querySelector('mnx-follow-panel')`;
   /** Play this many seconds, then stop listening. */
@@ -249,7 +252,9 @@ try {
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 2`);
   // One from the library, which this page did not play: it is fetched, and the cursor has its way too.
   await c.evaluate(`${sheet}.renderRoot.querySelector('li .load').click()`);
-  await wait(`/Goes in 30 days/.test(${sheet}.renderRoot.textContent) && ${itself} && ${player}.scorePosition?.ordinal === 0`);
+  await wait(`!${panel} && ${itself} && ${player}.scorePosition?.ordinal === 0`);
+  await open();
+  await wait(`/Goes in 30 days/.test(${sheet}?.renderRoot.textContent)`);
 
   // ── deleted, after asking; and a phone ────────────────────────────────────
   await c.evaluate(`${sheet}.renderRoot.querySelector('li button[aria-label^="Delete take"]').click()`);

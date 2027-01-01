@@ -92,12 +92,12 @@ try {
     check(sheet().recordingId===audioId,'Uploaded recording not selected');
     check(!sheet().shadowRoot.textContent.includes('YouTube take'),'Panel lists other recordings');
     await player.play();await delay(150);check(player.playback.state==='playing','Uploaded audio did not play');player.pause();
-    await select('synth');check(!!src()&&player.sourceId==='synth','Choosing a source closed the panel, or did not play it');
+    await select('synth');check(!src()&&player.sourceId==='synth','Choosing a source left the panel open, or did not load it');
     // Out-of-range sync is a panel warning, never a playback-blocking alert.
     await page.client.saveRecording('piece',audioId,page.snapshot.piece.revision,{name:'Uploaded take',rawSync:[[0,1],[1,6],[2,11],[999,12],[1000,13]]});
     await page.refreshSnapshot();await select(youtubeId);await select(audioId);
     check(sourceButton().getAttribute('aria-label').includes('Uploaded take'),'The tray does not name the recording');
-    check(src().shadowRoot.textContent.includes('Sync warning:'),'Source sheet hides the sync warning');
+    await openSource();check(src().shadowRoot.textContent.includes('Sync warning:'),'Source sheet hides the sync warning');
     await edit(audioId);
     check(sheet().shadowRoot.textContent.includes('Sync warning:')&&sheet().shadowRoot.textContent.includes('2 out-of-range sync points dropped'),'Missing panel sync warning');
     check(!player.shadowRoot.querySelector('[role="alert"]')&&!player.shadowRoot.textContent.includes('Score follow:'),'Sync warning leaked into playback tray');

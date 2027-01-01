@@ -82,7 +82,7 @@ import { CALIBRATE, followRows, playAlongRows, withPlayAlongRow } from '../../..
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
 import type { AudioRecordingSource, RecordingSource } from '../../../src/audio/playbackBackend.ts';
-import type { MixLayers, Player, SyncEdit } from '../../../src/elements/Player.ts';
+import type { LoadedStart, MixLayers, Player, SyncEdit } from '../../../src/elements/Player.ts';
 import { isImportedSync, storedScoreShape, storedSyncSegments, storedTuningCents } from '../../../src/model/recordingAttachment.ts';
 import { performedShape } from '../../../src/audio/scoreShape.ts';
 import { SYNC_SEGMENTS_FORMAT, type StudioSyncPayload } from '../../../src/model/syncSegments.ts';
@@ -1248,8 +1248,17 @@ export class PiecePage extends LitElement {
     this.keysOpen = which === 'keys';
     this.saveOpen = which === 'save';
     this.editOpen = which === 'edit';
+    // The panel is in the video's place, and a take is not to go on behind it: both stop, as by their own button.
+    if (which === 'play' || which === 'recording') { const lead = this.player?.follow?.lead; if (lead) lead.stop(); else this.player?.pause(); }
     this.playOpen = which === 'play';
     this.recordingsOpen = which === 'recording';
+  }
+  private closePanel() { this.playOpen = this.recordingsOpen = false; }
+  /** Once the panel is off the page and the video is back in its place. */
+  private async panelGone() {
+    await this.updateComplete;
+    await new Promise(requestAnimationFrame);
+    await this.renderRoot.querySelector('mnx-score-frame')?.updateComplete;
   }
   /** What was played stops being the page's once the library, or this browser, has it. */
   private async onPerformance(performance: PlayedPerformance) {
@@ -1706,10 +1715,10 @@ export class PiecePage extends LitElement {
         ></mnx-document-viewer>
         <mnx-player slot="player" .loaded=${this.doc ? this.loadedSlot() : null} @record=${() => this.record()} .recordings=${this.playerRecordings} .syncWarningsInPanel=${true}
           .layers=${this.sounding} .recordingChoice=${this.chosenRecordingId}
-          @loaded-toggle=${() => this.openPanel(this.playOpen ? null : 'play')} @loaded-start=${() => (this.playOpen = false)}
+          @loaded-toggle=${() => this.openPanel(this.playOpen ? null : 'play')} @loaded-start=${(e: CustomEvent<LoadedStart>) => { if (this.playOpen || this.recordingsOpen) { this.closePanel(); if (this.player?.playback?.kind === 'youtube') e.detail.waitUntil(this.panelGone()); } }}
           @volume-changed=${(e: CustomEvent<{ volume: number }>) => (this.masterVolume = e.detail.volume)}
           .partMix=${this.partMix} .sampleRate=${soundRate(this.sound)} .auditionNotes=${this.auditionNotes} .sourceControl=${false}
-          .syncEditable=${!!this.snapshot && !!activeRecording && !following && !this.playingAlong} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
+          .syncToggleShown=${false} .syncEditable=${!!this.snapshot && !!activeRecording && !following && !this.playingAlong} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
           @playback-position=${(e: CustomEvent<{ sourceId?: string; kind?: string; syncWarning?: string }>) => {
             const { sourceId, kind, syncWarning } = e.detail;
             if (kind !== this.playbackKind) this.playbackKind = kind;
@@ -1811,7 +1820,14 @@ export class PiecePage extends LitElement {
               .master=${this.masterVolume}
               .sound=${this.sound}
               .auditionNotes=${this.auditionNotes}
-              @load=${(e: CustomEvent<{ id: string; take?: Take }>) => { if (e.detail.id !== this.loaded) void this.loadSlot(e.detail.id, e.detail.take); }}
+              @load=${async (e: CustomEvent<{ id: string; take?: Take }>) => {
+                // Chosen, and put away. A video is loaded where it can be seen.
+                const { id, take } = e.detail, { generation } = this;
+                this.closePanel();
+                if (id === this.loaded) return;
+                if (this.recordings.some(r => r.id === id && r.kind === 'youtube')) { await this.panelGone(); if (generation !== this.generation) return; }
+                void this.loadSlot(id, take);
+              }}
               @take-delete=${(e: CustomEvent<{ id: string }>) => this.deleteTake(e.detail.id)}
               @recording-edit=${(e: CustomEvent<{ id: string }>) => void this.editRecording(e.detail.id)}
               @recording-add=${() => this.addRecording()}

@@ -70,8 +70,8 @@ import { DEFAULT_SPACE_SP, DEFAULT_SPACING_MODE, DEFAULT_STAFF_SP } from './zoom
  * turns the row under the video off with `videoControls`.
  *
  * What plays is chosen in that column too (slot `panel`), at the foot of it and so next to the
- * player's own corner. It takes the lyrics' place, or the whole column, and a video above it gives
- * up height, down to YouTube's 200px, rather than be covered.
+ * player's own corner. While it is there it has the whole column: a video and lyrics are put away, so
+ * a host stops the video before it opens one.
  *
  * On a narrow upright frame (`stacked`, a phone) the column becomes rows: the video
  * across the top, a short strip of lyrics under it, the score below. A pane beside
@@ -321,10 +321,8 @@ export class ScoreFrame extends LitElement {
          its content would lie over the video, which then counts as covered and will not play. */
       .video-under { display: flex; flex-direction: column; flex: 1 0 auto; max-height: calc(100% - 200px); overflow: auto; }
       .lyrics-alone .video-under { max-height: 100%; }
-      /* A panel has a height of its own, which the video above it gives up; and it scrolls itself. */
-      .paneled .video-under { flex: 0 1000 auto; min-height: 0; }
-      .paneled ::slotted([slot='lyrics']) { display: none; }
-      .video-pane ::slotted([slot='panel']) { flex: 1 0 min(380px, calc(100% - 200px)); min-height: 0; width: 100%; height: auto; border: 0; }
+      /* A panel has the column to itself, and scrolls itself. */
+      .video-pane ::slotted([slot='panel']) { flex: 1 1 0; min-height: 0; width: 100%; height: auto; border: 0; }
       .video-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; flex: none; }
       .video-controls .btn { white-space: normal; }
       .youtube-notice, .youtube-error { padding: 12px; overflow-wrap: anywhere; }
@@ -336,7 +334,7 @@ export class ScoreFrame extends LitElement {
       .video-divider:hover, .video-divider:focus-visible { background: var(--ink-muted); outline: 2px solid var(--ink); outline-offset: -2px; }
       /* Lyrics fill the column under the video, and scroll themselves. */
       ::slotted([slot='lyrics']) { flex: 1 1 0; min-height: 200px; }
-      .video-pane[hidden], .video-divider[hidden], .video-surface[hidden], .video-controls[hidden] { display: none; }
+      .video-pane[hidden], .video-under[hidden], .video-divider[hidden], .video-surface[hidden], .video-controls[hidden] { display: none; }
       /* The score and whichever side panel is up, side by side. */
       .stage { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
       .pane {
@@ -1187,15 +1185,15 @@ export class ScoreFrame extends LitElement {
   }
 
   render() {
-    const panel = this.panelShown && !this.stacked, column = this.videoOpen || panel || (this.lyricsShown && !this.covered);
+    const panel = this.panelShown, column = panel ? !this.stacked : this.videoOpen || (this.lyricsShown && !this.covered);
     return html`
       ${this.focused && !this.covered ? nothing : this.topStrip()}
       <div class="body">
       <div class="workspace">
-        <aside class=${`video-pane${this.videoOpen ? '' : ' lyrics-alone'}${panel ? ' paneled' : ''}`} aria-label=${panel ? (this.videoOpen ? 'Video, and what to play' : 'What to play') : !this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!column}
+        <aside class=${this.videoOpen ? 'video-pane' : 'video-pane lyrics-alone'} aria-label=${panel ? 'What to play' : !this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!column}
           style="--video-width: ${this.columnWidth}px; --video-height: ${this.videoHeight}px">
-          <div class="video-surface" ?hidden=${this.player?.playback?.kind !== 'youtube'}></div>
-          <div class="video-under">
+          <div class="video-surface" ?hidden=${panel || this.player?.playback?.kind !== 'youtube'}></div>
+          <div class="video-under" ?hidden=${panel}>
             ${this.player?.renderYouTubeError() ?? nothing}
             <div class="video-controls" ?hidden=${!this.videoControls || this.player?.playback?.kind !== 'youtube'}>
               <button class="btn ghost" @click=${() => this.player?.showYouTubeNotice()}>Terms and privacy</button>

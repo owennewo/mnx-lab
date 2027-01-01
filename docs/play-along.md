@@ -60,9 +60,10 @@ On a library piece the footer has one button, and beside it the name of what it 
 
 Red is for recording and nothing else. Pressing the name opens **Play or record** ([PlayPanel.ts](../apps/studio/src/PlayPanel.ts)) in the left column, over the name itself, which
 took the place of the Mix and Recordings panels: New take, then what there is to listen to, then what sounds along with it (the synth and the click, or a take's tick),
-the parts and their instruments, and the master volume. Loading something starts nothing and leaves the panel open.
-A YouTube video stays above it in the same column, uncovered and never under 200 pixels tall, or it would not play; the lyrics give way until the panel is closed. On a phone
-the panel lies over the score instead.
+the parts and their instruments, and the master volume. Choosing what to load closes the panel and
+starts nothing; levels and what sounds along leave it open.
+The panel has the place of a YouTube video and the lyrics, never beside them, so **opening it stops what is playing or being recorded**: a take ends as by Stop, and is kept.
+Play pressed with it open closes it, and waits for the video to be seen. On a phone the panel lies over the score.
 
 - **A take that ends is loaded**, if it is long enough to keep, so the next press plays it, from where it began. Record again and New take go back to recording.
 - **A take plays with the score** ([takeSync.ts](../src/follow/takeSync.ts)): its log says which beat was played when, so the cursor goes with it, at its own speed. It can begin

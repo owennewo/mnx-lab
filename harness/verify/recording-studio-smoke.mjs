@@ -71,11 +71,22 @@ try {
    page.pieceId='next';await page.updateComplete;await delay(60);check(!player.playback||!player.playback.wantsPlayback,'Old piece played during loading');
    gate();await delay(250);check(player.documentId==='library:next'&&player.sourceId==='synth','New piece retained old source');
    check(frame.videoDividerPercent===null,'New piece retained old video divider');
-   // What to play is chosen under the video, in its column: both are seen whole, the video never under 200px, and the score is beside them.
-   await player.selectSource('youtube');page.openPanel('play');await delay(400);
-   const box=e=>e.getBoundingClientRect(),panel=page.shadowRoot.querySelector('mnx-studio-play-panel'),video=box(frame.shadowRoot.querySelector('.video-surface')),under=box(panel),stage=box(frame.shadowRoot.querySelector('.stage')),tray=box(frame.shadowRoot.querySelector('.strip.bottom'));
-   check(video.height>=200&&under.top>=video.bottom-.5&&under.height>=200&&Math.abs(under.left-video.left)<1&&stage.left>=under.right&&Math.abs(under.bottom-tray.top)<2,'The panel does not share the video’s column: '+JSON.stringify([video,under,stage,tray]));
-   page.openPanel(null);await page.updateComplete;await delay(50);check(box(frame.shadowRoot.querySelector('.video-surface')).height>=200,'The video went with the panel');page.remove();
+   // The panel or the video, never both. The panel is in the video's place, over the footer, and the video comes back after it.
+   await player.selectSource('youtube');player.youtubeNotice=false;await delay(300);
+   const box=e=>e.getBoundingClientRect(),surface=frame.shadowRoot.querySelector('.video-surface'),video=box(surface);
+   check(video.height>=200,'No video to begin with');check(!player.shadowRoot.querySelector('.bar-toggle'),'Studio offers the sync bar');
+   page.openPanel('play');await page.updateComplete;await delay(100);
+   const panel=box(page.shadowRoot.querySelector('mnx-studio-play-panel')),stage=box(frame.shadowRoot.querySelector('.stage')),tray=box(frame.shadowRoot.querySelector('.strip.bottom'));
+   check(box(surface).height===0,'The video shows beside the panel');
+   check(Math.abs(panel.left-video.left)<1&&Math.abs(panel.top-video.top)<1&&stage.left>=panel.right&&Math.abs(panel.bottom-tray.top)<2,'The panel is not in the video’s place: '+JSON.stringify([video,panel,stage,tray]));
+   // Play waits until the video can be seen.
+   let seen=-1;const play=player.session.play;player.session.play=async()=>{seen=box(surface).height;};player.toggle();await delay(300);player.session.play=play;
+   check(!page.shadowRoot.querySelector('mnx-studio-play-panel')&&seen>=200,'Play did not wait for the video: '+seen);
+   // Opening it stops what plays; choosing closes it, and starts nothing.
+   await player.selectSource('audio');await player.play();for(let i=0;i<60&&player.playback.state!=='playing';i++)await delay(50);check(player.playback.state==='playing','Nothing to stop');
+   page.openPanel('play');await page.updateComplete;await delay(100);check(!player.playback.wantsPlayback,'Opening the panel did not stop the music');
+   const open=page.shadowRoot.querySelector('mnx-studio-play-panel');await open.updateComplete;open.shadowRoot.querySelector('[data-source=synth]').click();await delay(300);
+   check(!page.shadowRoot.querySelector('mnx-studio-play-panel')&&page.loaded==='synth'&&!player.playback.wantsPlayback,'Choosing did not load it and close the panel');page.remove();
    return {studioRows:true,httpSeek:true,frameReadout:true,navigationStops:true,prefsStored:true,prefsCued:true,dividerStored:true,dividerRestored:true};
  })()`);
  assert.ok(ranges>0,'Browser did not request a byte range');console.log('recording Studio OK',JSON.stringify({...result,ranges}));
