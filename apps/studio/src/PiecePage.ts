@@ -40,7 +40,7 @@
 // both ways. The score and the editor stay as they were underneath, and the player is the same one:
 // the tray stays in reach and Follow is played by it, so the place, the loop, the rate and the mix are shared.
 // 2026-12-31: the two are Page and Scroll, and only draw: who plays, who listens and where they are is one session
-// (src/elements/followSession.ts), which outlives a switch between them. Record is the microphone, in either.
+// (src/elements/followSession.ts), which outlives a switch between them. Record, in the footer, is one take.
 // 2026-12-31: one header for both. View holds Follow's settings while Follow shows (playAlongRows.ts); Edit piece
 // and Keys keep their places there, and go to Edit as Save does. Only Zoom, which is the score's, goes.
 // Every document change arrives through ONE door, `showDocument`, from the
@@ -91,7 +91,7 @@ import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
 import { isKitPart, type PartMix } from '../../../src/audio/partMix.ts';
 import './EditPieceSheet.ts';
 import './PerformancesSheet.ts';
-import { keepPerformance, whereabouts } from './performances.ts';
+import { discardPerformance, keepPerformance, whereabouts } from './performances.ts';
 import './RecordingsSheet.ts';
 import './MixSheet.ts';
 import './SaveSheet.ts';
@@ -241,7 +241,6 @@ export class PiecePage extends LitElement {
   @state() private follow: FollowSession | null = null;
   private followLoading = false;
   /** Listen as soon as there is somebody to. */
-  private listenNext = false;
   /** The title as shown, for what a performance's file says. */
   private heading = '';
   /** Lets go of the page, which the follower has; and the binding it was given. */
@@ -462,41 +461,6 @@ export class PiecePage extends LitElement {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
-    /* Red while it is on, in either view. */
-    button.record[slot='actions'] {
-      display: inline-flex;
-      flex: none;
-      align-items: center;
-      gap: 6px;
-      height: 32px;
-      padding: 0 10px;
-      border: 1px solid var(--line);
-      border-radius: 3px;
-      background: transparent;
-      color: var(--ink-3, var(--ink-dim));
-      font: inherit;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-    }
-    button.record i {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: light-dark(#c4202b, #ff7b80);
-    }
-    button.record:hover { color: var(--ink); }
-    button.record:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-    button.record[aria-pressed='true'] {
-      border-color: #b3202a;
-      background: #b3202a;
-      color: #fff;
-    }
-    button.record[aria-pressed='true'] i { background: #fff; }
-    @container (max-width: 560px) {
-      button.record[slot='actions'] { padding: 0 9px; }
-      button.record span { display: none; }
-    }
     /* Keys, after a rule at the end of the frame's tools. What plays and how it
        sounds moved to the tray's Mix field and its panel (2026-10-16). */
     span.rule[slot='actions'] {
@@ -681,7 +645,8 @@ export class PiecePage extends LitElement {
     const generation = ++this.generation;
     this.unfollow?.(); this.unfollow = null; this.lyricsOpen = false; this.lyricsAt = null;
     this.pageLent?.end(); this.pageLent = null;
-    this.followSettings = PiecePage.opening(this.mode, this.followSettings);
+    this.followSettings = PiecePage.opening(this.mode, { ...this.followSettings, ...(this.followSettings.mode === 'microphone' ? { mode: 'keep-up' as const } : {}) });
+    this.follow?.forget();
     this.binding?.dispose(); this.binding = null;
     this.player?.stop();
     if (this.player) this.player.performance = null;
@@ -1180,10 +1145,11 @@ export class PiecePage extends LitElement {
       const follow = new FollowSession();
       follow.addEventListener('settings-change', event => this.changeFollow((event as CustomEvent<PlayAlongSettings>).detail));
       follow.addEventListener('performance-played', event => void this.onPerformance((event as CustomEvent<PlayedPerformance>).detail));
+      follow.addEventListener('performance-deleted', event => void this.onDeleted((event as CustomEvent<string>).detail));
+      follow.addEventListener('record-again', event => this.recordAgain((event as CustomEvent<number>).detail));
       this.follow = follow;
     } catch (error) {
       this.error = `Playing along could not be opened: ${error instanceof Error ? error.message : String(error)}`;
-      this.listenNext = false;
       this.followSettings = { ...this.followSettings, mode: 'keep-up' };
       this.setMode('edit');
     } finally { this.followLoading = false; }
@@ -1202,7 +1168,6 @@ export class PiecePage extends LitElement {
       this.pageLent?.end();
       this.pageLent = lend && { binding: lend, end: this.followOnPage!(follow, lend) };
     }
-    if (active && this.listenNext) { this.listenNext = false; void follow.play(); }
   }
   private changeFollow(settings: PlayAlongSettings) {
     const was = this.playingAlong, will = settings.mode !== 'keep-up', bar = was ? this.follow?.bar : undefined;
@@ -1212,11 +1177,13 @@ export class PiecePage extends LitElement {
     // The cursor is back: where they had got to.
     if (was && !will && this.mode === 'edit' && bar !== undefined && bar !== this.barNow) this.goToBar(bar);
   }
-  /** Record is the microphone, listening: on, it starts from the bar the reader is at. */
-  private toggleRecord() {
-    const on = this.followSettings.mode !== 'microphone';
-    this.listenNext = on;
-    this.changeFollow({ ...this.followSettings, mode: on ? 'microphone' : 'keep-up' });
+  /** A take, from the bar the reader is at: the session starts it, and asks for the old way back when it stops. */
+  private record() { if (this.doc && this.followSettings.mode !== 'microphone') this.changeFollow({ ...this.followSettings, mode: 'microphone' }); }
+  /** Another, from where the last began. */
+  private recordAgain(bar: number) {
+    if (this.mode === 'edit' && !this.playingAlong) this.goToBar(bar);
+    else this.follow?.goTo(bar);
+    this.record();
   }
   /** The cursor's place becomes the tray's, and what is half typed is typed. */
   private handOver() {
@@ -1268,11 +1235,24 @@ export class PiecePage extends LitElement {
   }
   /** What was played stops being the page's once the library, or this browser, has it. */
   private async onPerformance(performance: PlayedPerformance) {
-    const kept = await keepPerformance(this.client, performance);
+    const { follow } = this, keeping = keepPerformance(this.client, performance);
+    this.keeping.set(performance.id, keeping);
+    const kept = await keeping;
+    this.keeping.delete(performance.id);
+    follow?.takeKept(performance.id, kept);
     if (this.pieceId !== performance.where.piece) return;
     this.performed++;
+    // The strip over the footer says it, if it is still about this one.
+    if (follow?.over?.performance?.id === performance.id) return;
     if (kept === 'saved') this.showNotice('Performance saved');
     else this.showNotice(kept === 'waiting' ? 'The library could not be reached. Your performance is kept in this browser and will be saved later.' : 'Your performance could not be saved.', 'warning');
+  }
+  private readonly keeping = new Map<string, Promise<unknown>>();
+  private async onDeleted(id: string) {
+    await this.keeping.get(id);
+    try { await discardPerformance(this.client, id); }
+    catch { this.showNotice('The library could not be reached, so your take is still there. Delete it under Performances.', 'warning'); }
+    this.performed++;
   }
   // ── the lyrics in the left column ───────────────────────────────────────
 
@@ -1571,9 +1551,6 @@ export class PiecePage extends LitElement {
               ${([['edit', 'Page', this.playOnly ? 'The whole score' : 'The whole score, to read and edit'], ['follow', 'Scroll', 'A few bars at a time, moving under a cursor']] as const).map(([mode, word, title]) =>
                 html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
             </span>
-            <button slot="actions" class="record" type="button" aria-label="Record" aria-pressed=${this.followSettings.mode === 'microphone'}
-              title=${this.followSettings.mode === 'microphone' ? 'Stop recording, and unlock the score' : 'Listen to you play, follow you, and keep the recording for 30 days. The score is locked meanwhile'}
-              @click=${(e: MouseEvent) => { this.toggleRecord(); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}><i aria-hidden="true"></i><span>Record</span></button>
             <span slot="actions" class="rule" aria-hidden="true"></span>
             ${this.snapshot
               ? html`<button slot="actions" class="icon keys" type="button" aria-label="Performances" title="Performances: what you played with the microphone" aria-pressed=${this.performancesOpen} @click=${() => this.openPanel(this.performancesOpen ? null : 'performances')}>
@@ -1646,7 +1623,7 @@ export class PiecePage extends LitElement {
           .hiddenParts=${this.hiddenParts}
           @render-scale=${(e: CustomEvent<RenderScale>) => (this.effectiveStaffSp = e.detail.staffSp)}
         ></mnx-document-viewer>
-        <mnx-player slot="player" .recordings=${this.recordings} .syncWarningsInPanel=${true}
+        <mnx-player slot="player" .recordable=${true} @record=${() => this.record()} .recordings=${this.recordings} .syncWarningsInPanel=${true}
           .mixer=${this.doc ? { label: mixLabel, open: this.mixOpen || this.recordingsOpen } : null}
           .layers=${this.layers} .recordingChoice=${this.chosenRecordingId}
           @layers-change=${(e: CustomEvent<MixLayers>) => this.setLayers(e.detail)}
@@ -1684,7 +1661,7 @@ export class PiecePage extends LitElement {
               .snapshot=${this.snapshot}
               .work=${this.doc.mnxJson._x?.mnxLab?.work}
               .readOnly=${this.readOnly || !!this.viewing || this.playingAlong}
-              .readOnlyReason=${this.playingAlong ? 'The score is locked while you play along. Turn Record off, or choose Keep up in View, to edit it.' : this.viewing ? 'This is an older version. Go back to the current one to edit, or make this one current.' : this.playOnly ? 'This device plays. Open the piece on a computer with a keyboard to edit it.' : ''}
+              .readOnlyReason=${this.playingAlong ? 'The score is locked while you play along. Stop recording, or choose Keep up in View, to edit it.' : this.viewing ? 'This is an older version. Go back to the current one to edit, or make this one current.' : this.playOnly ? 'This device plays. Open the piece on a computer with a keyboard to edit it.' : ''}
               .canDelete=${!!this.snapshot && !!this.session && !this.viewing}
               .canUndo=${!!this.editor?.canUndo}
               .canRedo=${!!this.editor?.canRedo}

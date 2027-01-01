@@ -22,7 +22,7 @@ import '../../../src/elements/ScoreFrame.ts';
 import { CALIBRATE, playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import { libraryReturnHref, pieceHref, returnToLibrary } from './StudioApp.ts';
-import { keepPerformance, whereabouts } from './performances.ts';
+import { discardPerformance, keepPerformance, whereabouts } from './performances.ts';
 import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettings.ts';
 import { DEFAULT_LAYERS, writeMode } from './scorePreferences.ts';
 import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
@@ -70,7 +70,16 @@ export class PlayPage extends LitElement {
   constructor() {
     super();
     this.follow.addEventListener('settings-change', event => this.keep((event as CustomEvent<PlayAlongSettings>).detail));
-    this.follow.addEventListener('performance-played', event => void keepPerformance(this.client, (event as CustomEvent<PlayedPerformance>).detail));
+    this.follow.addEventListener('performance-played', event => {
+      const { detail } = event as CustomEvent<PlayedPerformance>, keeping = keepPerformance(this.client, detail);
+      this.keeping.set(detail.id, keeping);
+      void keeping.then(kept => { this.keeping.delete(detail.id); this.follow.takeKept(detail.id, kept); });
+    });
+    this.follow.addEventListener('performance-deleted', event => {
+      const id = (event as CustomEvent<string>).detail;
+      void Promise.resolve(this.keeping.get(id)).then(() => discardPerformance(this.client, id)).catch(() => {});
+    });
+    this.follow.addEventListener('record-again', event => { this.follow.goTo((event as CustomEvent<number>).detail); this.record(); });
   }
   connectedCallback() { super.connectedCallback(); if (this.hasUpdated) this.requestUpdate(); }
   disconnectedCallback() { this.follow.dispose(); super.disconnectedCallback(); }
@@ -96,6 +105,7 @@ export class PlayPage extends LitElement {
     const generation = ++this.generation;
     this.loading = true;
     this.error = '';
+    this.follow.forget();
     try {
       const { document, name } = await get();
       if (generation !== this.generation) return;
@@ -136,6 +146,8 @@ export class PlayPage extends LitElement {
     });
   };
 
+  private readonly keeping = new Map<string, Promise<unknown>>();
+  private record() { if (this.settings.mode !== 'microphone') this.keep({ ...this.settings, mode: 'microphone' }); }
   private keep(settings: PlayAlongSettings) { this.settings = settings; writePlayAlongSettings(settings); }
 
   render() {
@@ -159,7 +171,7 @@ export class PlayPage extends LitElement {
         ${this.document
           ? html`<mnx-play-along slot="cover" .session=${this.follow}></mnx-play-along>
               <mnx-follow-panel slot="playing" .session=${this.follow}></mnx-follow-panel>
-              <mnx-player slot="player" .sourceControl=${false} .layers=${this.layers} @layers-change=${(e: CustomEvent<MixLayers>) => (this.layers = e.detail)}></mnx-player>`
+              <mnx-player slot="player" .recordable=${true} @record=${() => this.record()} .sourceControl=${false} .layers=${this.layers} @layers-change=${(e: CustomEvent<MixLayers>) => (this.layers = e.detail)}></mnx-player>`
           : nothing}
       </mnx-score-frame>
     `;

@@ -58,6 +58,8 @@ export class PerformanceRecorder {
   constructor(where: Whereabouts, playedAt: string, latency: number) { this.where = where; this.playedAt = playedAt; this.latency = latency; }
 
   start({ score, from, bpm }: Start, at: number) {
+    // One that was told nothing was never played from: another takes its place.
+    if (this.starts.length && this.starts.at(-1)!.zero === null) this.starts.pop();
     const said = JSON.stringify(score);
     let i = this.scores.indexOf(said);
     if (i < 0) i = this.scores.push(said) - 1;

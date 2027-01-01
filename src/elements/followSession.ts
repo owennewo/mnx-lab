@@ -9,7 +9,8 @@
  *   - **Keep up**: the playback tray plays at your tempo and you follow it.
  *   - **Microphone**: you play, and the follower (src/follow/) finds you by ear
  *     (src/elements/microphoneFollower.ts). It is told the score, the bar and the tempo when it starts.
- *     Another bar is a new start.
+ *     Another bar is a new start. This is a take: choosing it starts one, counted in, and when the take stops, by
+ *     whatever means, it asks the host for the way of following there was before.
  *   - **Simulated player** (src/playalong/simulation.ts): someone else plays, badly, and the
  *     follower chases them — to judge it, and how doubt, stops and jumps feel.
  *   - **Loopback**: the tray plays through the speakers and the follower chases it through the
@@ -27,14 +28,15 @@ import { compilePerformance } from '../audio/performance.ts';
 import { Plucker } from '../audio/native/pluck.ts';
 import type { Performance } from '../audio/performanceTypes.ts';
 import type { ScorePosition } from '../audio/scorePosition.ts';
+import { documentMeter, leadInRegion } from '../audio/practice.ts';
+import { Ticker } from '../audio/native/ticker.ts';
 import { add, rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
 import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type Start } from '../follow/contract.ts';
 import { Ending } from '../follow/ending.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
-import type { Kept } from '../follow/listener.worker.ts';
 import type { Whereabouts } from '../follow/performanceLog.ts';
-import { PlayingTempo, type TempoSpread } from '../follow/playingTempo.ts';
+import { PlayingTempo, pace, type TempoSpread } from '../follow/playingTempo.ts';
 import { Following } from '../playalong/following.ts';
 import { playerEstimate } from '../playalong/keepUp.ts';
 import { clamp, lastFrom } from '../playalong/layout.ts';
@@ -47,8 +49,24 @@ import { MicrophoneFollower } from './microphoneFollower.ts';
 import { DEFAULT_PLAY_ALONG, type PlayAlongSettings } from './playAlongSettings.ts';
 import { screenWakeLock } from './screenWakeLock.ts';
 
-/** `performance-played`: what was played with the microphone, once it stops, and the `keep` it began with. */
-export interface PlayedPerformance extends Kept { readonly where: Whereabouts }
+/** `performance-played`: what was played in a take, once it stops, and the `keep` it began with. */
+export interface PlayedPerformance { readonly id: string; readonly file: Blob; readonly seconds: number; readonly playedAt: string; readonly where: Whereabouts }
+/** A take being recorded. */
+interface Taking { discard: boolean }
+/** The take that has just stopped. */
+export interface TakeOver {
+  /** The bar it began at, for another. */
+  readonly from: number;
+  /** Why it stopped, or was not kept, where that wants saying. */
+  readonly why: string;
+  /** How fast it was on average, in words. */
+  readonly pace: string;
+  /** Its sound is still on its way from the listener. */
+  readonly finishing: boolean;
+  readonly performance: PlayedPerformance | null;
+  /** What the host made of it (`takeKept`). */
+  readonly state: 'saving' | 'saved' | 'waiting' | 'lost';
+}
 /** What the host gives it. */
 export interface FollowInputs {
   document: MnxStructure | null;
@@ -78,10 +96,15 @@ const UNHEARD = -65;
 const HEARING_TAKES = 3;
 /** Seconds without a sound before saying so of somebody at the microphone, who may only be getting ready. */
 const SILENCE_TAKES = 5;
+/** Seconds before the end of the count that listening begins, for who comes in early; never more than half a beat, so the last tick is over. */
+const EARLY = 0.3;
+/** Seconds a take thrown away can be had back. */
+const UNDO = 10;
 
 /**
  * Events: `change`, when what it says or shows in words has changed; `settings-change` (`PlayAlongSettings`), when
- * calibration or its own controls changed them; and `performance-played` (`PlayedPerformance`).
+ * calibration or its own controls changed them, or a take has stopped; `performance-played` (`PlayedPerformance`), for
+ * the host to keep and say so (`takeKept`); `performance-deleted` (its id); and `record-again` (the bar).
  */
 export class FollowSession extends EventTarget implements Readonly<FollowInputs> {
   document: MnxStructure | null = null;
@@ -125,6 +148,21 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   private looped = '';
   /** What was last announced. */
   private said = '';
+  /** The take being recorded, and the bar it began at. */
+  private taking: Taking | null = null;
+  private first = 0;
+  /** How they were following before it. */
+  private home: PlayAlongSettings['mode'] = 'keep-up';
+  /** The take that has just stopped, until there is another or it is put away. */
+  over: TakeOver | null = null;
+  private overOf: Taking | null = null;
+  /** One thrown away, which can still be had back. */
+  dropped: PlayedPerformance | null = null;
+  private forgetting: ReturnType<typeof setTimeout> | undefined;
+  private ticker: Ticker | null = null;
+  /** The count before a take: when it began, on the page's clock, the seconds of a beat, and how many. */
+  private count: { start: number; beat: number; of: number } | null = null;
+  private releasing: ReturnType<typeof setTimeout> | undefined;
   /** Microphone: where the next start is from. */
   private from = 0;
   timeline: Timeline | null = null;
@@ -154,7 +192,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
 
   /** Everything the host has for it, whenever any of it may have changed. */
   update(next: FollowInputs) {
-    const before = { document: this.document, player: this.player, settings: this.settings, active: this.active, bar: this.active ? this.bar : 0 };
+    const before = { document: this.document, player: this.player, settings: this.settings, active: this.active, bar: this.active ? this.bar : 0 }, waiting = this.taking !== null && (this.opening || this.counting !== null);
     if (this.active && (!next.active || next.player !== before.player)) this.leave();
     Object.assign(this, next);
     if (!next.active) { if (before.active) { this.said = ''; this.say(); } return; }
@@ -163,7 +201,15 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     // The tray is ahead of the cursor by up to a frame, and it is the one the keys move.
     else if (before.settings.mode !== next.settings.mode) this.build(before.settings.mode === 'keep-up' ? this.player?.scorePosition?.ordinal : before.bar);
     else if (before.settings !== next.settings) this.wake();
+    if (next.settings.mode !== 'microphone' || this.taking) return;
+    if (!before.active || before.settings.mode !== 'microphone' || waiting) {
+      if (!before.active) this.home = 'keep-up';
+      else if (before.settings.mode !== 'microphone') this.home = before.settings.mode;
+      void this.begin(this.bar);
+    } else this.goHome();
   }
+  /** Another piece: what was played on the last one is not to be shown here. */
+  forget() { this.over = this.overOf = this.dropped = null; this.dispatchEvent(new Event('change')); }
   dispose() { if (this.active) this.leave(); this.active = false; }
   /** Draw where they are in this too, until the function returned is called. */
   show(view: FollowView): () => void {
@@ -173,8 +219,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
   /** Tell the views in words, if there is news. */
   private say() {
-    const { timeline, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, settings } = this;
-    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings]);
+    const { timeline, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, settings, over, dropped } = this;
+    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings, over, dropped?.id]);
     if (said === this.said) return;
     this.said = said;
     this.dispatchEvent(new Event('change'));
@@ -212,12 +258,12 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.say();
   }
   /** The tray has the score, or an edit of it, a moment after this has. */
-  private readonly onScore = () => { if (!this.playing) this.build(); };
+  private readonly onScore = () => { if (!this.playing && !this.taking) this.build(); };
   private get loopKey(): string { const loop = this.player?.loop; return loop ? `${loop.first}-${loop.last}` : ''; }
   private readonly onLoop = () => {
     if (this.loopKey === this.looped) return;
     this.looped = this.loopKey;
-    // Other bars to listen for are a new start, from the first of them, as Listen is.
+    // Other bars to listen for are a new start, from the first of them, as a take is.
     if (this.settings.mode === 'microphone' && !this.calibration) this.startFrom(this.heardLoop?.first ?? this.bar);
   };
   private readonly onPlayer = () => {
@@ -240,7 +286,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     const { player, timeline } = this;
     if (!player) return;
     const busy = this.calibration !== null, { mode } = this.settings, place = this.tray ? null : this.place;
-    const said = JSON.stringify([!!timeline, mode, busy, timeline?.bpm, this.playing, this.opening, place?.ordinal, String(place?.metricOffset.num), String(place?.metricOffset.den)]);
+    const said = JSON.stringify([!!timeline, mode, busy, timeline?.bpm, this.playing, this.opening, this.counting, this.settings.tick, place?.ordinal, String(place?.metricOffset.num), String(place?.metricOffset.den)]);
     if (said === this.offered) return;
     this.offered = said;
     const follow: FollowTray | null = timeline && {
@@ -248,11 +294,11 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
       ...(mode === 'loopback' ? { ready: async () => !!this.microphone || (!this.opening && await this.listen(this.playFrom, this.settings.lag)) } : {}),
       ...(this.tray ? {} : { lead: {
         playing: this.playing, place, synth: mode === 'simulated',
-        play: mode === 'microphone' ? 'Listen' : 'Play', pause: mode === 'microphone' ? 'Stop listening' : 'Pause',
-        fixed: mode === 'microphone' && (this.playing || this.opening) ? 'Fixed while the microphone is listening. Stop listening to change it.' : null,
+        take: mode === 'microphone' ? { counting: this.counting, tick: this.settings.tick, setTick: (tick: boolean) => this.change({ tick }), restart: () => this.restart() } : null,
+        fixed: mode === 'microphone' ? 'Fixed while you record. Stop to change it.' : null,
         loop: mode === 'microphone' ? 'Only these bars are listened for: play them again and the cursor goes back to the first.' : 'They start from the first of these bars.',
-        toggle: () => { if (this.playing) this.pause(); else void this.play(); },
-        stop: () => { this.pause(); this.build(0); },
+        toggle: () => { if (this.playing || mode === 'microphone') this.pause(); else void this.play(); },
+        stop: () => { this.pause(); if (mode !== 'microphone') this.build(0); },
         goTo: (bar: number) => { if (mode === 'microphone') this.startFrom(bar); else { this.rehearsal?.goTo(bar); this.follow(); } },
       } }),
     };
@@ -291,6 +337,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
   private drop() {
     this.aim = null;
+    this.taking = null;
     this.stopListening();
     this.notice = '';
     this.rehearsal = null;
@@ -319,19 +366,19 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.follow();
   }
   /** Open the microphone and start following from the bar about to be played. False: it could not, or is no longer wanted. */
-  private async listen(from: Beat, lag: number | null): Promise<boolean> {
-    const turn = ++this.listening, mine = () => this.listening === turn, where = this.settings.mode === 'microphone' ? this.keep : null;
+  private async listen(from: Beat, lag: number | null, taking: Taking | null = null): Promise<boolean> {
+    const turn = ++this.listening, mine = () => this.listening === turn, where = taking ? this.keep : null;
     this.notice = '';
     this.unmeasure();
     this.opening = this.loading = true;
     this.wake();
     try {
       const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
-        estimate: (estimate, heard) => { if (mine()) { this.receive(estimate); if (this.ending?.over(estimate, heard)) this.finish(); this.wake(); } },
+        estimate: (estimate, heard) => { if (mine()) { this.receive(estimate); if (this.ending?.over(estimate, heard)) this.end('You reached the end.', 0); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); if (db > UNHEARD) this.soundAt = performance.now() / 1000; } },
-        stopped: reason => { if (mine()) { this.stopListening(); this.pause(); this.notice = reason; } },
-        kept: performance => { if (where) this.dispatchEvent(new CustomEvent<PlayedPerformance>('performance-played', { detail: { ...performance, where } })); },
-      }, where);
+        stopped: reason => { if (!mine()) return; if (taking) this.end(reason); else { this.stopListening(); this.pause(); this.notice = reason; } },
+        kept: kept => { if (taking && where) this.settle(taking, typeof kept === 'string' ? kept : { id: crypto.randomUUID(), file: new Blob([kept.file], { type: 'audio/flac' }), seconds: kept.seconds, playedAt: kept.playedAt, where }); },
+      }, where, taking !== null);
       if (!mine()) { microphone.close(); return false; }
       this.microphone = microphone;
       this.expectEnd();
@@ -350,7 +397,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.pause();
     this.stopListening();
     this.notice = '';
-    const level = (db: number) => { if (this.calibration === calibration) this.level = db; }, alone = this.settings.mode === 'microphone';
+    const level = (db: number) => { if (this.calibration === calibration) this.level = db; }, alone = this.settings.mode !== 'loopback';
     this.taps = null;
     const calibration: Calibration | TapCalibration = this.calibration = alone ? new TapCalibration(level, taps => { this.taps = taps; this.wake(); }) : new Calibration(level);
     this.follow();
@@ -363,6 +410,10 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     finally { if (this.calibration === calibration) { this.stopListening(); this.follow(); } }
   }
   stopListening() {
+    clearTimeout(this.releasing);
+    this.ticker?.close();
+    this.ticker = this.count = null;
+    if (!this.tray) this.counting = null;
     this.calibration?.cancel();
     this.calibration = null;
     this.listening++;
@@ -395,16 +446,9 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
 
   // ── playing ─────────────────────────────────────────────────────────────
   async play() {
-    if (this.playing || this.calibration || !this.timeline) return;
+    // A take is begun by being chosen.
+    if (this.playing || this.calibration || !this.timeline || this.settings.mode === 'microphone') return;
     if (this.tray) { await this.player?.play(); return; }
-    if (this.settings.mode === 'microphone') {
-      if (this.opening) return;
-      if (this.player?.loop) this.startFrom(this.player.loop.first);
-      if (await this.listen(this.from, this.settings.micLag)) this.playing = true;
-      this.loading = false;
-      this.follow();
-      return;
-    }
     if (this.rehearsal?.over) { this.rehearse(0); this.following.place(0); }
     this.playing = true;
     this.wake();
@@ -413,21 +457,110 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
   pause() {
     if (this.tray) this.player?.pause();
-    else if (this.settings.mode === 'microphone') {
-      // The place it had got to is where the next start is from.
-      this.stopListening();
-      this.playing = this.loading = false;
-      this.startFrom(this.bar);
-    } else { this.playing = false; this.plucker.hush(); }
+    else if (this.settings.mode === 'microphone') { this.end(); return; }
+    else { this.playing = false; this.plucker.hush(); }
     this.follow();
   }
-  /** The piece has been played to its end: stop, and be ready for it to be played again. */
-  private finish() {
-    this.pause();
-    this.startFrom(0);
-    this.notice = 'You reached the end, so listening has stopped.';
-    this.follow();
+
+  // ── a take ──────────────────────────────────────────────────────────────
+  /** Open the microphone, count them in, and listen. From a bar, or a loop's first. */
+  private async begin(bar: number) {
+    const taking: Taking = this.taking = { discard: false };
+    this.over = this.overOf = null;
+    if (!this.timeline) { this.end(this.problem || 'There is nothing to play.'); return; }
+    this.startFrom(this.heardLoop?.first ?? bar);
+    this.first = barAt(this.timeline.bars, this.from + 0.03);
+    const open = await this.listen(this.from, this.settings.micLag, taking);
+    if (this.taking !== taking) return;
+    if (!open) { this.end(this.notice); return; }
+    this.playing = true;
+    this.loading = false;
+    await this.countIn(taking);
   }
+  /** One bar at the tempo chosen, or, before a pickup, the part of it the pickup leaves out. What the microphone hears meanwhile is dropped. */
+  private async countIn(taking: Taking) {
+    const timeline = this.timeline!, visit = leadInRegion(this.performance!, this.first, documentMeter(this.performance!, this.document ?? undefined)).visits!(0)!;
+    const beats = (r: { num: bigint; den: bigint }) => 4 * Number(r.num) / Number(r.den), of = Math.round(beats(visit.countIn) / beats(visit.beat));
+    const beat = beats(visit.beat) * 60 / (this.bpm * tempoScaleAt(timeline, this.from)), ticker = this.ticker = new Ticker(this.player?.masterVolume ?? 1);
+    this.counting = { beat: 1, of };
+    this.follow();
+    const start = await ticker.start(of, beat, visit.perBar, () => this.settings.tick);
+    if (this.taking !== taking) return;
+    this.count = { start, beat, of };
+    const from = start + of * beat - Math.min(EARLY, beat / 2);
+    this.soundAt = from;
+    this.releasing = setTimeout(() => this.microphone?.go(), 1000 * (from - performance.now() / 1000));
+    this.wake();
+  }
+  /** Stop the take, leaving the cursor where it got to, or at a bar. What was played is kept if it is long enough. */
+  private end(why = '', bar = this.bar) {
+    const { taking } = this;
+    if (!taking) return;
+    // Nothing was listened to until the count was over.
+    const finishing = this.microphone !== null && this.keep !== null && this.counting === null;
+    this.taking = null;
+    this.stopListening();
+    this.playing = this.loading = false;
+    this.startFrom(bar);
+    this.overOf = taking;
+    this.over = why || finishing ? { from: this.first, why, pace: this.played ? pace(this.played.mean, this.bpm) : '', finishing, performance: null, state: 'saving' } : null;
+    this.follow();
+    this.goHome();
+  }
+  /** Ask the host for the way of following there was before the take. */
+  private goHome() { this.dispatchEvent(new CustomEvent<PlayAlongSettings>('settings-change', { detail: { ...this.settings, mode: this.home } })); }
+  /** Throw this take away and begin it again, from where it began. */
+  restart() {
+    if (!this.taking) return;
+    this.taking.discard = true;
+    this.stopListening();
+    this.playing = false;
+    void this.begin(this.first);
+  }
+  /** What came of a take that has stopped. */
+  private settle(taking: Taking, came: PlayedPerformance | 'short' | 'lost') {
+    const over = this.overOf === taking ? this.over : null;
+    if (typeof came === 'string') {
+      if (over?.finishing) this.over = { ...over, finishing: false, why: `${over.why} ${came === 'short' ? 'That was under ten seconds, so it was not kept.' : 'It could not be finished in time, so it was not kept.'}`.trim() };
+    } else if (taking.discard) this.throwAway(came);
+    else {
+      if (over) this.over = { ...over, finishing: false, performance: came };
+      this.dispatchEvent(new CustomEvent<PlayedPerformance>('performance-played', { detail: came }));
+    }
+    this.dispatchEvent(new Event('change'));
+  }
+  private throwAway(performance: PlayedPerformance) {
+    clearTimeout(this.forgetting);
+    this.dropped = performance;
+    this.forgetting = setTimeout(() => { this.dropped = null; this.dispatchEvent(new Event('change')); }, UNDO * 1000);
+  }
+  /** The host's word on a take it was given. */
+  takeKept(id: string, state: TakeOver['state']) {
+    if (this.over?.performance?.id !== id) return;
+    this.over = { ...this.over, state };
+    this.dispatchEvent(new Event('change'));
+  }
+  /** Delete the take that has just stopped; it can be had back for a while. */
+  deleteTake() {
+    const performance = this.over?.performance;
+    if (!performance) return;
+    this.over = { ...this.over!, performance: null, why: 'Take deleted.', pace: '' };
+    this.throwAway({ ...performance, id: crypto.randomUUID() });
+    this.dispatchEvent(new CustomEvent<string>('performance-deleted', { detail: performance.id }));
+    this.dispatchEvent(new Event('change'));
+  }
+  /** Keep the take that was thrown away after all. */
+  undo() {
+    const { dropped } = this;
+    if (!dropped) return;
+    clearTimeout(this.forgetting);
+    this.dropped = null;
+    if (this.over && !this.over.performance) this.over = { ...this.over, performance: dropped, state: 'saving', why: '' };
+    this.dispatchEvent(new CustomEvent<PlayedPerformance>('performance-played', { detail: dropped }));
+    this.dispatchEvent(new Event('change'));
+  }
+  /** Put away what is said of the last take. */
+  putAway() { this.over = this.overOf = null; this.dispatchEvent(new Event('change')); }
   private expectEnd() { this.ending = this.settings.mode === 'microphone' && !this.heardLoop ? new Ending(this.timeline!.end) : null; }
   /** To the bar before or after (← →). */
   step(bars: 1 | -1) {
@@ -548,7 +681,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.letGo(null);
     if (this.rehearsal && this.playing) this.pause();
     // Out of sight, it would go on listening with nothing to show for it.
-    if (this.settings.mode === 'loopback' || this.settings.mode === 'microphone') { this.pause(); this.stopListening(); }
+    if (this.taking) this.end('Recording stopped, because studio was out of sight.');
+    else if (this.settings.mode === 'loopback' || this.calibration) { this.pause(); this.stopListening(); this.follow(); }
   };
   /** While it is calibrated by tapping, any key is a tap and does nothing else; so is a finger on the page. */
   private readonly onTap = (event: Event) => {
@@ -610,6 +744,11 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
       if (this.halted !== player.halted) this.halted = player.halted;
       if (this.auto !== this.rehearsal.auto) this.auto = this.rehearsal.auto;
     }
+    if (this.count) {
+      const at = Math.max(0, Math.floor((now - this.count.start) / this.count.beat)) + 1, { of } = this.count;
+      if (at > of) this.count = this.counting = null;
+      else if (at !== this.counting?.beat) this.counting = { beat: at, of };
+    }
     // A paused simulation stands still, cursor and all.
     if (this.tray || (this.playing && !this.opening)) following.frame(timeline, time, dt);
     if (this.playing && !this.opening) this.microphone?.show(now, following.cursor.beat);
@@ -626,6 +765,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     const timeline = this.timeline!, { cursor } = this.following;
     if (this.aim?.label) return `Let go to start from ${this.aim.label}`;
     const bar = timeline.bars[barAt(timeline.bars, cursor.beat + 0.03)]!.label;
+    if (this.calibration instanceof TapCalibration) return this.taps === null ? 'Getting the microphone ready…'
+      : this.taps < TapCalibration.taps ? `Tap any key ${TapCalibration.taps} times, about once a second, so the microphone hears it. ${this.taps} so far.` : 'Working it out…';
     if (this.settings.mode === 'loopback') return this.describeLoopback(bar);
     if (this.settings.mode === 'microphone') return this.describeMicrophone(bar);
     if (this.settings.mode === 'keep-up' && this.player?.sourceId !== 'synth' && !this.player?.scorePosition)
@@ -642,10 +783,9 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
 
   private describeMicrophone(bar: string): string {
-    if (this.calibration) return this.taps === null ? 'Getting the microphone ready…'
-      : this.taps < TapCalibration.taps ? `Tap any key ${TapCalibration.taps} times, about once a second, so the microphone hears it. ${this.taps} so far.` : 'Working it out…';
     if (this.opening) return 'Getting the microphone ready…';
-    if (!this.playing) return `Press Listen, then start from ${lower(bar)}.`;
+    if (!this.playing) return bar;
+    if (this.counting) return `Counting in to ${lower(bar)}`;
     return this.following.cursor.waiting ? `Listening. Start from ${lower(bar)} when you are ready.` : `${bar}. The cursor is ${this.sureness()}.`;
   }
 

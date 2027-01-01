@@ -10,6 +10,14 @@ export interface TempoSpread { /** Quarter notes a minute: a tenth of the music 
 /** Seconds between two notes that are a stop, when they are also this many times longer than usual. */
 const STOP = { seconds: 8, times: 4 };
 
+/** Nearer the tempo aimed for than this is on it. */
+const ON = 0.03;
+/** A tempo against the one aimed for, in words: "12% slow". */
+export function pace(bpm: number, target: number): string {
+  const off = bpm / target - 1;
+  return Math.abs(off) < ON ? 'On tempo' : `${Math.round(Math.abs(off) * 100)}% ${off < 0 ? 'slow' : 'fast'}`;
+}
+
 export class PlayingTempo {
   private readonly spans: { beats: number; seconds: number }[] = [];
   private from: { beat: Beat; time: number } | null = null;

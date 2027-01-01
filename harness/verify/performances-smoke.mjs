@@ -75,25 +75,36 @@ try {
     };` });
   await c.send('Page.navigate', { url: `${origin}/studio/#/piece/${id}` });
   await wait(`!!${follow}?.session?.timeline && !!${player}?.performance`);
-  await c.evaluate(chooseInView(`${piece}.querySelector('mnx-score-frame')`, 'mode', 'Microphone'));
   const press = text => c.evaluate(`${within(player, text)}.click()`);
-  await wait(`/Press Listen/.test(${page}.follow.status) && !!${within(player, 'Listen')}`);
+  await wait(`!!${within(player, 'Record')}`);
+  const take = `${piece}.querySelector('mnx-follow-panel')`;
   /** Play this many seconds, then stop listening. */
   const perform = async seconds => {
-    await press('Listen');
+    await press('Record');
     await wait(`/Listening. Start/.test(${page}.follow.status)`);
     await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, seconds * 96000).toString('base64'))})`);
     await wait(`performance.now() - window.__began > ${seconds * 1000 + 500}`);
     const reached = await c.evaluate(`${follow}.session.following.cursor.beat`);
-    await press('Stop listening');
+    await press('Stop recording');
+    await wait(`!${within(player, 'Stop recording')} && !!${within(player, 'Record')}`);
     return reached;
   };
 
   // ── too short to keep, then one that is kept ──────────────────────────────
   await perform(3);
+  await wait(`/under ten seconds/.test(${take}.renderRoot.textContent)`);
   await c.evaluate(`${player}.goTo(0)`);
   const reached = await perform(13);
-  await wait(`/Performance saved/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
+  await wait(`/0:1\\d.*Saved/s.test(${take}.renderRoot.textContent)`);
+  await shot('take-over');
+  // Played back from here, thrown away, and had back.
+  await c.evaluate(`${within(take, 'Play back')}.click()`);
+  await wait(`${take}.renderRoot.querySelector('audio').currentTime > 0.3 && !!${within(take, 'Pause')}`);
+  const count = n => wait(`fetch('/api/library/pieces/${id}/performances').then(r => r.json()).then(r => r.performances.length === ${n})`);
+  await c.evaluate(`${within(take, 'Delete')}.click()`);
+  await count(0);
+  await c.evaluate(`${within(take, 'Undo')}.click()`);
+  await count(1);
   await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1 && !!${follow}`);
   // Judged by the original, which the page listens to first and the library then remembers. The synth is the original's equal.
@@ -132,14 +143,12 @@ try {
   console.log(`${(samples.length / 48000).toFixed(1)} s, ${notes} notes, ${size} bytes with a log of ${JSON.stringify(log).length}`);
 
   // ── the page: Record there, the score locked, and the same take in either view ──
-  const viewer = `${piece}.querySelector('mnx-document-viewer')`, session_ = `${page}.follow`, record = `${piece}.querySelector('button.record')`, status = `${page}.follow.status`, panel = `${piece}.querySelector('mnx-follow-panel').renderRoot.textContent.trim()`;
+  const viewer = `${piece}.querySelector('mnx-document-viewer')`, session_ = `${page}.follow`, record = within(player, 'Record'), stop = within(player, 'Stop recording'), status = `${page}.follow.status`, panel = `${piece}.querySelector('mnx-follow-panel').renderRoot.textContent.trim()`;
   const view = word => c.evaluate(`[...${piece}.querySelectorAll('.mode button')].find(b => b.textContent.trim() === '${word}').click()`);
   const lit = `[...${viewer}.renderRoot.querySelectorAll('.playback-ink:not(.playback-maybe)')]`;
   await view('Page');
-  // In Microphone already: the score is locked, and its lights say where the next start is.
-  await wait(`!${follow} && ${record}.getAttribute('aria-pressed') === 'true' && ${viewer}.playbackState.ordinal === ${session_}.bar && ${lit}.length > 0`);
-  await c.evaluate(`${record}.click()`);
-  await wait(`${record}.getAttribute('aria-pressed') === 'false' && !${panel} && !!${viewer}.selection.cursor`);
+  await wait(`!${follow} && !!${record} && !!${viewer}.selection.cursor`);
+  await c.evaluate(`${within(take, 'Close')}?.click()`);
   // One press of Record, from the bar the cursor is at.
   await c.evaluate(`${page}.editor.handleIntent({ type: 'goToPerformed', ordinal: 0, onset: [0, 1] })`);
   const opened = await c.evaluate(`window.__opened`);
@@ -148,7 +157,7 @@ try {
   await c.evaluate(`void (window.__score = ${page}.editor.document, ${viewer}.focus())`);
   await c.send('Input.dispatchKeyEvent', { type: 'keyDown', key: '7', code: 'Digit7', text: '7', windowsVirtualKeyCode: 55 });
   await c.send('Input.dispatchKeyEvent', { type: 'keyUp', key: '7', code: 'Digit7', windowsVirtualKeyCode: 55 });
-  await wait(`/turn Record off/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
+  await wait(`/stop recording/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
   await new Promise(r => setTimeout(r, 600));
   assert.ok(await c.evaluate(`${page}.editor.document === window.__score && !${viewer}.selection.cursor`), 'the score was edited while Record was on');
   await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, 8 * 96000).toString('base64'))})`);
@@ -161,7 +170,7 @@ try {
   await shot('record-page');
   await c.evaluate(`void (window.__microphone = ${session_}.microphone)`);
   await view('Scroll');
-  await wait(`!!${follow}?.session && ${record}.getAttribute('aria-pressed') === 'true'`);
+  await wait(`!!${follow}?.session && !!${stop}`);
   const before = await c.evaluate(`${session_}.following.cursor.beat`);
   await wait(`${session_}.following.cursor.beat > ${before} + 1`);
   await shot('record-scroll');
@@ -179,22 +188,28 @@ try {
   assert.ok(await c.evaluate(`${session_}.microphone === window.__microphone`), 'a press on the page closed the microphone');
   await c.evaluate(`${player}.goTo(2)`);
   await wait(`${viewer}.playbackState.ordinal === 2`);
-  await c.evaluate(`${record}.click()`);
+  await c.evaluate(`${stop}.click()`);
   await wait(`window.__stream.getTracks().every(t => t.readyState === 'ended') && ${page}.editor.session.performedOrdinal === 2 && !!${viewer}.selection.cursor && ${player}.follow === null`);
-  // The mode is remembered, but a page opens to be read or edited.
-  await c.evaluate(`{ const at = 'mnx-studio.play-along'; localStorage.setItem(at, JSON.stringify({ ...JSON.parse(localStorage.getItem(at)), mode: 'microphone' })); }`);
-  await c.send('Page.reload');
-  await wait(`!!${page}?.editor && !!${player}?.performance`);
-  assert.equal(await c.evaluate(`${record}.getAttribute('aria-pressed')`), 'false', 'a page opened locked');
+  // Stopped, nothing is left on: the next press is another take. That one is thrown away by Restart, and can be had back.
+  await c.evaluate(`${record}.click()`);
+  await wait(`/Listening. Start/.test(${status})`);
+  await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, 12 * 96000).toString('base64'))})`);
+  await wait(`performance.now() - window.__began > 12500`);
+  await shot('recording');
+  await c.evaluate(`${within(player, 'Restart')}.click()`);
+  await wait(`!!${within(take, 'Undo')} && /Count|Listen/.test(${status}) && ${session_}.bar === 2`);
+  await shot('restarted');
+  await wait(`/Listening. Start/.test(${status})`);
+  await c.evaluate(`${stop}.click()`);
+  await wait(`${player}.follow === null && !!${viewer}.selection.cursor`);
   await view('Scroll');
   await wait(`!!${follow}?.session?.timeline`);
-  await c.evaluate(chooseInView(`${piece}.querySelector('mnx-score-frame')`, 'mode', 'Microphone'));
 
   // ── the library cannot be reached: it waits here, and goes the next time ──
   await c.send('Network.setBlockedURLs', { urls: ['*/performances/*'] });
   await c.evaluate(`${player}.goTo(0)`);
   await perform(12);
-  await wait(`/will be saved later/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
+  await wait(`/Kept in this browser/.test(${take}.renderRoot.textContent)`);
   await c.send('Network.setBlockedURLs', { urls: [] });
   c.logs.length = 0;
   await c.send('Page.reload');
@@ -220,7 +235,13 @@ try {
   await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1`);
   await shot('performances-phone-list');
+  await c.evaluate(`${within(sheet, 'Close performances')}.click()`);
+  await press('Record');
+  await wait(`/Counting in/.test(${page}.follow.status)`);
+  await shot('recording-phone');
+  assert.ok(await c.evaluate(`['Stop recording', 'Restart'].every(l => { const r = ${player}.renderRoot.querySelector('button[aria-label="' + l + '"]').getBoundingClientRect(); return r.width > 24 && r.left >= 0 && r.right <= innerWidth; }) && document.documentElement.scrollWidth <= innerWidth`), 'the take’s buttons do not fit a phone');
+  await press('Stop recording');
 
-  console.log('Performances smoke passed: a short try was not kept; a performance was saved, played back, pinned, read by the operator’s tool and deleted; one waited in the browser while the library was away; Record on the page lit the notes heard, locked the score, and was one take in both views.');
+  console.log('Performances smoke passed: a short try was not kept; a performance was saved, played back, pinned, read by the operator’s tool and deleted; one waited in the browser while the library was away; a take is one press, played back, deleted and had back, or thrown away by Restart; it lit the notes heard on the page, locked the score only while it went on, and was one take in both views.');
   if (c.logs.length) throw new Error('Browser console errors: ' + c.logs.join('\n'));
 } finally { ws?.close(); await stopChrome(chrome); for (const dir of [profile, out]) await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); await library.close(); }

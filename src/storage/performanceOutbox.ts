@@ -23,9 +23,9 @@ export function indexedDbPerformances(name = 'mnx-studio.performances'): Perform
 const KEPT = 30 * 86400000;
 
 export class PerformanceOutbox {
-  private readonly client: Pick<LibraryClient, 'addPerformance'>;
+  private readonly client: Pick<LibraryClient, 'addPerformance' | 'deletePerformance'>;
   private readonly store: PerformanceStore;
-  constructor(client: Pick<LibraryClient, 'addPerformance'>, store: PerformanceStore) { this.client = client; this.store = store; }
+  constructor(client: Pick<LibraryClient, 'addPerformance' | 'deletePerformance'>, store: PerformanceStore) { this.client = client; this.store = store; }
 
   /** `saved`: the library has it. `waiting`: this browser does, and it will be sent later. */
   async keep(performance: WaitingPerformance): Promise<'saved' | 'waiting'> {
@@ -37,6 +37,12 @@ export class PerformanceOutbox {
   private async send({ id, pieceId, renditionId, playedAt, seconds, file }: WaitingPerformance) {
     await this.client.addPerformance(pieceId, id, file, { played_at: playedAt, duration_s: seconds, rendition_id: renditionId });
     await this.store.remove(id).catch(() => {});
+  }
+  /** It is not wanted after all, wherever it has got to. */
+  async discard(id: string): Promise<void> {
+    await this.store.remove(id).catch(() => {});
+    try { await this.client.deletePerformance(id); }
+    catch (error) { if (!(error instanceof LibraryRequestError && error.status === 404)) throw error; }
   }
   /** Whatever did not get there before. One the library refuses is tried again until it is too old to keep. */
   async sendWaiting(now = Date.now()): Promise<void> {

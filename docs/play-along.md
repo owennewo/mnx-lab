@@ -32,12 +32,12 @@ The switch is in the piece's header. The last one used opens the next piece, whi
 - Changing how you follow keeps the bar too. Each way but Keep up stops the music first, as somebody else is to play.
 - The Mix and Performances panels open beside Scroll. The other panels (Edit piece, Keys, Save) belong to the score, so opening one goes to Page.
 - **The header is one header.** Nothing in it moves between the two. **View** opens the same settings card: who plays (Keep up,
-  Microphone, Loopback, Simulated) and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
+  Loopback, Simulated), the tick for a take, and the theme in both, the score's own settings on Page, and what is drawn over the strings in Scroll
   ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
 - **What is said about whoever plays** (`<mnx-follow-panel>`: the tempos, and for Loopback and the simulated
-  player the words and buttons) is over the footer in both. With the microphone there is nothing there until it listens, and then only
-  the tempos: the score shows where they are. If five seconds pass without a sound, that is said in the place of their tempo.
-- **Calibrate** is a row of the View card, while something listens.
+  player the words and buttons) is over the footer in both. While a take is recorded it is only
+  the tempos, led by theirs against the target in words ("12% slow"): the score shows where they are. If five seconds pass without a sound, that is said in the place of their tempo.
+- **Calibrate** is a row of the View card: in Scroll always, and on Page in Loopback.
 
 ### On the page
 
@@ -48,14 +48,22 @@ Keeping up is what the page does by itself, so there the session is not active. 
 - **Doubt is grey.** Unsure of the place, the lights are grey instead of coloured; another place they may be is lit grey too.
 - A press on the page sends whoever plays to that bar, as the footer's bars do.
 
-### Record, and what it locks
+### Record: one press, one take
 
-**Record**, in the header of both, is the microphone: on, it listens at once, from the bar the reader is at; off, it stops and
-the cursor is at the bar they had reached. Stopping in the footer ends a take and leaves Record on, for another.
+**Record** is in the footer, beside Play. It starts a take from the bar the reader is at, or a loop's first, and while that goes on there is no Play: only
+**Stop** and **Restart**. Nothing stays on afterwards. (It was a switch in the header, still lit after a take had ended, so the next press only
+turned it off and it took two to record again.) In the session a take is the `microphone` mode: the host chooses it to start one, and
+when the take ends, for whatever reason, the session asks the host for the mode there was before (`goHome`). It is never remembered.
 
-- **The score is not edited while anybody but the tray plays**, listening or not (`bindEditor`'s `playingAlong`), so a stray key cannot end or
-  spoil a take. The editor's cursor is put away, and a key that would write says why it does not.
-- **The loop and the rate are fixed while the microphone listens** (`FollowTray.lead.fixed`), so a performance is of the same bars at
+- **Counted in** for a bar at the chosen tempo, with a tick, or before a pickup for the part of the bar it leaves out. The microphone is opened first and what it
+  hears is dropped until just before the count is over, so neither the log nor the file has the count in it.
+- **Restart** throws the take away and begins it again from where it began. For ten seconds **Undo** has it back.
+- **After Stop** a strip over the footer says how long it was and how fast, with **Play back**, **Delete** (and Undo) and **Record again**, which begins where that take did.
+  It stays until it is closed or there is another take (`FollowSession.over`).
+- It stops by itself at the end of the piece, when the page is out of sight, and if the microphone is lost, and the strip says why.
+- **The score is not edited while anybody but the tray plays** (`bindEditor`'s `playingAlong`), so a stray key cannot end or
+  spoil a take. Between takes it can be. The editor's cursor is put away, and a key that would write says why it does not.
+- **The loop and the rate are fixed during a take** (`FollowTray.lead.fixed`), so a performance is of the same bars at
   the same tempo throughout. Stopping frees them.
 - A piece opened on Page opens to be read or edited, so nobody is playing along yet, whatever was chosen last. Opened in Scroll, the last choice holds.
 
@@ -63,15 +71,15 @@ the cursor is at the bar they had reached. Stopping in the footer ends a take an
 
 The session tells the player who is playing by setting `Player.follow` (`FollowTray`), and reads the place back from it.
 
-| | Keep up | Microphone | Loopback | Simulated |
+| | Keep up | A take | Loopback | Simulated |
 |---|---|---|---|---|
-| Play | counts a bar in, from the start of the bar it is in | **Listen** | opens the microphone, then plays | the simulated player |
+| Play | counts a bar in, from the start of the bar it is in | **Stop** and **Restart** instead | opens the microphone, then plays | the simulated player |
 | Bar, beat, the bars | where the music is; a press goes there and counts in again | where the follower thinks you are; a press is a new start | where the sound is; the follower is not told of a press | where the follower thinks they are; a press sends the player |
 | Rate | the speed; the label is the tempo it makes | the tempo you are going to play at; fixed while it listens | the speed | their tempo |
 | Loop | as in the score, always counted in | only its bars are listened for, from the first; playing them again takes the cursor back; fixed while it listens | as in the score, not counted in | they start at its first bar |
 | Recording | leads, if it is synced; no count-in | off | leads, heard by the microphone | off |
 | Synth | on or off | off: it would be heard as you | on or off | the simulated player's notes |
-| Click | on or off | off: it would be heard | off: it would be heard as notes | off |
+| Click | on or off | a tick instead, if it is wanted | off: it would be heard as notes | off |
 
 Which bar it is stands under the strings, so it is not said again. A simulated player or a microphone is described in the
 bar with its buttons; anything else worth saying is laid over Scroll's music while it is so.
@@ -186,17 +194,21 @@ where that is longer. A wait of over eight seconds, four times longer than usual
 
 ## Microphone
 
-You play, and the follower finds you. **Listen** opens the microphone and tells the follower the score, the bar
-and the tempo; the cursor waits there for the first note. There is no count-in and no click, which the
-microphone would hear. How it listens is under Loopback, below.
+You play, and the follower finds you. A take (above) opens the microphone and tells the follower the score, the bar
+and the tempo; after the count the cursor waits there for the first note. How it listens is under Loopback, below.
+
+- **The tick** ([src/audio/tick.ts](../src/audio/tick.ts)) is a few milliseconds of noise with no pitch. The mix's click is a beep: with 25 of them over
+  a synthesised ukulele, as loud as it or at a third of that, the listener heard 16 or 12 notes that were not played; of the tick, none (`tick.test.ts`). That was not
+  a real room. It always counts a take in, and goes on after that only if it is asked for (the metronome in the footer during a take, or **Tick while recording** in View), at the tempo
+  of the bar the take began at, whatever the player does. Without headphones it is in the recording too.
 
 - Another bar is a **new start**: a new follower at that bar, waiting for its first note,
   with the microphone still open. It is not news given to the one that is following.
 - **A loop** is what there is to play: the follower is given only those bars (`barsOnly`), so the only place to go
-  after the last is back to the first. It is chosen before listening, which starts from its first bar. Nobody counts the repeats.
+  after the last is back to the first. It is chosen before the take, which starts from its first bar. Nobody counts the repeats.
 - **The end** stops it too: five seconds after the last bar with nothing heard (`Ending`), and the next start is from the top. Until then it can be played again
   from anywhere. A long wait just before the last note can look the same, because a last note nobody heard does. A loop has no end, so it is listened to until it is stopped.
-- **Stop** closes the microphone, as does leaving the piece or turning Record off. The next start is from the bar it had reached.
+- **Stop** closes the microphone, as does leaving the piece. The cursor is left at the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
   ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
 
@@ -285,7 +297,7 @@ a steady lag is not doubt. It is never adjusted while playing, which would hide 
 The follower gets one fixed number about the equipment, not where the synth is.
 
 That number includes the speakers' delay as well as the microphone's. Someone playing an instrument has no
-speakers in the way, so Microphone mode has its own **Calibrate**: tap any key ten times. The browser says when
+speakers in the way, so outside Loopback **Calibrate** measures the microphone alone: tap any key ten times. The browser says when
 each key went down and `TapDetector` when it was heard, which leaves the microphone's delay, and the
 few milliseconds a keyboard takes. The two numbers are kept apart.
 It moves the cursor and what is lit by that much and nothing else: which notes are heard, and where in the score
