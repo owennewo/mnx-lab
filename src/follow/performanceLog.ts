@@ -20,6 +20,11 @@ export interface LoggedStart {
   zero: number | null;
   /** Each time it was told something: up to when, then a pitch and a time for each note, all counted from `zero`. */
   readonly steps: number[][];
+  /**
+   * The same by the sound's own clock, for judging the playing by. The page's clock is matched to it from when blocks
+   * arrive, and slips by seconds when the computer is too busy to listen as fast as they play. Older logs have none.
+   */
+  readonly sounded?: number[][];
 }
 export interface PerformanceLog {
   readonly format: 'mnx-lab-performance/1';
@@ -56,7 +61,7 @@ export class PerformanceRecorder {
     const said = JSON.stringify(score);
     let i = this.scores.indexOf(said);
     if (i < 0) i = this.scores.push(said) - 1;
-    this.starts.push({ score: i, from, bpm, at: exact(at), zero: null, steps: [] });
+    this.starts.push({ score: i, from, bpm, at: exact(at), zero: null, steps: [], sounded: [] });
   }
   /** `shift`: what to add to a time in the file for the page's clock. */
   sound(at: number, shift: number) {
@@ -68,6 +73,10 @@ export class PerformanceRecorder {
     const start = this.starts.at(-1)!;
     start.zero ??= exact(zero - (this.began ?? zero));
     start.steps.push([until, ...notes.flatMap(n => [n.midi, n.time])]);
+  }
+  /** The same by the sound's own clock. `zero`: where in the file it counts from, in seconds. */
+  sounded(zero: number, until: number, notes: readonly HeardNote[]) {
+    this.starts.at(-1)!.sounded!.push([until, ...notes.flatMap(n => [n.midi, n.time])]);
     for (const { time } of notes) { this.first = Math.min(this.first, zero + time); this.last = Math.max(this.last, zero + time); }
   }
   /** Seconds from the first note heard to the last. */

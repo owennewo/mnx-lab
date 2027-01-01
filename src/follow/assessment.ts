@@ -10,7 +10,7 @@ import { hearAgain, type PerformanceLog } from './performanceLog.ts';
 import { TrackingFollower } from './trackingFollower.ts';
 
 /** Raise it when the same take would get other stars. */
-export const ASSESSMENT = 1;
+export const ASSESSMENT = 2;
 /** Scores from which each star is given, the fifth first. Set on six fluent recordings, as played and spoilt (experiments/performance-follower/). */
 export const STARS = [0.8, 0.65, 0.5, 0.35] as const;
 /** The share of written notes the listener usually hears in fluent playing. */
@@ -210,9 +210,9 @@ export function assess(stretches: readonly Stretch[], original: Original | null)
   if (share > ANOTHER) return { notes: null, steadiness: null, measures, problem: 'another' };
   return { notes: rate(Math.min(1, found / due / expected) * (1 - share), !sure), steadiness: timed >= ENOUGH.bars ? rate(steady / timed, bars.filter(b => b.own !== null).length < timed / 2) : null, measures, problem: null };
 }
-/** A take as saved, followed again by today's follower. */
+/** A take as saved, followed again by today's follower, by the sound's own clock: a busy computer is not uneven playing. */
 export function stretchesOf(log: PerformanceLog): Stretch[] {
-  return log.starts.filter(s => s.steps.length).map(start => ({
+  return log.starts.map(s => ({ ...s, steps: s.sounded ?? s.steps })).filter(s => s.steps.length).map(start => ({
     score: log.scores[start.score]!, bpm: start.bpm,
     heard: start.steps.flatMap(([, ...n]) => Array.from({ length: n.length / 2 }, (_, i) => ({ midi: n[2 * i]!, time: n[2 * i + 1]! }))),
     results: hearAgain(log, start, s => new TrackingFollower(s)).flatMap(e => e.notes),

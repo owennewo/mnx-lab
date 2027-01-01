@@ -47,14 +47,20 @@ async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, 
   /** The page's time when listening began: the follower counts from there. */
   let zero: number | null = null;
   let told = -Infinity, heard: HeardNote[] = [], given = 0;
+  /** The same again by the sound's own clock, which nothing holds up: what the playing is judged by. */
+  let own: { zero: number; told: number; heard: HeardNote[] } | null = null;
   const playedAt = new Date().toISOString(), log = keep && new PerformanceRecorder(keep, playedAt, latency), sound = keep && new FlacWriter(sampleRate);
   log?.start(start, 0);
-  again = next => { log?.start(next, given / sampleRate); follower = new TrackingFollower(next); turn++; zero = null; told = -Infinity; heard = []; };
+  again = next => { log?.start(next, given / sampleRate); follower = new TrackingFollower(next); turn++; zero = null; told = -Infinity; heard = []; own = null; };
   const chain = await model;
   const stream = await chain.stream({ sampleRate, channels: 1, blockSize: BLOCK, onTelemetry: frame => {
     if (frame.kind !== 'noteSpectrogram') return;
     const found = onsets.push({ time: frame.timeSeconds, levels: frame.levels, volumeDb: frame.volumeDb });
     // Counted from what has been decided, so that a note already under way does not belong to a new start.
+    own ??= { zero: onsets.until > 0 ? onsets.until : frame.timeSeconds, told: -Infinity, heard: [] };
+    for (const n of found) if (n.time >= own.zero - EARLIEST) own.heard.push({ time: exact(Math.max(0, n.time - own.zero)), midi: n.midi });
+    const sounded = exact(onsets.until - own.zero);
+    if (sounded >= own.told + EVERY && sounded > 0) { log?.sounded(own.zero, sounded, own.heard); own.told = sounded; own.heard = []; }
     zero ??= onsets.until > 0 ? onsets.until + shift : frame.timeSeconds + shift;
     for (const n of found) if (n.time + shift >= zero - EARLIEST) heard.push({ time: exact(Math.max(0, n.time + shift - zero)), midi: n.midi });
     const until = exact(onsets.until + shift - zero);

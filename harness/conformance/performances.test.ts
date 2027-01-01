@@ -62,6 +62,7 @@ describe('the log', () => {
       const heard: HeardNote[] = [];
       while (next < 24 && 0.5 + next / 1.5 < until) { heard.push({ midi: score.notes[next]!.midi, time: exact(0.5 + next / 1.5 + random() * 0.03) }); next++; }
       recorder.hear(100.1, until, heard);
+      recorder.sounded(0.1, until, heard);
       said.push(follower.hear(until, heard));
     }
     // The same score again is written once.
