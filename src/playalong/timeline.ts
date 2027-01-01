@@ -9,14 +9,16 @@
 import { displayedMeasureNumbers } from '../model/measureNumbers.ts';
 import { resolveEventPositions, tabPositionContext } from '../engine/tab/guitarPositions.ts';
 import { ZERO, add, compare, createTempoMap, divide, subtract, type Rational } from '../audio/time.ts';
+import { midiOf } from '../audio/pitch.ts';
 import { beatGrid, documentMeter } from '../audio/practice.ts';
 import { occurrencesOf } from '../audio/playbackPosition.ts';
 import { performancePositionAt } from '../audio/scorePosition.ts';
 import type { Performance } from '../audio/performanceTypes.ts';
-import { documentTitle, type MnxNote, type MnxStructure, type MnxTabTechnique } from '../model/mnx.ts';
+import { documentTitle, type MnxNote, type MnxSequenceItem, type MnxStructure, type MnxTabTechnique } from '../model/mnx.ts';
 import { chordSymbolDisplay } from '../model/harmony.ts';
-import { forEachNoteAddress } from '../model/noteWalk.ts';
+import { containerContent, forEachNoteAddress, type NoteAddress } from '../model/noteWalk.ts';
 import { restSpansOf } from '../model/restSpans.ts';
+import { wordsOf, type PlayWord } from './words.ts';
 import { leftHand, type Grip, type Hand } from './hand.ts';
 import { guessFingers, type LeftFinger, type RightFinger } from './fingering.ts';
 import type { Beat, FollowBar, FollowNote, FollowScore } from '../follow/contract.ts';
@@ -44,6 +46,8 @@ export interface PlayNote extends FollowNote {
   readonly legato: boolean;
   /** Squeezed in before the note it leans on. */
   readonly grace: boolean;
+  /** A grace note the synth has no note to steal time from, so it has no time of its own: how many places before its beat it stands, 1 the nearest. 0 for every note that sounds. */
+  readonly early: number;
   readonly technique: Technique;
 }
 export interface Technique {
@@ -90,6 +94,8 @@ export interface Timeline extends FollowScore {
   readonly bars: readonly PlayBar[];
   readonly pulses: readonly Pulse[];
   readonly rests: readonly PlayRest[];
+  /** What is sung, each time through its own verse. */
+  readonly words: readonly PlayWord[];
   readonly hand: Hand;
   /** The opening tempo as written, in quarter notes a minute. */
   readonly bpm: number;
@@ -127,6 +133,19 @@ function techniqueOf(note: MnxNote): Technique {
     vibrato: !!t.vibrato, palmMute: !!t.palmMute, harmonic: t.harmonic?.type ?? null,
   };
 }
+/** How many events from the end of its grace group a note is; 0 if it is in none. */
+function earlyOf({ sequence, eventIndex, containerIndex }: NoteAddress): number {
+  let item: MnxSequenceItem | undefined = sequence.content[eventIndex];
+  for (const slot of containerIndex === undefined ? [] : [containerIndex].flat()) {
+    const inner: MnxSequenceItem[] | null | undefined = item && containerContent(item);
+    if (!inner) return 0;
+    if (item!.type === 'grace') return inner.length - slot;
+    item = inner[slot];
+  }
+  return 0;
+}
+/** When the hand plays a note: a silent grace note has no time of its own, and still comes before its beat. */
+const reached = (n: { beat: Beat; early: number }): Beat => n.beat - n.early / 16;
 /** The finger the document writes; it holds one hand's for each note. */
 function writtenFinger(note: MnxNote): { left: LeftFinger | null; right: RightFinger | null } {
   const f = note._x?.mnxLab?.fingering;
@@ -144,7 +163,7 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   if (!performance.measures.length) return { ok: false, message: 'This score has no bars.' };
 
   // Where each written note sits on the strings.
-  const placed = new Map<string, { note: MnxNote; string: number; text: string; fret: number | null; voice: number }>();
+  const placed = new Map<string, { note: MnxNote; string: number; text: string; fret: number | null; voice: number; early: number }>();
   const voices = new Map<string, number>(); // named voices, in order of appearance
   const targets = new Map<string, { key: string; by: 'slur' | 'slide'; legato: boolean }>(); // joined-to key ← joined-from key
   forEachNoteAddress(document, address => {
@@ -157,7 +176,7 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     // A named voice keeps its number wherever its sequence stands in the bar.
     const name = address.sequence.voice;
     if (name !== undefined && !voices.has(name)) voices.set(name, voices.size);
-    placed.set(address.key, { voice: name === undefined ? address.voiceIndex : voices.get(name)!, note: address.note, string: at.str, text: technique?.dead ? '×' : String(at.touch ?? at.fret), fret: technique?.dead ? null : at.fret });
+    placed.set(address.key, { early: earlyOf(address), voice: name === undefined ? address.voiceIndex : voices.get(name)!, note: address.note, string: at.str, text: technique?.dead ? '×' : String(at.touch ?? at.fret), fret: technique?.dead ? null : at.fret });
   });
 
   const sounds = new Map(performance.voices.map(v => [v.id, v]));
@@ -189,10 +208,20 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     notes.push({
       id: again ? `${w.id}#${again}` : w.id, key: w.noteKey, ordinal: w.ordinal,
       beat: beats(s.position), duration: beats(s.duration), midi: s.midi + started, ...(grace || at.fret === null ? { faint: true } : {}), string: at.string, text: at.text,
-      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace, technique,
+      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace, early: 0, technique,
     });
   }
-  notes.sort((a, b) => a.beat - b.beat || a.string - b.string);
+  // A grace note with nothing before it to steal from (the first note, after a rest, each time a repeat comes round) is silent, and is still there to play.
+  for (const w of performance.written) {
+    const at = w.soundingIds.length || compare(w.metricDuration, ZERO) !== 0 ? undefined : placed.get(w.noteKey);
+    const midi = at?.early ? midiOf(at.note.pitch) : undefined;
+    if (!at || midi === undefined) continue;
+    notes.push({
+      id: w.id, key: w.noteKey, ordinal: w.ordinal, beat: beats(w.position), duration: 0, midi, faint: true, string: at.string, text: at.text,
+      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace: true, early: at.early, technique: techniqueOf(at.note),
+    });
+  }
+  notes.sort((a, b) => a.beat - b.beat || b.early - a.early || a.string - b.string);
   const byKey = new Map<string, number>();
   notes.forEach((n, i) => {
     const from = targets.get(n.key), index = from && byKey.get(from.key);
@@ -230,7 +259,7 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   const gripAt = (beat: Beat) => { let g = 0; while (g + 1 < grips.length && grips[g + 1]!.from <= beat + 1e-6) g++; return g; };
   const fingers = guessFingers(notes.map((n, i) => {
     const back = n.slurredFrom || n.slidFrom;
-    return { beat: n.beat, duration: n.duration, string: n.string, fret: n.fret, grip: gripAt(n.beat), left: n.left, right: n.right,
+    return { beat: reached(n), duration: n.duration, string: n.string, fret: n.fret, grip: gripAt(n.beat), left: n.left, right: n.right,
       ...(back ? { from: { index: i - back, by: n.slurredFrom ? 'slur' as const : 'slide' as const } } : {}) };
   }), 60 / opening);
   const scales: { beat: Beat; scale: number }[] = [];
@@ -247,8 +276,8 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     ok: true,
     timeline: {
       title: documentTitle(document) ?? 'Untitled', partIndex, strings: context.strings.map(s => s.string).sort((a, b) => a - b),
-      notes: played, hand: leftHand(played, grips),
-      bars, pulses, rests: restsOf(document, performance, partIndex, notes), end, tempo: scales, bpm: opening,
+      notes: played, hand: leftHand(played.map(n => (n.early ? { ...n, beat: reached(n) } : n)), grips),
+      bars, pulses, rests: restsOf(document, performance, partIndex, notes), words: wordsOf(document, performance, partIndex), end, tempo: scales, bpm: opening,
     },
   };
 }

@@ -111,7 +111,7 @@ try {
   assert.ok(await c.evaluate(`${cursor} === ${JSON.stringify(before)} || ${place} < ${from}`), 'a key meant for Follow moved the cursor under it');
   // Follow's settings are in View, under the same button.
   await c.evaluate(`${frame}.querySelector('button[aria-label=View]').click()`);
-  await wait(`${frame}.querySelector('mnx-settings-pad')?.shadowRoot.querySelectorAll('.field').length === 8`);
+  await wait(`${frame}.querySelector('mnx-settings-pad')?.shadowRoot.querySelectorAll('.field').length === 9`);
   // Over the music, where a press reaches it.
   await wait(`(r => ${frame}.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.localName === 'mnx-settings-pad')(${frame}.querySelector('mnx-settings-pad').shadowRoot.querySelector('.card').getBoundingClientRect())`);
   await new Promise(r => setTimeout(r, 1500));

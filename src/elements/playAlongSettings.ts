@@ -17,4 +17,4 @@ export interface PlayAlongSettings extends Show {
   /** Microphone: seconds the microphone alone is late, as last calibrated; null until then. */
   micLag: number | null;
 }
-export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', tests: false, tick: false, truth: false, lag: null, micLag: null, colour: true, right: true, tracks: true, boxes: true });
+export const DEFAULT_PLAY_ALONG: Readonly<PlayAlongSettings> = Object.freeze({ mode: 'keep-up', tests: false, tick: false, truth: false, lag: null, micLag: null, colour: true, right: true, tracks: true, boxes: true, lyrics: true });

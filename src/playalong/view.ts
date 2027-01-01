@@ -20,7 +20,7 @@ export class PlayAlongView {
   private readonly painter: Painter;
   private layout: Layout | null = null;
   private timeline: Timeline | null = null;
-  private options: Show = { colour: true, right: true, tracks: true, boxes: true };
+  private options: Show = { colour: true, right: true, tracks: true, boxes: true, lyrics: true };
   /** Which of its fresh starts is drawn. */
   private started = 0;
   private goal: number | null = null;
@@ -44,7 +44,7 @@ export class PlayAlongView {
     const density = Math.min(2, window.devicePixelRatio || 1);
     this.canvas.width = Math.round(width * density);
     this.canvas.height = Math.round(height * density);
-    this.layout = new Layout(this.timeline, width, height, this.options.boxes);
+    this.layout = new Layout(this.timeline, width, height, this.options.boxes, this.options.lyrics);
     this.offset = this.drift = 0;
     this.goal = null;
     this.draw();
