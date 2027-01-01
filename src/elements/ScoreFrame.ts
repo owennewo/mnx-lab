@@ -1032,6 +1032,10 @@ export class ScoreFrame extends LitElement {
   private static get play() { return ScoreFrame.glyph('M8 5l11 7-11 7z', 18); }
   private static get pause() { return ScoreFrame.glyph('M7 5h3.5v14H7zM13.5 5H17v14h-3.5z', 18); }
 
+  private static get record() {
+    return svg`<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true" fill="#c22a36"><circle cx="12" cy="12" r="7"></circle></svg>`;
+  }
+
   /** The pads' own marks, beside their words: a magnifier for Zoom (the
    *  four arrows it replaced read as "move"), staff lines for View. */
   private static get magnifier() {
@@ -1046,7 +1050,7 @@ export class ScoreFrame extends LitElement {
 
   private focusMark() {
     const label = this.focused ? 'Show the tools and the player' : 'Focus on the score';
-    const playbackLabel = this.playing ? 'Pause' : 'Play';
+    const record = !this.playing && !!this.player?.loaded?.record, playbackLabel = this.playing ? 'Pause' : record ? 'Record' : 'Play';
     return html`<div class="focus-controls">
       ${this.focused ? html`<button
         class="focus-play"
@@ -1056,7 +1060,7 @@ export class ScoreFrame extends LitElement {
         aria-pressed=${this.playing}
         title=${playbackLabel}
         @click=${() => this.player?.toggle()}
-      >${this.playing ? ScoreFrame.pause : ScoreFrame.play}</button>` : nothing}
+      >${this.playing ? ScoreFrame.pause : record ? ScoreFrame.record : ScoreFrame.play}</button>` : nothing}
       <button
         class="focus-mark"
         type="button"

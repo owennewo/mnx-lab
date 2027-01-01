@@ -1,5 +1,5 @@
 // What a piece's compiled performance has to say about what plays, in the words the
-// Mix panel keeps and the page's notice flashes once. A failure means nothing plays at
+// Play or record panel keeps and the page's notice flashes once. A failure means nothing plays at
 // all; a note means it plays, but not quite as written — a repeat capped, a jump with
 // no target, a jump clipped to its bar. The sound-level diagnostics (a bend clipped, a
 // note collapsed) are per note and stay out: they would bury the few that change the

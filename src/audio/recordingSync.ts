@@ -78,9 +78,10 @@ export function performedBarBeats(
 /** Bind to the exact compilation and traversal. Partial visits are unsupported
  *  until Soundslice correspondence is known; full-bar jumps remain supported.
  *  Out-of-range anchors are excluded from the map, never removed from source evidence.
- *  Retained anchors are neither sorted nor repaired. */
+ *  Retained anchors are neither sorted nor repaired. `anywhere`: the recording may begin
+ *  past the first bar, as somebody's own take does; before its first anchor there is no position. */
 export function createRecordingSync(
-  input: unknown, compiled: CompiledPerformance, passes: PassModel,
+  input: unknown, compiled: CompiledPerformance, passes: PassModel, anywhere = false,
 ): RecordingSyncResult<RecordingSyncMap> & { readonly droppedPointIndices: readonly number[] } {
   const droppedPointIndices: number[] = [];
   const decoded = decodeRecordingSync(input);
@@ -120,7 +121,7 @@ export function createRecordingSync(
       return [{ sourceIndex: i, point, coordinate, seconds: fromDecimal(point.seconds) }];
     });
     if (anchors.length < 2) fail('no-sync', 'At least two in-range sync points are needed for score alignment.');
-    if (compare(anchors[0].coordinate, ZERO) !== 0)
+    if (!anywhere && compare(anchors[0].coordinate, ZERO) !== 0)
       fail('invalid-sync', 'The first syncpoint must identify the start of performed bar zero.', anchors[0].sourceIndex);
     for (let i = 1; i < anchors.length; i++) {
       const before = anchors[i - 1], current = anchors[i];
@@ -160,7 +161,7 @@ export function createRecordingSync(
       s.kind === 'metric' ? { ...s } : { ...s, sources: s.sources.map(source => ({ ...source })) }) };
     const map: RecordingSyncMap = {
       source,
-      coverage: compare(last.coordinate, endCoordinate) === 0 ? 'full' : 'partial',
+      coverage: compare(first.coordinate, ZERO) === 0 && compare(last.coordinate, endCoordinate) === 0 ? 'full' : 'partial',
       bounds: Object.freeze({ startSeconds: first.point.seconds, endSeconds: last.point.seconds, end: Object.freeze(scoreAt(last.coordinate)) }),
       positionAt(seconds) {
         return attempt(() => {

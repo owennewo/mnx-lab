@@ -15,6 +15,8 @@ const ACTIONS: readonly (readonly [PlayerAction, string])[] = [['faster', 'Speed
 @customElement('mnx-follow-panel')
 export class FollowPanel extends LitElement {
   @property({ attribute: false }) session: FollowSession | null = null;
+  /** The host plays takes itself, by the footer's button, so the strip does not. */
+  @property({ type: Boolean }) hostPlays = false;
   /** The last take's sound, for Play back, and what it was made from. */
   private sound: { of: Blob; url: string } | null = null;
   @state() private sounding = false;
@@ -123,9 +125,9 @@ export class FollowPanel extends LitElement {
     const word = !performance ? (over.finishing ? 'Finishing your take…' : '') : state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved.' : state === 'waiting' ? 'Kept in this browser, to be saved when the library can be reached.' : 'It could not be saved.';
     return html`<div class="bar take" role="group" aria-label="Your last take">
       <p role="status">${over.why} ${seconds === null ? nothing : html`<b>${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}</b>`} ${!over.pace ? '' : over.pace === 'On tempo' ? 'On tempo.' : `${over.pace} on average.`} ${word}</p>
-      ${performance ? html`<audio src=${this.sound!.url} @play=${() => { session.player?.pause(); this.sounding = true; }} @pause=${() => (this.sounding = false)} @ended=${() => (this.sounding = false)}></audio>
-        <button type="button" @click=${() => { if (this.sounding) this.audio?.pause(); else void this.audio?.play().catch(() => {}); }}>${this.sounding ? 'Pause' : 'Play back'}</button>
-        <button type="button" @click=${() => session.deleteTake()}>Delete</button>` : nothing}
+      ${performance && !this.hostPlays ? html`<audio src=${this.sound!.url} @play=${() => { session.player?.pause(); this.sounding = true; }} @pause=${() => (this.sounding = false)} @ended=${() => (this.sounding = false)}></audio>
+        <button type="button" @click=${() => { if (this.sounding) this.audio?.pause(); else void this.audio?.play().catch(() => {}); }}>${this.sounding ? 'Pause' : 'Play back'}</button>` : nothing}
+      ${performance ? html`<button type="button" @click=${() => session.deleteTake()}>Delete</button>` : nothing}
       ${this.undo(session)}
       <button type="button" @click=${() => { this.audio?.pause(); session.dispatchEvent(new CustomEvent<number>('record-again', { detail: over.from })); }}>Record again</button>
       <button type="button" class="plain" aria-label="Close" @click=${() => session.putAway()}>✕</button>

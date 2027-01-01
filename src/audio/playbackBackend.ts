@@ -13,6 +13,8 @@ export interface AudioRecordingSource {
   readonly syncSegments?: unknown;
   /** How far the recording sounds from the score's pitch, in cents (storedTuningCents). */
   readonly tuningCents?: number;
+  /** Somebody's own take: its sync begins and ends wherever they did. */
+  readonly take?: boolean;
 }
 export interface YouTubeRecordingSource {
   readonly kind: 'youtube';

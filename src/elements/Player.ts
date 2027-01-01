@@ -67,6 +67,18 @@ export interface FollowTray {
     toggle(): void; stop(): void; goTo(ordinal: number): void;
   };
 }
+/** What the tray's one button does next (`Player.loaded`). */
+export interface LoadedSlot {
+  name: string;
+  /** What it is, or what sounds along with it. */
+  detail: string;
+  /** The button records instead of playing. */
+  record: boolean;
+  /** The host's list is open. */
+  open: boolean;
+  /** It cannot be started just now. */
+  busy?: boolean;
+}
 export interface SyncEdit { sourceId: string; segments: SyncSegments; syncpoints: SoundsliceSyncpoint[] | null }
 
 /** The tray's stacked form, for the control line `scope` names — written once,
@@ -102,9 +114,6 @@ function stacked(scope: string) {
     ${s} .field.volume .box {
       min-width: 76px;
     }
-    ${s} .field.mix {
-      width: 120px;
-    }
   `;
 }
 
@@ -139,10 +148,11 @@ export class Player extends LitElement {
   @property({ attribute: false }) sourceControl = true;
   @property({ attribute: false }) writtenBarDurations: readonly Rational[] | undefined;
   @property({ attribute: false }) recordings: readonly RecordingSource[] = [];
-  /** A host with a mixer of its own (studio's Mix panel): the tray's volume field becomes its
-   *  handle — "Mix · <what plays>" — and a click asks the host to open it (`mixer-toggle`)
-   *  instead of opening the volume overlay. `open` presses the field. */
-  @property({ attribute: false }) mixer: { label: string; open: boolean } | null = null;
+  /** A host where one button plays or records (studio's piece page): what is loaded, named beside the button, which
+   *  plays it or, with `record`, asks the host to record (`record`). The name opens the host's list of what there is to
+   *  load (`loaded-toggle`), where the levels are too: the tray then has no Stop, Record or Volume of its own. Starting
+   *  says `loaded-start`. Null: the tray has them. */
+  @property({ attribute: false }) loaded: LoadedSlot | null = null;
   /** A host with layers (studio): the synth plays along with a recording that leads, the click
    *  sounds every beat, and the tray's Mix field toggles the three (`layers-change`; the
    *  recording's toggle selects it, or the synth). Null: the synth plays only when it leads, as
@@ -344,21 +354,6 @@ export class Player extends LitElement {
       padding: 0;
       min-width: 104px;
     }
-    /* The mix handle: as wide as a name can be, the name ellipsized in its label. */
-    .field.mix {
-      width: 150px;
-    }
-    .field.mix .box {
-      background: transparent;
-      padding: 0 6px 0 4px;
-    }
-    /* Inset, so the pressed outline is never painted over by a lit cell. */
-    .field.mix .meter {
-      margin: 4px 0;
-    }
-    .field.mix.on .lab {
-      color: var(--ink);
-    }
     /* With layers (studio-mix-layers.md): three icon toggles under the label, then the master
        level, which opens the panel. */
     .field.layers {
@@ -500,6 +495,96 @@ export class Player extends LitElement {
     ::slotted([slot='source-tools'][aria-pressed='true']) {
       background: var(--player-ground);
       border-color: var(--ink-3);
+    }
+    /* One button, and what it does next beside it. Red is for recording alone. */
+    .controls.one button.primary {
+      flex: none;
+      width: 52px;
+      height: 52px;
+      background: var(--ink);
+      border-color: var(--ink);
+      color: var(--player-ground);
+    }
+    .controls.one button.primary.recording {
+      background: #c22a36;
+      border-color: #c22a36;
+      color: #fff;
+    }
+    button.primary.recording i {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    button.slot {
+      flex: none;
+      width: 176px;
+      height: 52px;
+      padding: 0 10px 0 12px;
+      gap: 8px;
+      justify-content: space-between;
+      text-align: left;
+      border-color: var(--line-strong);
+    }
+    button.slot[aria-expanded='true'] {
+      border-color: var(--ink);
+    }
+    button.slot .what {
+      min-width: 0;
+      display: grid;
+      gap: 4px;
+    }
+    button.slot .what > * {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      line-height: 1.15;
+    }
+    button.slot b {
+      font-size: 14px;
+      font-weight: 600;
+    }
+    button.slot .what span {
+      font-size: 12px;
+      color: var(--ink-2);
+    }
+    button.slot svg {
+      flex: none;
+    }
+    button.slot.restart {
+      justify-content: flex-start;
+    }
+    button.tick {
+      align-self: flex-end;
+      height: var(--tray-line);
+      padding: 0 10px;
+      gap: 6px;
+      border: 0;
+      border-radius: 0;
+      background: var(--tray-cell, var(--line));
+      color: var(--ink-2);
+      font: 600 12px/1 var(--sans);
+    }
+    button.tick[aria-pressed='true'] {
+      background: var(--ink);
+      color: var(--player-ground);
+    }
+    button.back {
+      display: inline-grid;
+      height: auto;
+      min-height: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      font: inherit;
+      text-align: left;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1px;
+    }
+    button.back::before {
+      content: '';
+      position: absolute;
+      inset: -4px;
     }
     button.primary {
       width: 44px;
@@ -1184,6 +1269,23 @@ export class Player extends LitElement {
       button.stop {
         width: 26px;
       }
+      .controls.one button.primary {
+        width: 44px;
+        height: 44px;
+      }
+      button.slot {
+        flex: 1 1 110px;
+        width: auto;
+        min-width: 0;
+        height: 44px;
+        padding: 0 8px;
+      }
+      .controls.one .field.pos {
+        flex: 0 1 auto;
+      }
+      button.tick span {
+        display: none;
+      }
       /* The readout takes what is left, and "no score position" cuts short rather than wraps. */
       .controls .field.pos {
         flex: 1 1 0;
@@ -1274,9 +1376,6 @@ export class Player extends LitElement {
       }
       .meter {
         flex: 0 0 36px;
-      }
-      .controls .field.mix {
-        width: 96px;
       }
       button.stop {
         width: 24px;
@@ -1476,7 +1575,7 @@ export class Player extends LitElement {
     const ordinal = parked ? parked.ordinal
       : visible && current !== undefined && current < (this.performance?.measures.length ?? 0) ? current : null;
     const bounds = status?.mediaBounds;
-    const recordingBookends = bounds && !status?.syncIssue ? {
+    const recordingBookends = bounds && !status?.syncIssue && !this.playsTake ? {
       preRollSeconds: Math.max(0, bounds.startSeconds),
       postRollSeconds: Math.max(0, (bounds.durationSeconds ?? bounds.endSeconds) - bounds.endSeconds)
     } : null;
@@ -1544,7 +1643,7 @@ export class Player extends LitElement {
       if (playing.segments) { this.appliedSync.set(id, JSON.stringify(playing.syncpoints)); this.derivedFor.delete(id); }
       // No sync points is a recording without score following, not a sync issue.
       const sync = playing.syncpoints && this.document && this.writtenBarDurations
-        ? createRecordingSync(playing.syncpoints, { performance, writtenBarDurations: this.writtenBarDurations }, linearizePasses(this.document)) : null;
+        ? createRecordingSync(playing.syncpoints, { performance, writtenBarDurations: this.writtenBarDurations }, linearizePasses(this.document), source.kind === 'audio' && source.take) : null;
       const media = source.kind === 'audio' ? new HtmlAudioPort(source.media) : new NativeYouTubePort(youtubeVideoId(source.video), async () => {
         // A surrounding score frame supplies a stable mount before iframe creation.
         // Standalone players retain their own inline surface.
@@ -1650,7 +1749,7 @@ export class Player extends LitElement {
         : playingSyncpoints(source, segments => this.barBeats(segments), duration);
       const points = derived.syncpoints;
       const sync = points && this.document && this.writtenBarDurations
-        ? createRecordingSync(points, { performance, writtenBarDurations: this.writtenBarDurations }, linearizePasses(this.document)) : null;
+        ? createRecordingSync(points, { performance, writtenBarDurations: this.writtenBarDurations }, linearizePasses(this.document), this.playsTake) : null;
       backend.replacePerformance(performance, sync?.ok ? sync.value : null, sync && !sync.ok ? sync.diagnostic.message : undefined);
       if (derived.segments) {
         const json = JSON.stringify(points);
@@ -1742,7 +1841,7 @@ export class Player extends LitElement {
    *  reached. The run-out after a loop (Carry on) plays on from where it paused. */
   private async toLoopStart() {
     const bars = this.shownBars, session = this.session, measure = bars && this.performance?.measures[bars.first];
-    if (!bars || !measure || !session || this.playback?.wantsPlayback || this.status?.transport?.loop?.visit.runOut) return;
+    if (!bars || !measure || !session || this.playback?.wantsPlayback || this.status?.transport?.loop?.visit.runOut || !this.loopFits(bars)) return;
     await session.seek({ ordinal: bars.first, metricOffset: measure.from });
   }
   /** Playing along with no loop set: from the start of the bar it is in, counted in unless something would hear it. */
@@ -1790,7 +1889,15 @@ export class Player extends LitElement {
   }
   private dropAuditioner() { this.auditioner?.dispose(); this.auditioner = undefined; this.applied = { ...this.applied, companion: undefined }; }
   stop() { this.localError = ''; this.session?.stop(); }
-  toggle() { if (this.follow?.busy) return; if (this.follow?.lead) this.follow.lead.toggle(); else if (this.playback?.wantsPlayback) this.pause(); else void this.play(); }
+  toggle() {
+    if (this.follow?.busy) return;
+    const lead = this.follow?.lead;
+    if (this.loaded?.record && !(lead ? lead.take || lead.playing : this.playback?.wantsPlayback)) { if (!this.loaded.busy) this.askToRecord(); }
+    else if (lead) lead.toggle();
+    else if (this.playback?.wantsPlayback) this.pause();
+    else void this.play();
+  }
+  private askToRecord() { this.dispatchEvent(new CustomEvent('record', { bubbles: true, composed: true })); }
   private hideYouTubeNotice() {
     this.youtubeNoticeHidden = true;
     this.youtubeNotice = false;
@@ -2072,6 +2179,7 @@ export class Player extends LitElement {
   /** True when `recordings` changed only by echoing back a sync applied here. */
   private sameMediaWithAppliedSync(id: string, before: readonly RecordingSource[] | undefined) {
     const was = before?.find(r => r.id === id), now = this.recordings.find(r => r.id === id);
+    if (was && was === now) return true;
     if (!was || !now || was.kind !== now.kind || !this.appliedSync.has(id)) return false;
     const media = (r: RecordingSource) => r.kind === 'youtube' ? r.video : r.media;
     return media(was) === media(now) && JSON.stringify(now.syncpoints ?? null) === this.appliedSync.get(id);
@@ -2239,11 +2347,16 @@ export class Player extends LitElement {
     const backend = session.backend;
     try {
       if (backend instanceof HostBackend) backend.transport.setLoop(bars ? practiceRegion(performance, bars, this.counted, this.rate, this.meterOf()) : undefined);
-      else session.setLoop(bars ? this.scoreLoop(bars) : undefined);
+      // A take has the bars that were played: a loop outside them waits for something that has them.
+      else session.setLoop(bars && this.loopFits(bars) ? this.scoreLoop(bars) : undefined);
     } catch (error) {
       this.loopBars = this.shownBars = null;
       this.localError = `the loop could not be set (${error instanceof Error ? error.message : String(error)})`;
     }
+  }
+  private loopFits(bars: LoopBars): boolean {
+    const { start, end } = this.scoreLoop(bars), backend = this.session?.backend;
+    return !this.playsTake || (!!backend && backend.canSeek(start) === null && backend.canSeek(end) === null);
   }
   /** Bars as a recording's loop: from the first bar's start to the next bar's. */
   private scoreLoop(bars: LoopBars): ScoreLoop {
@@ -2564,19 +2677,8 @@ export class Player extends LitElement {
     else this.setVolume(this.volumeBeforeMute || 0.7);
   }
 
-  /** The volume field as a host mixer's handle: what plays, and the master level. */
-  private mixerControl(mixer: { label: string; open: boolean }) {
-    const level = Math.round(this.volume * 100);
-    return html`<button
-      type="button"
-      class=${mixer.open ? 'field mix on' : 'field mix'}
-      aria-expanded=${mixer.open}
-      aria-label=${`Mix: ${mixer.label}, master ${level}`}
-      title="Mix"
-      @click=${() => this.dispatchEvent(new CustomEvent('mixer-toggle', { bubbles: true, composed: true }))}
-    ><span class="lab" aria-hidden="true">Mix · ${mixer.label}</span><span class="box"><span class="meter" aria-hidden="true">${Player.METER.map((step) => html`<span class=${this.volume >= step ? 'lit' : ''}></span>`)}</span><span>${level}</span>${Player.stroke(mixer.open ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6', 10)}</span></button>`;
-  }
-
+  /** What is selected is somebody's own take, which begins and ends wherever they did. */
+  get playsTake(): boolean { const source = this.activeRecording; return source?.kind === 'audio' && !!source.take; }
   /** The recording the tray's toggle plays: the one playing, else the host's choice, else the first. */
   private get chosenRecording() {
     return this.recordings.find(r => r.id === this.sourceId) ?? this.recordings.find(r => r.id === this.recordingChoice) ?? this.recordings[0];
@@ -2609,9 +2711,9 @@ export class Player extends LitElement {
     click: 'M7 21h10L14 4h-4L7 21zM12 15l6-9',
   };
   /** The tray's Mix field with layers: a toggle each for the recording, the synth and the click. */
-  private layersControl(mixer: { label: string; open: boolean } | null, layers: MixLayers) {
+  private layersControl(layers: MixLayers) {
     const chosen = this.chosenRecording, recordingOn = this.sourceId !== 'synth', level = Math.round(this.volume * 100);
-    const lead = this.follow?.lead, never = this.follow?.countIn === 'never', open = mixer ? mixer.open : this.openPop === 'volume';
+    const lead = this.follow?.lead, never = this.follow?.countIn === 'never', open = this.openPop === 'volume';
     // What must stay silent keeps its place on the tray and says why; the choice is there again afterwards.
     const toggle = (layer: string, chosenOn: boolean, icon: string, name: string, act: () => void, silent = false, more = '') => {
       const on = chosenOn && !silent;
@@ -2625,12 +2727,18 @@ export class Player extends LitElement {
         ${lead?.take ? toggle('click', lead.take.tick, Player.LAYER_ICONS.click, 'a tick on every beat', () => lead.take!.setTick(!lead.take!.tick), false, 'Without headphones, the recording has it too')
           : toggle('click', layers.click, Player.LAYER_ICONS.click, 'the click', () => this.setLayer('click', !layers.click), never)}
         <button type="button" class="mix-open" data-mix-open aria-expanded=${open}
-          aria-label=${`Mix: ${this.layersLabel(true)}, master ${level}`} title=${mixer ? 'The mix, and the master volume' : 'The master volume'}
-          @click=${() => mixer ? this.dispatchEvent(new CustomEvent('mixer-toggle', { bubbles: true, composed: true })) : (this.openPop = open ? null : 'volume')}
+          aria-label=${`Mix: ${this.layersLabel(true)}, master ${level}`} title="The master volume"
+          @click=${() => (this.openPop = open ? null : 'volume')}
         ><span>${level}</span>${Player.stroke(open ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6', 10)}</button>
       </span></span>`;
   }
 
+  /** While the host's list has the levels, the tray has the one thing to hear in a take. */
+  private tickControl() {
+    const take = this.follow?.lead?.take;
+    return take ? html`<button type="button" class="tick" data-layer="click" aria-pressed=${take.tick} aria-label=${`Tick: ${take.tick ? 'on' : 'off'}`}
+      title="A tick on every beat. Without headphones, the recording has it too" @click=${() => take.setTick(!take.tick)}>${Player.stroke(Player.LAYER_ICONS.click, 18)}<span>Tick</span></button>` : nothing;
+  }
   private volumePop() {
     const open = this.openPop === 'volume';
     const muted = this.volume === 0;
@@ -2651,9 +2759,8 @@ export class Player extends LitElement {
       </div>`;
   }
   private volumeControl() {
-    if (this.mixer && this.layers) return this.layersControl(this.mixer, this.layers);
-    if (this.layers) return html`<span class="anchor">${this.volumePop()}${this.layersControl(null, this.layers)}</span>`;
-    if (this.mixer) return this.mixerControl(this.mixer);
+    if (this.loaded) return this.tickControl();
+    if (this.layers) return html`<span class="anchor">${this.volumePop()}${this.layersControl(this.layers)}</span>`;
     const open = this.openPop === 'volume', muted = this.volume === 0;
     return html`<span class="anchor">
       ${this.volumePop()}
@@ -2694,6 +2801,65 @@ export class Player extends LitElement {
       </section>` : nothing;
   }
 
+  /** What starts and stops: one button and what it does next, or Play, Stop and Record. */
+  private transport(playing: boolean, playWord: string) {
+    const lead = this.follow?.lead, take = lead?.take ?? null, { loaded } = this;
+    if (take) return html`<button class="primary recording" aria-label="Stop recording" title="Stop recording" @click=${() => lead!.stop()}>${Player.glyph('M6 6h12v12H6z')}</button>
+        <button class=${loaded ? 'slot restart' : 'icon restart'} aria-label="Restart" title="Restart: throw this take away and begin it again" @click=${() => take.restart()}>${Player.stroke('M4 4v6h6M5 10a8 8 0 1 1-1 5', 18)}${loaded ? html`<b>Restart</b>` : nothing}</button>`;
+    const record = !!loaded?.record && !playing, word = record ? 'Record' : playWord;
+    const main = html`<button
+          class=${record ? 'primary recording' : playing && this.status?.strained ? 'primary strained' : 'primary'}
+          ?disabled=${!this.performance || this.follow?.busy || loaded?.busy || (!record && !lead && this.status?.needsStart && !this.status.alignmentIssue)}
+          aria-label=${word}
+          title=${record ? 'Record yourself playing: one bar is counted in, and the cursor follows you' : playing && this.status?.strained ? 'Pause — the synth is struggling to keep up on this device' : playWord}
+          @click=${(e: MouseEvent) => {
+            if (record && e.detail) (e.currentTarget as HTMLElement).blur();
+            if (loaded && !playing) this.dispatchEvent(new CustomEvent('loaded-start', { bubbles: true, composed: true }));
+            this.toggle();
+          }}
+        >
+          ${record ? html`<i aria-hidden="true"></i>` : playing ? Player.glyph('M7 5h3.5v14H7zM13.5 5H17v14h-3.5z') : Player.glyph('M8 5l11 7-11 7z')}
+        </button>`;
+    if (loaded) return html`${main}<button type="button" class="slot" data-loaded aria-expanded=${loaded.open} aria-label=${`Loaded: ${loaded.name}, ${loaded.detail}. Choose what to play or record`}
+        title="Choose what to play or record" @click=${() => this.dispatchEvent(new CustomEvent('loaded-toggle', { bubbles: true, composed: true }))}
+        ><span class="what"><b>${loaded.name}</b><span>${loaded.detail}</span></span>${Player.stroke(loaded.open ? 'M6 9l6 6 6-6' : 'M6 15l6-6 6 6', 12)}</button>`;
+    return html`${main}
+        <button class="icon stop" ?disabled=${!this.performance} aria-label="Stop" title="Stop" @click=${() => (lead ? lead.stop() : this.stop())}>
+          ${Player.glyph('M6 6h12v12H6z', 14)}
+        </button>
+        ${this.recordable ? html`<button class="icon record" ?disabled=${!this.performance || this.follow?.busy} aria-label="Record" title="Record yourself playing: one bar is counted in, and the cursor follows you"
+          @click=${(e: MouseEvent) => { if (e.detail) (e.currentTarget as HTMLElement).blur(); this.askToRecord(); }}><i aria-hidden="true"></i></button>` : nothing}`;
+  }
+  /** The bar, and with one button (`loaded`) the way back to the beginning, which Stop is elsewhere. */
+  private place(take: NonNullable<FollowTray['lead']>['take']) {
+    const label = this.syncMode ? 'Time' : take?.counting ? 'Count' : 'Bar';
+    const value = this.syncMode
+      ? html`<span>${Player.mediaClock(this.status?.mediaTime ?? 0)}</span><span class="widest" aria-hidden="true">88:88.8</span>`
+      : take?.counting ? html`<span class="place"><span>${take.counting.beat}</span></span>` : this.readout();
+    const back = this.loaded && !take && !this.syncMode && !this.atStart;
+    return html`<div class="field pos" data-tip=${this.syncMode ? nothing : this.placeTip() ?? nothing}><span class="lab" aria-hidden="true">${label}</span
+      ><output class="box" aria-live="off" aria-label=${this.positionLabel}>${back
+        ? html`<button type="button" class="back" aria-label="Back to the start" title="Back to the start" @click=${() => this.toStart()}>${value}</button>` : value}</output></div>`;
+  }
+  /** Where a take begins in the score, once it is known. */
+  private get takeStart(): ScorePosition | null {
+    const sync = this.playsTake ? this.recordingBackend?.syncMap : null, at = sync?.positionAt(sync.bounds.startSeconds);
+    return at?.ok ? at.value.position : null;
+  }
+  private get atStart() {
+    const at = this.follow?.lead ? this.follow.lead.place : this.parkedCursor ?? this.scorePosition;
+    if (this.playsTake) return (this.playback?.mediaTime ?? 0) <= (this.recordingBackend?.syncMap?.bounds.startSeconds ?? 0) + 0.05;
+    if (at) return at.ordinal === 0 && compare(at.metricOffset, this.performance!.measures[0]!.from) <= 0;
+    return (this.playback?.mediaTime ?? 0) < 0.05;
+  }
+  /** Stopped, at the beginning, or where a take begins. An editor's cursor comes too, which a stop alone leaves where it is. */
+  toStart() {
+    if (this.follow?.lead) { this.follow.lead.stop(); return; }
+    this.stop();
+    const start = this.playsTake ? this.takeStart : { ordinal: 0, metricOffset: this.performance?.measures[0]?.from ?? ZERO };
+    if (start && this.session?.backend.canSeek(start) === null) this.seek(start.ordinal, start.metricOffset);
+  }
+
   render() {
     const lead = this.follow?.lead, playing = lead ? lead.playing : this.status?.wantsPlayback ?? false;
     const playWord = playing ? 'Pause' : 'Play', take = lead?.take ?? null;
@@ -2703,29 +2869,10 @@ export class Player extends LitElement {
     // repeats still gets values a finger can catch, and one with deep repeats
     // thickens the whole line with its rail.
     const line = Math.max(30, this.railModel?.cell ?? 0);
-    return html` <div class=${busy ? 'controls busy' : 'controls'} style=${`--tray-line: ${line}px;`}>
-        ${take ? html`<button class="primary recording" aria-label="Stop recording" title="Stop recording" @click=${() => lead!.stop()}>${Player.glyph('M6 6h12v12H6z')}</button>
-        <button class="icon restart" aria-label="Restart" title="Restart: throw this take away and begin it again" @click=${() => take.restart()}>${Player.stroke('M4 4v6h6M5 10a8 8 0 1 1-1 5', 18)}</button>` : html`<button
-          class=${playing && this.status?.strained ? 'primary strained' : 'primary'}
-          ?disabled=${!this.performance || this.follow?.busy || (!lead && this.status?.needsStart && !this.status.alignmentIssue)}
-          aria-label=${playWord}
-          title=${playing && this.status?.strained ? 'Pause — the synth is struggling to keep up on this device' : playWord}
-          @click=${() => this.toggle()}
-        >
-          ${playing ? Player.glyph('M7 5h3.5v14H7zM13.5 5H17v14h-3.5z') : Player.glyph('M8 5l11 7-11 7z')}
-        </button>
-        <button class="icon stop" ?disabled=${!this.performance} aria-label="Stop" title="Stop" @click=${() => (lead ? lead.stop() : this.stop())}>
-          ${Player.glyph('M6 6h12v12H6z', 14)}
-        </button>
-        ${this.recordable ? html`<button class="icon record" ?disabled=${!this.performance || this.follow?.busy} aria-label="Record" title="Record yourself playing: one bar is counted in, and the cursor follows you"
-          @click=${(e: MouseEvent) => { if (e.detail) (e.currentTarget as HTMLElement).blur(); this.dispatchEvent(new CustomEvent('record', { bubbles: true, composed: true })); }}><i aria-hidden="true"></i></button>` : nothing}`}
+    return html` <div class=${`controls${busy ? ' busy' : ''}${this.loaded ? ' one' : ''}`} style=${`--tray-line: ${line}px;`}>
+        ${this.transport(playing, playWord)}
         ${this.performance
-          ? html`<div class="field pos" data-tip=${this.syncMode ? nothing : this.placeTip() ?? nothing}><span class="lab" aria-hidden="true">${this.syncMode ? 'Time' : take?.counting ? 'Count' : 'Bar'}</span
-              ><output class="box" aria-live="off" aria-label=${this.positionLabel}
-              >${this.syncMode
-                ? html`<span>${Player.mediaClock(this.status?.mediaTime ?? 0)}</span><span class="widest" aria-hidden="true">88:88.8</span>`
-                : take?.counting ? html`<span class="place"><span>${take.counting.beat}</span></span>` : this.readout()}</output
-            ></div>${this.syncMode || !this.positionParts ? nothing : html`<div class="field beat"><span class="lab" aria-hidden="true">Beat</span
+          ? html`${this.place(take)}${this.syncMode || !this.positionParts ? nothing : html`<div class="field beat"><span class="lab" aria-hidden="true">Beat</span
               ><output class="box" aria-hidden="true">${this.beatReadout()}</output></div>`}`
           : html`<output aria-live="off" class="none">Nothing to play</output>`}
         ${this.syncToggle()}
@@ -2745,7 +2892,7 @@ export class Player extends LitElement {
         ${this.sourceControl ? html`<slot name="source-tools"></slot>` : nothing}
         <span class="settings">
         ${this.rateControl()}
-        ${this.loopControl()}
+        ${this.loaded && take ? nothing : this.loopControl()}
         ${this.volumeControl()}
         </span>
       </div>

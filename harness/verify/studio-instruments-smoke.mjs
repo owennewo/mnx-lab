@@ -51,14 +51,14 @@ try {
   const viewer = `${piece}?.querySelector('mnx-document-viewer')`;
   const player = `${piece}?.querySelector('mnx-player')`;
   const backend = `${player}?.session?.backend`;
-  const sheet = `${piece}?.querySelector('mnx-studio-mix')?.shadowRoot`;
+  const sheet = `${piece}?.querySelector('mnx-studio-play-panel')?.shadowRoot`;
   const select = `${sheet}?.querySelector('select[aria-label$="instrument"]')`;
   const options = `[...${select}.options].map(o => o.textContent.trim())`;
   const action = text => `[...${piece}.querySelectorAll('button[slot=actions]')].find(b => (b.getAttribute('aria-label') ?? b.textContent).includes(${JSON.stringify(text)}))`;
   const choose = value => c.evaluate(`{ const s = ${select}; s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change')); }`);
-  // The Mix panel opens from the tray's Mix field; the synth's own settings hang behind the Synth row.
-  const openSheet = async () => { await c.evaluate(`${sheet} || ${player}.shadowRoot.querySelector('[data-mix-open]').click()`); await wait(`!!${select} && ${select}.options.length > 4`); };
-  const openSettings = async () => { await c.evaluate(`${sheet}.querySelector('.pop') || ${sheet}.querySelector('[data-settings]').click()`); await wait(`!!${sheet}.querySelector('.pop .quality')`); };
+  // The panel opens from the name beside the tray's button; the synth's own settings are under the parts.
+  const openSheet = async () => { await c.evaluate(`${sheet} || ${player}.shadowRoot.querySelector('[data-loaded]').click()`); await wait(`!!${select} && ${select}.options.length > 4`); };
+  const openSettings = async () => { await wait(`!!${sheet}.querySelector('.settings .quality')`); };
   /** Play until the host acknowledges a note as sounding (or 8 s pass), and count what it heard.
    *  A fixed 2.5 s window missed the first note on a loaded gate: the rig is still starting. */
   const listen = () => c.evaluate(`(async () => {

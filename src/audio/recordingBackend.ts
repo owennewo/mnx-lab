@@ -79,15 +79,20 @@ export class RecordingBackend implements PlaybackBackend {
     }
     this.emit();
   }
+  /** The media's time, to look up in the sync. Media keep whole microseconds, so sent to the first anchor they can stand just short of it. */
+  private scoreTime({ bounds }: RecordingSyncMap) {
+    const at = this.media.currentTime;
+    return at < bounds.startSeconds && bounds.startSeconds - at < 1e-3 ? bounds.startSeconds : at;
+  }
   get snapshot(): BackendSnapshot {
-    const location = this.sync && !this.invalidSync && this.media.clockReliable !== false ? this.sync.positionAt(this.media.currentTime) : null;
+    const location = this.sync && !this.invalidSync && this.media.clockReliable !== false ? this.sync.positionAt(this.scoreTime(this.sync)) : null;
     const position = location?.ok ? location.value.position : null;
     const hidden = location?.ok ? location.value.hidePlayhead : false;
     const mediaPhase = !this.sync || this.invalidSync || this.media.clockReliable === false
       ? 'unmapped'
       : location?.ok
         ? 'mapped'
-        : this.media.currentTime < this.sync.bounds.startSeconds ? 'pre-roll' : 'post-roll';
+        : this.scoreTime(this.sync) < this.sync.bounds.startSeconds ? 'pre-roll' : 'post-roll';
     const durationSeconds = this.prepared && Number.isFinite(this.media.duration) && this.media.duration > 0
       ? this.media.duration : undefined;
     const state = this.stopped ? 'stopped' : this.media.paused ? 'paused'

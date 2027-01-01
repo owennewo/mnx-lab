@@ -4,10 +4,18 @@
 // +0.67 s starting at bar 13). These are the two pure halves: telling an MP3
 // by its bytes, and writing the PCM the element can seek exactly.
 import { describe, it, expect } from 'vitest';
-import { encodeWav, isMp3 } from '../../src/audio/wav.ts';
+import { encodeWav, isFlac, isMp3 } from '../../src/audio/wav.ts';
 
 const frame = [0xff, 0xfb, 0x90, 0x64]; // MPEG-1 layer III, 128 kbps, 44.1 kHz
 const id3 = (size: number) => [0x49, 0x44, 0x33, 0x04, 0x00, 0x00, (size >> 21) & 0x7f, (size >> 14) & 0x7f, (size >> 7) & 0x7f, size & 0x7f, ...new Array(size).fill(0)];
+
+describe('isFlac', () => {
+  it('knows a FLAC, which Chrome cannot send to its last seconds', () => {
+    expect(isFlac(new Uint8Array([0x66, 0x4c, 0x61, 0x43, 0x80]))).toBe(true);
+    expect(isFlac(new Uint8Array(frame))).toBe(false);
+    expect(isFlac(new Uint8Array([]))).toBe(false);
+  });
+});
 
 describe('isMp3', () => {
   it('knows an MP3 by its first frame, after an ID3 tag or without one', () => {

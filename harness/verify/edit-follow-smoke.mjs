@@ -134,26 +134,26 @@ try {
     await c.evaluate(`${player}.goTo(${from - 2})`);
     await wait(`${follow}.session.bar === ${from - 2}`);
   }
-  // Another ear in the room: the click would be heard, so it is off and says so, and the choice comes back.
-  const layer = name => `${player}.renderRoot.querySelector('[data-layer=${name}]')`;
-  await c.evaluate(`${layer('click')}.click()`);
-  await wait(`${layer('click')}.getAttribute('aria-pressed') === 'true'`);
+  // The panel opens beside Follow, which stays. What is chosen in it outlives another way of following.
+  const panelHost = `${piece}.querySelector('mnx-studio-play-panel')`, slot = `${player}.renderRoot.querySelector('[data-loaded]')`;
+  await c.evaluate(`${slot}.click()`);
+  await wait(`!!${panelHost} && !!${follow}`);
+  await shot('edit-follow-panel');
+  const click = `${panelHost}.renderRoot.querySelector('[data-layer=click]')`;
+  await c.evaluate(`${click}.click()`);
+  await wait(`${click}.getAttribute('aria-pressed') === 'true' && /with click/.test(${slot}.textContent)`);
   await choose('mode', 'Loopback');
-  await wait(`${layer('click')}.disabled && /microphone would hear/.test(${layer('click')}.title) && !!${player}.renderRoot.querySelector('button[aria-label=Record]')`);
+  await wait(`${player}.follow?.countIn === 'never'`);
   await shot('edit-follow-loopback');
   await c.evaluate(`${player}.renderRoot.querySelectorAll('.rail .lane')[0].click()`);
   await wait(`${follow}.session.bar === 0 && ${player}.scorePosition.ordinal === 0`);
   await c.evaluate(`${player}.goTo(${from - 2})`);
   await wait(`${follow}.session.bar === ${from - 2}`);
   await choose('mode', 'Keep up');
-  await wait(`${layer('click')}.getAttribute('aria-pressed') === 'true' && !${layer('click')}.disabled && ${follow}.session.bar === ${from - 2}`);
-  await c.evaluate(`${layer('click')}.click()`);
-  // The mix opens beside Follow, which stays.
-  await c.evaluate(`${player}.renderRoot.querySelector('[data-mix-open]').click()`);
-  await wait(`!!${piece}.querySelector('mnx-studio-mix') && !!${follow}`);
-  await shot('edit-follow-mix');
-  await c.evaluate(`${player}.renderRoot.querySelector('[data-mix-open]').click()`);
-  await wait(`!${piece}.querySelector('mnx-studio-mix')`);
+  await wait(`${player}.follow?.countIn === 'bar' && ${player}.layers.click && ${follow}.session.bar === ${from - 2}`);
+  await c.evaluate(`${click}.click()`);
+  await c.evaluate(`${slot}.click()`);
+  await wait(`!${panelHost}`);
   // A loop: counted in, played round, and still there in Edit.
   await c.evaluate(`${player}.setLoopBars({ first: ${from - 2}, last: ${from - 2} }); ${player}.setRate(2)`);
   await key('Space', 32, ' ');

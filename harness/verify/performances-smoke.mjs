@@ -53,7 +53,7 @@ try {
   await c.send('Network.setCookie', { name: 'CF_Authorization', value: session.browser, url: origin, httpOnly: true, sameSite: 'Lax' });
   const wait = expression => until(c, expression, { timeoutMs: 25000, describe: STUDIO_STATE });
   const page = "document.querySelector('mnx-studio')?.shadowRoot?.querySelector('mnx-studio-piece')", piece = `${page}?.shadowRoot`;
-  const follow = `${piece}?.querySelector('mnx-play-along')`, player = `${piece}?.querySelector('mnx-player')`, sheet = `${piece}?.querySelector('mnx-studio-performances')`;
+  const follow = `${piece}?.querySelector('mnx-play-along')`, player = `${piece}?.querySelector('mnx-player')`, panel = `${piece}?.querySelector('mnx-studio-play-panel')`, sheet = `${panel}?.renderRoot.querySelector('mnx-studio-performances')`, slot = `${player}?.renderRoot.querySelector('[data-loaded]')`;
   const within = (host, text) => `[...${host}.renderRoot.querySelectorAll('button')].find(b => (b.getAttribute('aria-label') ?? b.textContent).trim() === ${JSON.stringify(text)})`;
   const shot = async name => { if (!process.env.SHOTS) return; const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
 
@@ -76,17 +76,26 @@ try {
   await c.send('Page.navigate', { url: `${origin}/studio/#/piece/${id}` });
   await wait(`!!${follow}?.session?.timeline && !!${player}?.performance`);
   const press = text => c.evaluate(`${within(player, text)}.click()`);
-  await wait(`!!${within(player, 'Record')}`);
+  // One button: with the synth loaded it plays, and with a new take loaded it records.
+  const open = async () => { await c.evaluate(`${panel} || ${slot}.click()`); await wait(`!!${panel}?.renderRoot.querySelector('[data-source=new]')`); };
+  const load = async id => { await open(); await c.evaluate(`${panel}.renderRoot.querySelector('[data-source=${id}]').click()`); await wait(`${page}.loaded === '${id}'`); };
+  assert.deepEqual(await c.evaluate(`['Play', 'Stop', 'Record'].filter(l => [...${player}.renderRoot.querySelectorAll('button')].some(b => b.getAttribute('aria-label') === l))`), ['Play']);
+  await load('new');
+  await wait(`!!${within(player, 'Record')} && !${within(player, 'Play')} && /New take/.test(${slot}.textContent)`);
+  await shot('new-take');
   const take = `${piece}.querySelector('mnx-follow-panel')`;
   /** Play this many seconds, then stop listening. */
   const perform = async seconds => {
+    if (await c.evaluate(`${page}.loaded !== 'new'`)) await load('new');
+    await wait(`!!${within(player, 'Record')}`);
     await press('Record');
+    await wait(`!${panel}`);
     await wait(`/Listening. Start/.test(${page}.follow.status)`);
     await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, seconds * 96000).toString('base64'))})`);
     await wait(`performance.now() - window.__began > ${seconds * 1000 + 500}`);
     const reached = await c.evaluate(`${follow}.session.following.cursor.beat`);
     await press('Stop recording');
-    await wait(`!${within(player, 'Stop recording')} && !!${within(player, 'Record')}`);
+    await wait(`!${within(player, 'Stop recording')}`);
     return reached;
   };
 
@@ -97,32 +106,45 @@ try {
   const reached = await perform(13);
   await wait(`/0:1\\d.*Saved/s.test(${take}.renderRoot.textContent)`);
   await shot('take-over');
-  // Played back from here, thrown away, and had back.
-  await c.evaluate(`${within(take, 'Play back')}.click()`);
-  await wait(`${take}.renderRoot.querySelector('audio').currentTime > 0.3 && !!${within(take, 'Pause')}`);
+  // It has loaded itself: the button plays it, and the cursor goes where it went. Then it is thrown away, and had back.
+  const itself = `/^Take, /.test(${slot}.querySelector('b').textContent) && ${player}.playsTake`;
+  await until(c, `${itself} && !!${within(player, 'Play')} && ${player}.scorePosition?.ordinal === 0`, { timeoutMs: 25000, describe: `JSON.stringify([${page}.loaded, ${slot}.textContent, ${player}.playsTake, ${player}.scorePosition?.ordinal, ${page}.takeSources.map(t => t.syncpoints?.slice(0, 4)), ${page}.followSettings.mode, ${player}.playback?.state])` });
+  assert.equal(await c.evaluate(`${within(take, 'Play back') }?.textContent ?? null`), null, 'the strip plays the take as well as the button');
+  await press('Play');
+  await wait(`${player}.playback.state === 'playing' && ${player}.scorePosition?.ordinal >= 2`);
+  const along = JSON.parse(await c.evaluate(`JSON.stringify([${player}.playback.mediaTime, ${player}.scorePosition.ordinal])`));
+  console.log(`take: bar ${along[1] + 1} at ${along[0].toFixed(1)} s`);
+  await shot('take-playing');
+  // Its last bar plays too, which a FLAC as it stands does not in Chrome.
+  await c.evaluate(`${player}.seek(${player}.recordingBackend.syncMap.positionAt(${player}.recordingBackend.syncMap.bounds.endSeconds - 0.3).value.position.ordinal)`);
+  await wait(`${player}.playback.mediaTime > 12 && !${player}.playback.error && ${player}.playback.state === 'playing'`);
+  await press('Pause');
+  await c.evaluate(`${within(player, 'Back to the start')}.click()`);
+  await wait(`${player}.scorePosition?.ordinal === 0 && !${within(player, 'Back to the start')}`);
   const count = n => wait(`fetch('/api/library/pieces/${id}/performances').then(r => r.json()).then(r => r.performances.length === ${n})`);
   await c.evaluate(`${within(take, 'Delete')}.click()`);
   await count(0);
+  await wait(`${page}.loaded === 'new' && !!${within(player, 'Record')}`);
+  // Play pressed the moment there is a take to play, which is before it has finished loading, still plays it from its beginning.
+  await c.evaluate(`void (window.__pressed = new Promise(done => { const look = () => { const play = ${itself} && ${within(player, 'Play')}; if (play) { play.click(); done(true); } else requestAnimationFrame(look); }; look(); }))`);
   await c.evaluate(`${within(take, 'Undo')}.click()`);
   await count(1);
-  await c.evaluate(`${piece}.querySelector('button[aria-label=Recordings]').click()`);
+  await wait(`${itself} && ${player}.playback.state === 'playing' && ${player}.scorePosition?.ordinal === 1`);
+  await press('Pause');
+  await open();
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1 && !!${follow}`);
   // Judged by the original, which the page listens to first and the library then remembers. The synth is the original's equal.
   const labels = `[...${sheet}.renderRoot.querySelectorAll('.stars svg')].map(s => s.getAttribute('aria-label')).join('; ')`;
   // That can take a while on a busy machine, and the stars must be the same on one.
   await until(c, `${labels} !== ''`, { timeoutMs: 90000, describe: STUDIO_STATE });
+  // The one loaded says how it went, and has its level.
+  assert.ok(await c.evaluate(`!!${sheet}.renderRoot.querySelector('input[type=range]')`));
   assert.equal(await c.evaluate(labels), 'Notes: 5 out of 5 stars; Steadiness: 5 out of 5 stars', await c.evaluate(`${sheet}.renderRoot.querySelector('dl')?.textContent.replace(/\\s+/g, ' ')`));
   await c.evaluate(`${sheet}.renderRoot.querySelector('summary').click()`);
   assert.match(await c.evaluate(`${sheet}.renderRoot.querySelector('dl').textContent`), /In the original, \d+%/);
   const known = await c.evaluate(`fetch('/api/library/recordings/the-original/notes').then(r => r.json()).then(r => JSON.stringify([r.heard.ears, r.heard.notes.length > 60]))`);
   assert.equal(known, '["1",true]');
   await shot('performances');
-  const sound = `${sheet}.renderRoot.querySelector('audio')`;
-  await c.evaluate(`Object.assign(${sound}, { preload: 'auto' }).load()`);
-  await wait(`${sound}.duration > 13`);
-  await c.evaluate(`void Object.assign(${sound}, { currentTime: 9 }).play()`);
-  await wait(`${sound}.currentTime > 9.3 && !${sound}.error`);
-  await c.evaluate(`${sound}.pause()`);
   await c.evaluate(`${within(sheet, 'Pin')}.click()`);
   await wait(`/Kept until you delete it/.test(${sheet}.renderRoot.textContent) && !!${within(sheet, 'Pinned')}`);
 
@@ -143,7 +165,8 @@ try {
   console.log(`${(samples.length / 48000).toFixed(1)} s, ${notes} notes, ${size} bytes with a log of ${JSON.stringify(log).length}`);
 
   // ── the page: Record there, the score locked, and the same take in either view ──
-  const viewer = `${piece}.querySelector('mnx-document-viewer')`, session_ = `${page}.follow`, record = within(player, 'Record'), stop = within(player, 'Stop recording'), status = `${page}.follow.status`, panel = `${piece}.querySelector('mnx-follow-panel').renderRoot.textContent.trim()`;
+  const viewer = `${piece}.querySelector('mnx-document-viewer')`, session_ = `${page}.follow`, record = within(player, 'Record'), stop = within(player, 'Stop recording'), status = `${page}.follow.status`, strip = `${piece}.querySelector('mnx-follow-panel').renderRoot.textContent.trim()`;
+  await load('new');
   const view = word => c.evaluate(`[...${piece}.querySelectorAll('.mode button')].find(b => b.textContent.trim() === '${word}').click()`);
   const lit = `[...${viewer}.renderRoot.querySelectorAll('.playback-ink:not(.playback-maybe)')]`;
   await view('Page');
@@ -190,7 +213,10 @@ try {
   await wait(`${viewer}.playbackState.ordinal === 2`);
   await c.evaluate(`${stop}.click()`);
   await wait(`window.__stream.getTracks().every(t => t.readyState === 'ended') && ${page}.editor.session.performedOrdinal === 2 && !!${viewer}.selection.cursor && ${player}.follow === null`);
-  // Stopped, nothing is left on: the next press is another take. That one is thrown away by Restart, and can be had back.
+  // Stopped, it is the take's to be played, if it was long enough to keep. A new one is loaded for the next press.
+  await wait(`!${page}.finishing && !${page}.follow.over?.finishing`);
+  await load('new');
+  //  That one is thrown away by Restart, and can be had back.
   await c.evaluate(`${record}.click()`);
   await wait(`/Listening. Start/.test(${status})`);
   await c.evaluate(`window.__play(${JSON.stringify(Buffer.from(pcm.buffer, 0, 12 * 96000).toString('base64'))})`);
@@ -215,27 +241,32 @@ try {
   await c.send('Page.reload');
   await wait(`!!${follow}?.session?.timeline`);
   await wait(`fetch('/api/library/pieces/${id}/performances').then(r => r.json()).then(r => r.performances.length === 2)`);
-  await c.evaluate(`${piece}.querySelector('button[aria-label=Recordings]').click()`);
-  await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 2 && /Goes in 30 days/.test(${sheet}.renderRoot.textContent)`);
+  await open();
+  await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 2`);
+  // One from the library, which this page did not play: it is fetched, and the cursor has its way too.
+  await c.evaluate(`${sheet}.renderRoot.querySelector('li .load').click()`);
+  await wait(`/Goes in 30 days/.test(${sheet}.renderRoot.textContent) && ${itself} && ${player}.scorePosition?.ordinal === 0`);
 
   // ── deleted, after asking; and a phone ────────────────────────────────────
   await c.evaluate(`${sheet}.renderRoot.querySelector('li button[aria-label^="Delete take"]').click()`);
   await wait(`/Delete it for good/.test(${sheet}.renderRoot.textContent)`);
   await c.evaluate(`${within(sheet, 'Delete')}.click()`);
-  await wait(`${sheet}.renderRoot.querySelectorAll('li').length === 1 && /Kept until/.test(${sheet}.renderRoot.textContent)`);
-  await c.evaluate(`${piece}.querySelector('.recordings-panel header button').click()`);
+  await wait(`${sheet}.renderRoot.querySelectorAll('li').length === 1 && ${page}.loaded === 'new'`);
+  await c.evaluate(`${within(panel, 'Close')}.click()`);
   await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 780, deviceScaleFactor: 2, mobile: true });
   await c.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   await c.send('Page.reload');
   await wait(`${page}?.playOnly === true && !!${follow}?.session?.timeline`);
   await shot('performances-phone');
-  const reachable = `(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })(${piece}.querySelector('button[aria-label=Recordings]'))`;
-  assert.ok(await c.evaluate(reachable), 'Recordings is off the side of a phone');
+  const reachable = `(b => { const r = b.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth; })(${slot})`;
+  assert.ok(await c.evaluate(reachable), 'what is loaded is off the side of a phone');
   assert.equal(await c.evaluate('document.documentElement.scrollWidth > innerWidth'), false, 'the page overflows a phone sideways');
-  await c.evaluate(`${piece}.querySelector('button[aria-label=Recordings]').click()`);
+  await open();
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1`);
+  assert.ok(await c.evaluate(`(r => r.left >= 0 && r.right <= innerWidth && r.width >= 380)(${panel}.getBoundingClientRect())`), 'the panel does not fill a phone');
   await shot('performances-phone-list');
-  await c.evaluate(`${piece}.querySelector('.recordings-panel header button').click()`);
+  await load('new');
+  await wait(`!!${within(player, 'Record')}`);
   await press('Record');
   await wait(`/Counting in/.test(${page}.follow.status)`);
   await shot('recording-phone');

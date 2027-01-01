@@ -60,22 +60,20 @@ try {
     const check=(v,m)=>{if(!v)throw new Error(m)},delay=ms=>new Promise(r=>setTimeout(r,ms));
     const page=document.querySelector('mnx-studio').shadowRoot.querySelector('mnx-studio-piece'),player=page.shadowRoot.querySelector('mnx-player');check(!!player.performance,'Score did not load');
     const sheet=()=>page.shadowRoot.querySelector('mnx-studio-recordings');
-    // What plays is chosen in the Recordings panel, and turned on and off in the tray, as in the Mix.
-    const src=()=>page.shadowRoot.querySelector('mnx-studio-originals');
-    const sourceButton=()=>player.shadowRoot.querySelector('[data-mix-open]');
-    const openSource=async()=>{if(!src()){page.openPanel('performances');await page.updateComplete;await src()?.updateComplete;}};
-    // The recording layer's toggle plays its chosen recording; with more than one, a radio chooses it.
-    const select=async id=>{await openSource();const mix=()=>src().shadowRoot,on=()=>player.shadowRoot.querySelector('[data-layer="recording"]').getAttribute('aria-pressed')==='true';
-      if(id==='add-recording')mix().querySelector('[aria-label="Add recording"]').click();
-      else if(id==='synth'){if(on())player.shadowRoot.querySelector('[data-layer="recording"]').click();}
-      else{mix().querySelector('[data-source="'+id+'"]')?.click();await page.updateComplete;await src().updateComplete;if(!on())player.shadowRoot.querySelector('[data-layer="recording"]').click();}
+    // What plays is loaded in the panel beside the tray's button.
+    const panel=()=>page.shadowRoot.querySelector('mnx-studio-play-panel'),src=()=>panel()?.shadowRoot.querySelector('mnx-studio-originals');
+    const sourceButton=()=>player.shadowRoot.querySelector('[data-loaded]');
+    const openSource=async()=>{if(!src()){page.openPanel('play');await page.updateComplete;await panel().updateComplete;await src()?.updateComplete;}};
+    const select=async id=>{await openSource();
+      if(id==='add-recording')src().shadowRoot.querySelector('[aria-label="Add recording"]').click();
+      else (id==='synth'?panel():src()).shadowRoot.querySelector('[data-source="'+id+'"]').click();
       await delay(150);await page.updateComplete;await sheet()?.updateComplete;for(let i=0;i<100&&player.playback.loading;i++)await delay(50);};
     const edit=async id=>{await openSource();src().shadowRoot.querySelector('[data-edit="'+id+'"]').click();await delay(250);await page.updateComplete;await sheet()?.updateComplete;};
     const input=async(label,value,type='input')=>{const el=sheet().shadowRoot.querySelector('[aria-label="'+label+'"]');el.value=value;el.dispatchEvent(new Event(type,{bubbles:true}));await sheet().updateComplete;};
     const button=text=>[...sheet().shadowRoot.querySelectorAll('button')].find(b=>b.textContent.trim()===text);
     const saved=async n=>{for(let i=0;i<120;i++){await delay(50);if(page.snapshot.recordings.length===n&&!sheet()?.busy&&!player.playback.loading)break;}check(page.snapshot.recordings.length===n&&!sheet()?.error,sheet()?.error||'Recording did not save');};
     check(!player.shadowRoot.querySelector('[aria-label="Playback source"]')&&!page.shadowRoot.querySelector('[slot=source-tools]'),'Source is still in the playback tray');
-    check(sourceButton().getAttribute('aria-label').includes('Mix: Synth'),'Mix field does not name Synth');
+    check(sourceButton().getAttribute('aria-label').includes('Loaded: Synth'),'The tray does not name Synth');
     await select('add-recording');check(!!sheet(),'Empty library cannot add');
     check(player.sourceId==='synth','Add action changed playback source');
     check(!sheet().shadowRoot.querySelector('textarea, [aria-label="Import sync JSON"]'),'Sync editor remains');
@@ -98,7 +96,7 @@ try {
     // Out-of-range sync is a panel warning, never a playback-blocking alert.
     await page.client.saveRecording('piece',audioId,page.snapshot.piece.revision,{name:'Uploaded take',rawSync:[[0,1],[1,6],[2,11],[999,12],[1000,13]]});
     await page.refreshSnapshot();await select(youtubeId);await select(audioId);
-    check(sourceButton().getAttribute('aria-label').includes('Uploaded take'),'Mix field does not name the recording');
+    check(sourceButton().getAttribute('aria-label').includes('Uploaded take'),'The tray does not name the recording');
     check(src().shadowRoot.textContent.includes('Sync warning:'),'Source sheet hides the sync warning');
     await edit(audioId);
     check(sheet().shadowRoot.textContent.includes('Sync warning:')&&sheet().shadowRoot.textContent.includes('2 out-of-range sync points dropped'),'Missing panel sync warning');
@@ -110,7 +108,7 @@ try {
     // An operator import supplies timings; the panel only reads them.
     await page.client.saveRecording('piece',audioId,page.snapshot.piece.revision,{name:'Uploaded take',rawSync:[[0,1],[1,6,240],[2,11]]});
     await page.refreshSnapshot();await openSource();
-    check(player.sourceId===audioId&&[...src().shadowRoot.querySelectorAll('[role=radiogroup] [data-edit]')].map(b=>b.dataset.edit).sort().join()===[audioId,youtubeId].sort().join(),'Not every listed recording has its edit, the playing one included');
+    check(player.sourceId===audioId&&[...src().shadowRoot.querySelectorAll('[data-edit]')].map(b=>b.dataset.edit).sort().join()===[audioId,youtubeId].sort().join(),'Not every listed recording has its edit, the playing one included');
     await edit(youtubeId);check(sheet().recordingId===youtubeId,'Edit did not open that recording');check(player.sourceId===audioId,'Editing changed what plays');await edit(audioId);
     const stats=[...sheet().shadowRoot.querySelectorAll('dd')].map(el=>el.textContent);
     check(stats[0]==='3'&&stats[1].includes('Performed bar 1')&&stats[1].includes('1 s')&&stats[2].includes('Performed bar 3')&&stats[2].includes('11 s'),'Wrong sync statistics');
@@ -143,7 +141,7 @@ try {
   const reloaded=await c.evaluate(`(async()=>{for(let i=0;i<100;i++){const page=document.querySelector('mnx-studio')?.shadowRoot?.querySelector('mnx-studio-piece'),p=page?.shadowRoot?.querySelector('mnx-player');if(p?.performance&&p.recordings.length===1)return p.recordings;await new Promise(r=>setTimeout(r,50));}return [];})()`);
   assert.equal(reloaded[0]?.id,result.audioId);assert.equal(reloaded[0]?.name,'Renamed take');assert.equal(reloaded[0]?.syncpoints.length,3);assert.equal(uploads,1);assert.ok(canonicalReads>=3);
   await c.send('Emulation.setDeviceMetricsOverride',{width:360,height:800,deviceScaleFactor:1,mobile:true});
-  await c.evaluate(`(async()=>{const page=document.querySelector('mnx-studio').shadowRoot.querySelector('mnx-studio-piece'),player=page.shadowRoot.querySelector('mnx-player');await player.selectSource(player.recordings[0].id);await page.updateComplete;page.openPanel('mix');await page.updateComplete;page.shadowRoot.querySelector('mnx-studio-mix').shadowRoot.querySelector('[data-recordings]').click();await page.updateComplete;const source=page.shadowRoot.querySelector('mnx-studio-originals');await source.updateComplete;if(source.getBoundingClientRect().width>360)throw Error('Recordings panel overflows mobile');source.shadowRoot.querySelector('[data-edit]').click();await new Promise(r=>setTimeout(r,400));const sheet=page.shadowRoot.querySelector('mnx-studio-recordings');if(sheet.getBoundingClientRect().width>360)throw Error('Panel overflows mobile');})()`);
+  await c.evaluate(`(async()=>{const page=document.querySelector('mnx-studio').shadowRoot.querySelector('mnx-studio-piece'),player=page.shadowRoot.querySelector('mnx-player');await player.selectSource(player.recordings[0].id);await page.updateComplete;page.openPanel('play');await page.updateComplete;const panel=page.shadowRoot.querySelector('mnx-studio-play-panel');await panel.updateComplete;const source=panel.shadowRoot.querySelector('mnx-studio-originals');await source.updateComplete;if(panel.getBoundingClientRect().width>360)throw Error('The panel overflows mobile');source.shadowRoot.querySelector('[data-edit]').click();await new Promise(r=>setTimeout(r,400));const sheet=page.shadowRoot.querySelector('mnx-studio-recordings');if(sheet.getBoundingClientRect().width>360)throw Error('Panel overflows mobile');})()`);
   const shot=await c.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('/tmp/recording-management-mobile.png',Buffer.from(shot.result.data,'base64'));
   assert.deepEqual(c.logs,[]);console.log('Recording management smoke OK',JSON.stringify({uploads,...result,reloaded:reloaded.length}));
 } catch(e) {if(c){const shot=await c.send('Page.captureScreenshot',{format:'png'});fs.writeFileSync('/tmp/recording-management-failure.png',Buffer.from(shot.result.data,'base64'));}throw e;}

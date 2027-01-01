@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { FlacWriter, fromSixteen, noteSize, readNote, readSamples, toSixteen } from '../../src/audio/flac.ts';
 import type { FollowScore, HeardNote } from '../../src/follow/contract.ts';
 import { PerformanceRecorder, exact, hearAgain, inFile, type PerformanceLog } from '../../src/follow/performanceLog.ts';
+import { takeSync } from '../../src/follow/takeSync.ts';
 import { TrackingFollower } from '../../src/follow/trackingFollower.ts';
 import { LibraryRequestError } from '../../src/storage/libraryClient.ts';
 import { PerformanceOutbox, type WaitingPerformance } from '../../src/storage/performanceOutbox.ts';
@@ -46,6 +47,36 @@ describe('the file', () => {
     const sixteen = toSixteen(Float32Array.of(1.5, -1.5, 0.25));
     expect([...sixteen]).toEqual([32767, -32768, 8192]);
     expect([...toSixteen(fromSixteen(sixteen))]).toEqual([...sixteen]);
+  });
+});
+
+describe('a take as something to play', () => {
+  const bars = Array.from({ length: 8 }, (_, i) => ({ from: i * 4, to: i * 4 + 4 }));
+  const log = (shown: [number, number][], over = bars, clock: [number, number][] = [[0, 0]]) => ({ scores: [{ bars: over }], clock, shown }) as unknown as PerformanceLog;
+  /** Steadily from a beat to another, two a second, told ten times a second. */
+  const steady = (from: number, to: number, at = 0): [number, number][] => Array.from({ length: (to - from) * 5 + 1 }, (_, i) => [at + i / 10, from + i / 5]);
+  it('has an anchor for each beat the cursor went by, from where it began', () => {
+    const sync = takeSync(log([[0, 8], [1, 8], [2, 8], ...steady(8, 14, 2.1)]), bars)!;
+    expect(sync[0]).toEqual([2, 2.1, 0]);
+    expect(sync.at(-1)).toEqual([3, expect.closeTo(5.1, 5), 240]);
+    expect(sync).toHaveLength(7);
+    expect(sync.every(([, at], i) => !i || at > sync[i - 1]![1])).toBe(true);
+  });
+  it('goes by the file, where the page’s clock slipped', () => {
+    expect(takeSync(log(steady(0, 4, 1), bars, [[0, 0.5]]), bars)![0]).toEqual([0, 0.5, 0]);
+  });
+  it('ends with the sound, where the cursor went on after it', () => {
+    expect(takeSync(log(steady(0, 8)), bars, 3)!.at(-1)).toEqual([1, 3, 240]);
+  });
+  it('is the longest stretch of one that went back', () => {
+    const sync = takeSync(log([...steady(0, 3), ...steady(0, 8, 5), ...steady(4, 6, 12)]), bars)!;
+    expect(sync[0]![1]).toBe(5);
+    expect(sync.at(-1)).toEqual([2, expect.closeTo(9, 5), 0]);
+  });
+  it('has none when the bars are others now, or hardly a beat was played', () => {
+    expect(takeSync(log(steady(0, 8)), bars.map(b => ({ from: b.from * 0.75, to: b.to * 0.75 })))).toBeNull();
+    expect(takeSync(log(steady(0, 1).slice(0, 4)), bars)).toBeNull();
+    expect(takeSync(log([]), bars)).toBeNull();
   });
 });
 

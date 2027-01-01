@@ -1,21 +1,18 @@
-// The Mix panel on a piece: what plays, and how it sounds. It opens from the tray's Mix field
-// and stands in the frame's side slot like the other sheets, tall and narrow.
+// Play or record: what the footer's one button does next, and how it sounds (docs/play-along.md, One button).
+// It opens from the name beside that button and stands at the score's left, over it.
 //
-// Three layers, each headed by the same toggle the tray shows (Mix panel: recordings as
-// channels, 2026-10-22; roadmap/inprogress/studio-mix-layers.md): the RECORDING — on, it leads
-// and its video shows; which one is chosen in the Recordings panel (OriginalRecordings.ts) — the SYNTH,
-// a row per part (the eye takes it off the score; its instrument; its level), and the CLICK on
-// every beat. The synth and the click play along with a recording that leads, through its sync.
-// No mute or solo: the toggles and the levels are the whole mix. The Master — the tray's volume
-// — is last, by the tray. The synth's settings for this device (Full or Light, sounding notes as
-// you select them) are behind a button on the Synth heading.
+// ONE thing is loaded: a new take, which the button records, or something to listen to: an original recording
+// (OriginalRecordings.ts), a take (PerformancesSheet.ts), or the synth. Loading starts nothing. Under it is what
+// sounds ALONG WITH it: the synth, unless it is what is loaded, and the click; or, before a take, the tick. Then the
+// parts and their instruments, which the synth plays and the score shows, and the master volume.
+// It took the place of the Mix and the Recordings panels (2027-01-01).
 //
 // It owns nothing: every change leaves as an event for the page to store and hand to the
 // viewer and the player. Instruments play on the synth (core-campaign-synth.md Phase 6):
 // a factory design, or a part rig imported from the synth's app.
 import { LitElement, css, html, nothing, svg } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { LibraryRecording } from '../../../src/storage/libraryClient.ts';
+import type { LibraryClient, LibraryRecording } from '../../../src/storage/libraryClient.ts';
 import type { MnxDocument } from '../../../src/model/mnx.ts';
 import type { PartMix, PartMixEntry } from '../../../src/audio/partMix.ts';
 import type { MixLayers } from '../../../src/elements/Player.ts';
@@ -24,6 +21,14 @@ import type { RoutedPart } from '../../../src/audio/hostSetup.ts';
 import { linearizePasses } from '../../../src/model/passes.ts';
 import { compilePerformance } from '../../../src/audio/performance.ts';
 import { playbackNotes } from './playbackNotes.ts';
+import type { OriginalRecording } from './assessments.ts';
+import type { Take } from './takes.ts';
+import { rowStyles } from './loadRow.ts';
+import './OriginalRecordings.ts';
+import './PerformancesSheet.ts';
+
+/** Loaded: a take to be, or the synth; anything else is the id of a recording or a take. */
+export const NEW_TAKE = 'new', SYNTH = 'synth';
 
 export interface MixPart {
   /** The part's index in the document. */
@@ -36,26 +41,36 @@ export interface MixPart {
 }
 
 const cross = html`<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>`;
-const sliders = svg`<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle></svg>`;
 const glyph = (d: string, px: number) => svg`<svg width=${px} height=${px} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${d}></path></svg>`;
 const ICON = {
-  video: 'M5 5h14a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1-2.5 2.5H5a2.5 2.5 0 0 1-2.5-2.5v-9A2.5 2.5 0 0 1 5 5zM10 9l5 3-5 3z',
-  audio: 'M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2',
   synth: 'M3 5h18v14H3zM9 5v9M15 5v9',
   click: 'M7 21h10L14 4h-4L7 21zM12 15l6-9',
 };
 const eye = (off: boolean) => svg`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle>${off ? svg`<path d="M4 4l16 16"></path>` : nothing}</svg>`;
 
-@customElement('mnx-studio-mix')
-export class MixSheet extends LitElement {
+@customElement('mnx-studio-play-panel')
+export class PlayPanel extends LitElement {
   // ── what plays ──
   /** The piece's playable recordings, as the library stores them. */
   @property({ attribute: false }) recordings: readonly LibraryRecording[] = [];
   @property({ attribute: false }) document: MnxDocument | null = null;
-  /** `synth` or the id of the recording playing (or asked for): the recording layer is on. */
-  @property() activeId = 'synth';
-  /** The recording the layer plays when it is on: the one playing, else the last chosen. */
-  @property() chosenId: string | null = null;
+  /** What is loaded: NEW_TAKE, SYNTH, or a recording's or a take's id. */
+  @property() loaded = SYNTH;
+  /** The live score-follow warning for the recording loaded, and the score as a recording sees it. */
+  @property() syncWarning = '';
+  @property() scoreShape = '';
+  /** There is a library to keep recordings and takes in. */
+  @property({ attribute: false }) client: LibraryClient | null = null;
+  @property({ attribute: false }) pieceId = '';
+  /** What takes are judged against. */
+  @property({ attribute: false }) originals: readonly OriginalRecording[] = [];
+  /** Takes played here that the library may not have yet, how many there have been, and the one that can be had back once deleted. */
+  @property({ attribute: false }) fresh: readonly Take[] = [];
+  @property({ attribute: false }) latest = 0;
+  @property({ attribute: false }) undoable: string | null = null;
+  /** A tick goes on after the count, in a take. */
+  @property({ type: Boolean }) tick = false;
+  /** What sounds: `synth` is whether it plays along with a recording. */
   @property({ attribute: false }) layers: MixLayers = { synth: true, click: false, clickLevel: 0.6, recordingLevel: 1, synthLevel: 1 };
   // ── the mix ──
   @property({ attribute: false }) parts: readonly MixPart[] = [];
@@ -74,18 +89,16 @@ export class MixSheet extends LitElement {
   /** Sound a note the editor's cursor lands on (roadmap: core-note-audition). */
   @property({ type: Boolean }) auditionNotes = true;
 
-  /** Where the synth's settings hang, measured from the panel's top, or null when closed. */
-  @state() private settingsAt: number | null = null;
   /** A rig file that could not be imported, by part. */
   @state() private importProblem: { index: number; message: string } | null = null;
   private compiled?: ReturnType<typeof compilePerformance>;
   private passes?: ReturnType<typeof linearizePasses>;
 
-  static styles = css`
+  static styles = [rowStyles, css`
     :host {
       box-sizing: border-box; position: relative; display: flex; flex-direction: column;
-      width: 360px; max-width: 100%; height: 100%;
-      border-left: 1px solid var(--frame-line, var(--line));
+      width: 420px; max-width: 100%; height: 100%;
+      border-right: 1px solid var(--frame-line, var(--line));
       background: light-dark(oklch(0.975 0.006 75), oklch(0.215 0.006 70));
       color: var(--ink); font-size: 14px;
     }
@@ -96,25 +109,24 @@ export class MixSheet extends LitElement {
     header { display: flex; align-items: center; height: 40px; flex: none; padding: 0 8px 0 16px; }
     header b { flex: 1; font-size: 15px; font-weight: 600; }
     button.plain { border: 0; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; color: var(--ink-3); }
-    button.plain:hover, button.plain[aria-expanded='true'] { color: var(--ink); background: var(--frame-press, var(--hover)); }
+    button.plain:hover { color: var(--ink); background: var(--frame-press, var(--hover)); }
 
     /* ── a layer: its toggle (the tray's), then its rows ── */
     section { display: flex; flex-direction: column; gap: 4px; padding: 8px 12px 10px; }
-    section + section { border-top: 1px solid var(--frame-line, var(--line)); }
+    .along { border-top: 1px solid var(--frame-line, var(--line)); margin-top: 8px; }
+    .along h3 { padding: 4px 6px; }
     /* Every level in one column at the right, the same width (just under half the panel): a layer's in
        its heading, a part's in its row, the master's in its bar. */
     .head { display: flex; align-items: center; gap: 10px; min-height: 30px; }
     .head .grow { flex: 1; }
     .head input[type='range'] { width: 160px; flex: none; }
-    /* A layer that is off keeps its level, quieter. */
-    .head .layer[aria-pressed='false'] ~ input[type='range'] { opacity: 0.55; }
+    .head .hint { font-size: 12px; color: var(--ink-3); }
     .layer { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border: 0; font: 600 12px/1 var(--sans, inherit);
       background: var(--tray-cell, light-dark(oklch(0.91 0.012 75), oklch(0.3 0.008 70))); color: var(--ink-3); }
     .layer:hover:not(:disabled):not([aria-pressed='true']) { color: var(--ink); }
     .layer[aria-pressed='true'] { background: var(--ink); color: var(--paper, #fff); }
     .layer[aria-pressed='true']:hover { color: color-mix(in oklab, var(--paper, #fff), var(--ink) 45%); }
     .rows { display: flex; flex-direction: column; }
-    .rows.off { opacity: 0.55; }
     /* Every row one grid, so every slider is the same length and lines up. */
     .ch { display: grid; grid-template-columns: 28px minmax(0, 1fr) 160px; align-items: center; column-gap: 8px; min-height: 40px;
       border-bottom: 1px solid light-dark(oklch(0.92 0.008 70), oklch(0.28 0.006 70)); }
@@ -128,46 +140,30 @@ export class MixSheet extends LitElement {
     .name.inline { flex-direction: row; align-items: baseline; gap: 10px; }
     .name.inline b { flex: none; max-width: 60%; }
     .name.inline .sound { min-width: 0; flex: 1 1 auto; }
-    .off .name b { color: var(--ink-3); }
     /* The instrument as a quiet line under the name: a select without its box. */
     .sound { max-width: 100%; margin-left: -3px; padding: 0; border: 0; background: transparent; font: 12px/1.2 var(--sans, inherit); color: var(--ink-3); cursor: pointer; text-overflow: ellipsis; }
     .sound:hover { color: var(--ink); }
     .sound option, .sound optgroup { color: var(--ink); background-color: var(--surface, #fff); }
-    input[type='range'] { width: 100%; margin: 0; accent-color: var(--accent); }
+    input[type='range'] { width: 100%; margin: 0; accent-color: var(--ink); }
     .eye { width: 28px; height: 28px; padding: 0; border: 0; display: grid; place-items: center; color: var(--ink-2); }
     .eye[aria-pressed='true'] { color: var(--ink-faint, var(--ink-3)); }
     .note { grid-column: 2 / -1; padding-bottom: 8px; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
     .note.problem { color: light-dark(#a3341f, #f0907c); }
     .diagnostic ul { margin: 4px 0 0; padding-left: 18px; }
     .diagnostic { margin: 2px 0 4px; font-size: 13px; padding: 10px; background: light-dark(#efeeeb, #343330); line-height: 1.5; }
-    /* Which recording: chosen in the Recordings panel, a press away. */
-    .which { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; padding: 0 6px; border: 0; font-size: 13px; color: var(--ink-2); text-align: left; }
-    .which span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .which b { flex: none; font-weight: 500; color: var(--ink-3); text-decoration: underline; }
-    .which:hover b { color: var(--ink); }
-    .empty { margin: 0; padding: 4px 6px 2px; font-size: 12px; color: var(--ink-3); }
 
-    /* ── the synth's settings, behind the Synth heading ── */
-    .pop {
-      position: absolute; z-index: 6; right: 12px; width: 290px; box-sizing: border-box;
-      display: flex; flex-direction: column; gap: 9px; padding: 10px 12px; font-size: 13px;
-      background: var(--paper, light-dark(#fff, oklch(0.25 0.006 70))); border: 1px solid var(--frame-line, var(--line));
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12), 0 6px 18px rgba(0, 0, 0, 0.14);
-    }
-    /* Where the window has room, it opens over the score beside the panel, not over the rows. */
-    @media (min-width: 900px) { .pop { right: calc(100% + 8px); } }
-    .pop .row { display: flex; align-items: center; gap: 10px; }
-    .pop .row > span { flex: 1; }
+    .settings .row { display: flex; align-items: center; gap: 10px; }
+    .settings .row > span { flex: 1; }
     .quality { display: flex; }
     .quality button { height: 26px; padding: 0 10px; font-size: 12px; }
     .quality button + button { border-left: 0; }
     .quality button b { font-weight: 500; }
     .quality button[aria-checked='true'] { background: var(--ink); border-color: var(--ink); color: var(--paper, #fff); }
     .quality button[aria-checked='true'] b { font-weight: 600; }
-    .pop label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
-    .pop label input { margin: 0; accent-color: var(--accent); }
-    .pop p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
-    .pop a { color: var(--ink-2); }
+    .settings label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+    .settings label input { margin: 0; accent-color: var(--accent); }
+    .settings p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+    .settings a { color: var(--ink-2); }
 
     .fill { flex: 1; min-height: 16px; }
     .master {
@@ -181,22 +177,19 @@ export class MixSheet extends LitElement {
     .master .val { font: 600 12px/1 var(--mono, ui-monospace, monospace); font-variant-numeric: tabular-nums; }
     .master input[type='range'] { accent-color: var(--ink); }
     input[type='file'] { display: none; }
-  `;
-
-  connectedCallback() {
-    super.connectedCallback();
-    document.addEventListener('pointerdown', this.onClickAway);
-  }
-  disconnectedCallback() {
-    document.removeEventListener('pointerdown', this.onClickAway);
-    super.disconnectedCallback();
-  }
-  private readonly onClickAway = (event: PointerEvent) => {
-    if (this.settingsAt === null) return;
-    const path = event.composedPath();
-    if (path.some(n => n instanceof HTMLElement && (n.classList.contains('pop') || n.dataset.settings !== undefined))) return;
-    this.settingsAt = null;
-  };
+    h3 { margin: 0; padding: 12px 18px 4px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+    .scroll > :not(.fill) { flex: none; }
+    /* A new take is red wherever it is offered, and filled when it is what the button does. */
+    .load.take { color: light-dark(#a8242f, #ffa0a4); }
+    .load.take small { color: inherit; }
+    .load.take[aria-pressed='true'] { background: #a8242f; color: #fff; }
+    .load.take[aria-pressed='true'] .dot { border-color: #fff; background: #fff; }
+    details { border-top: 1px solid var(--frame-line, var(--line)); }
+    summary { padding: 12px 18px; font-size: 13px; font-weight: 600; cursor: pointer; }
+    summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    details section { padding-top: 0; }
+    details .settings { display: flex; flex-direction: column; gap: 9px; padding: 8px 6px 4px; font-size: 13px; }
+  `];
 
   protected willUpdate(changed: Map<PropertyKey, unknown>) {
     if (changed.has('document') && this.document) {
@@ -210,11 +203,6 @@ export class MixSheet extends LitElement {
 
   // ── what plays ─────────────────────────────────────────────────────────
 
-  private toggleSettings(button: HTMLElement) {
-    if (this.settingsAt !== null) { this.settingsAt = null; return; }
-    const head = button.closest('.head') as HTMLElement;
-    this.settingsAt = head.getBoundingClientRect().bottom - this.getBoundingClientRect().top + 4;
-  }
   private setLayers(patch: Partial<MixLayers>) { this.emit<MixLayers>('layers-change', { ...this.layers, ...patch }); }
   /** A row's level: every slider the same length (the row's last column). */
   private level(label: string, value: number, set: (value: number) => void, disabled = false) {
@@ -227,23 +215,23 @@ export class MixSheet extends LitElement {
       aria-label=${`${label}: ${on ? 'on' : 'off'}`} title=${title} @click=${act}>${glyph(icon, 15)}${label}</button>`;
   }
 
-  // ── the recording ──────────────────────────────────────────────────────
+  // ── what is loaded ─────────────────────────────────────────────────────
 
-  /** The recording the layer plays: the one playing, else the last chosen, else the first. */
-  private get chosen(): LibraryRecording | undefined {
-    return this.recordings.find(r => r.id === this.activeId) ?? this.recordings.find(r => r.id === this.chosenId) ?? this.recordings[0];
+  private load(id: string) { this.emit<{ id: string }>('load', { id }); }
+  private readonly recordingLevel = (label: string) => this.level(label, this.layers.recordingLevel, value => this.setLayers({ recordingLevel: value }));
+  private newTake() {
+    const on = this.loaded === NEW_TAKE;
+    return html`<button class="load take" type="button" data-source=${NEW_TAKE} aria-pressed=${on} @click=${() => this.load(NEW_TAKE)}><span class="dot"></span><span class="called">New take</span><small>Records you</small></button>`;
   }
-  private recordingSection() {
-    const chosen = this.chosen, on = this.activeId !== 'synth' && !!chosen, name = chosen?.name ?? 'the recording';
-    return html`<section aria-label="Recording">
-      <div class="head">
-        ${this.layerToggle('recording', on, chosen?.kind === 'audio' ? ICON.audio : ICON.video, 'Recording', !chosen ? 'Add a recording first' : on ? 'Turn the recording off' : `Play ${name}`,
-          () => this.emit('recording-toggle', { on: !on }), !chosen)}
-        <span class="grow"></span>
-        ${this.level(chosen ? `${chosen.name ?? 'Recording'} level` : 'Recording level', this.layers.recordingLevel, value => this.setLayers({ recordingLevel: value }), !chosen)}
-      </div>
-      <button class="which" type="button" data-recordings title="Choose, add or edit a recording" @click=${() => this.emit('recordings-open')}><span>${chosen ? chosen.name ?? 'Unnamed recording' : 'None yet'}</span><b>${chosen ? 'Recordings' : 'Add one in Recordings'}</b></button>
-    </section>`;
+  private synthRow() {
+    const on = this.loaded === SYNTH;
+    return html`<div class="item"><button class="load" type="button" data-source=${SYNTH} aria-pressed=${on} @click=${() => this.load(SYNTH)}><span class="dot"></span><span class="called">Synth</span><small>From the tab</small></button>
+      ${on ? html`<div class="under"><label class="at"><span>Level</span>${this.synthLevel()}</label>${this.playbackNotes()}</div>` : nothing}</div>`;
+  }
+  private synthLevel() {
+    return this.parts.length === 1
+      ? this.partLevel(this.parts[0]!, this.mix[this.parts[0]!.index] ?? {})
+      : this.level('Synth level', this.layers.synthLevel ?? 1, value => this.setLayers({ synthLevel: value }), !this.parts.length);
   }
   /** Why the score plays other than as written, or not at all: the synth plays this
    *  performance and every recording follows it, so it sits under the Synth row. */
@@ -256,8 +244,7 @@ export class MixSheet extends LitElement {
   }
 
   private settings() {
-    if (this.settingsAt === null) return nothing;
-    return html`<div class="pop" role="dialog" aria-label="Synth settings" style=${`top: ${this.settingsAt}px`}>
+    return html`<div class="settings" role="group" aria-label="Synth settings">
       <div class="row"><span>Sound on this device</span>
         <span class="quality" role="radiogroup" aria-label="Sound">
           ${(['full', 'light'] as const).map((sound) => html`<button type="button" role="radio" aria-checked=${String(this.sound === sound)}
@@ -356,41 +343,42 @@ export class MixSheet extends LitElement {
   private partLevel(part: MixPart, entry: PartMixEntry) {
     return this.level(`${part.name} volume`, entry.volume ?? 1, value => this.setMix(part.index, { volume: value }));
   }
-  private synthSection(visibleCount: number) {
-    const on = this.layers.synth;
-    return html`<section aria-label="Synth">
-      <div class="head">
-        ${this.layerToggle('synth', on, ICON.synth, 'Synth', on ? 'Turn the synth off' : 'Play the synth', () => this.setLayers({ synth: !on }))}
-        <span class="grow"></span>
-        <button class="plain" type="button" data-settings aria-label="Synth settings" title="Synth settings" aria-expanded=${this.settingsAt !== null}
-          @click=${(e: Event) => this.toggleSettings(e.currentTarget as HTMLElement)}>${sliders}</button>
-        ${this.parts.length === 1
-          ? this.partLevel(this.parts[0]!, this.mix[this.parts[0]!.index] ?? {})
-          : this.level('Synth level', this.layers.synthLevel ?? 1, value => this.setLayers({ synthLevel: value }), !this.parts.length)}
-      </div>
-      ${this.playbackNotes()}
-      <div class=${on ? 'rows' : 'rows off'}>${this.parts.map((part) => this.partRow(part, visibleCount))}</div>
+  /** What sounds with what is loaded. A microphone would hear the synth, so a take has the tick alone. */
+  private along() {
+    const { synth, click } = this.layers, take = this.loaded === NEW_TAKE;
+    return html`<section class="along" aria-label=${take ? 'While you record' : 'Along with it'}>
+      <h3>${take ? 'While you record' : 'Along with it'}</h3>
+      ${take ? html`<div class="head">${this.layerToggle('click', this.tick, ICON.click, 'Tick', 'A tick on every beat. Without headphones, the recording has it too', () => this.emit('tick-change', !this.tick))}
+          <span class="hint">${this.tick ? 'Use headphones, or the recording has it too' : 'One bar is counted in either way'}</span></div>`
+        : html`${this.loaded === SYNTH ? nothing : html`<div class="head">
+            ${this.layerToggle('synth', synth, ICON.synth, 'Synth', synth ? 'Turn the synth off' : 'Play the synth along with it', () => this.setLayers({ synth: !synth }))}
+            <span class="grow"></span>${synth ? this.synthLevel() : nothing}</div>
+            ${synth ? this.playbackNotes() : nothing}`}
+          <div class="head">${this.layerToggle('click', click, ICON.click, 'Click', click ? 'Turn the click off' : 'Play the click', () => this.setLayers({ click: !click }))}
+            <span class="grow"></span>${click ? this.level('Click level', this.layers.clickLevel, value => this.setLayers({ clickLevel: value })) : nothing}</div>`}
     </section>`;
   }
-  private clickSection() {
-    const on = this.layers.click;
-    return html`<section aria-label="Click">
-      <div class="head">
-        ${this.layerToggle('click', on, ICON.click, 'Click', on ? 'Turn the click off' : 'Play the click', () => this.setLayers({ click: !on }))}
-        <span class="grow"></span>
-        ${this.level('Click level', this.layers.clickLevel, value => this.setLayers({ clickLevel: value }))}
-      </div>
-    </section>`;
+  /** Which parts the score shows, and what the synth plays them on. */
+  private partsSection() {
+    const visible = this.parts.filter(p => !this.hiddenParts.includes(p.index)).length;
+    return html`<details><summary data-parts>${this.parts.length === 1 ? 'Instrument' : 'Parts and instruments'}</summary>
+      <section aria-label="Parts"><div class="rows">${this.parts.map(part => this.partRow(part, visible))}</div>${this.settings()}</section>
+    </details>`;
   }
 
   render() {
-    const visibleCount = this.parts.filter((p) => !this.hiddenParts.includes(p.index)).length;
     return html`
       <div class="scroll">
-        <header><b>Mix</b><button class="plain" type="button" aria-label="Close mix" @click=${() => this.emit('close')}>${cross}</button></header>
-        ${this.recordingSection()}
-        ${this.synthSection(visibleCount)}
-        ${this.clickSection()}
+        <header><b>Play or record</b><button class="plain" type="button" aria-label="Close" @click=${() => this.emit('close')}>${cross}</button></header>
+        ${this.newTake()}
+        <h3>Listen to</h3>
+        <mnx-studio-originals .recordings=${this.recordings} .document=${this.document} .loaded=${this.loaded} .layers=${this.layers} .level=${this.recordingLevel}
+          .syncWarning=${this.syncWarning} .scoreShape=${this.scoreShape} .canAdd=${!!this.client}></mnx-studio-originals>
+        ${this.client ? html`<mnx-studio-performances .client=${this.client} .pieceId=${this.pieceId} .latest=${this.latest} .fresh=${this.fresh} .loaded=${this.loaded} .undoable=${this.undoable}
+          .level=${this.recordingLevel} .document=${this.document?.mnxJson ?? null} .recordings=${this.originals}></mnx-studio-performances>` : nothing}
+        ${this.synthRow()}
+        ${this.along()}
+        ${this.partsSection()}
         <div class="fill"></div>
       </div>
       <div class="master" role="group" aria-label="Master">
@@ -400,13 +388,12 @@ export class MixSheet extends LitElement {
           ${this.level('Master volume', this.master, value => this.emit<number>('master-change', value))}
         </div>
       </div>
-      ${this.settings()}
     `;
   }
 }
 
 declare global {
   interface HTMLElementTagNameMap {
-    'mnx-studio-mix': MixSheet;
+    'mnx-studio-play-panel': PlayPanel;
   }
 }

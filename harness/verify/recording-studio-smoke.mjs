@@ -57,7 +57,8 @@ try {
    check(at()>0&&Math.abs(follow.session.following.cursor.beat-at())<.3,'Follow is not with the recording: '+follow.session.following.cursor.beat+' for '+at());
    page.setMode('edit');await page.updateComplete;check(player.playback.state==='playing','Edit stopped the recording');
    await player.seekScorePosition({ordinal:1,metricOffset:{num:0n,den:1n}});check(Math.abs(player.playback.mediaTime-6)<.1,'HTTP audio could not seek');
-   await delay(900);const layers={synth:true,click:false,clickLevel:0.6,recordingLevel:1,synthLevel:1};check(JSON.stringify(saved)===JSON.stringify([['first',{source:'audio',layers}]]),'Studio did not store the source it was left on: '+JSON.stringify(saved));
+   await delay(900);// The recording alone: the synth plays along only once it is asked to.
+   const layers={synth:false,click:false,clickLevel:0.6,recordingLevel:1,synthLevel:1};check(JSON.stringify(saved)===JSON.stringify([['first',{source:'audio',layers}]]),'Studio did not store the source it was left on: '+JSON.stringify(saved));
    // The video divider is kept beside the source, as the frame's share.
    frame.shadowRoot.querySelector('.video-divider').dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));await delay(900);
    check(JSON.stringify(saved.at(-1))===JSON.stringify(['first',{source:'audio',layers,videoDividerPercent:75}]),'Studio did not store the video divider: '+JSON.stringify(saved));

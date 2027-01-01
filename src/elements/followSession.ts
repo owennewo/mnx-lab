@@ -770,7 +770,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     if (this.settings.mode === 'loopback') return this.describeLoopback(bar);
     if (this.settings.mode === 'microphone') return this.describeMicrophone(bar);
     if (this.settings.mode === 'keep-up' && this.player?.sourceId !== 'synth' && !this.player?.scorePosition)
-      return this.player?.playback?.mediaPhase === 'unmapped' ? 'This recording is not synced to the score, so the cursor cannot follow it. The synth in the mix can lead instead.' : 'The recording has music here that is not in the score';
+      return this.player?.playsTake ? 'The cursor does not follow this part of your take'
+        : this.player?.playback?.mediaPhase === 'unmapped' ? 'This recording is not synced to the score, so the cursor cannot follow it. The synth can play instead.' : 'The recording has music here that is not in the score';
     if (this.settings.mode === 'keep-up') return this.loading ? 'Getting the sound ready…' : this.counting ? `Counting in to ${lower(bar)}` : bar;
     const { player } = this.rehearsal!;
     if (!this.playing) return player.finished ? 'Finished' : player.heading !== null ? `The player will start from ${lower(timeline.bars[player.heading]!.label)}` : this.clock ? 'Paused' : 'Press Play to watch a simulated player';

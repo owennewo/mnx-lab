@@ -43,7 +43,7 @@ score seeking, as explained in the form.
 Opening the sheet refreshes the piece revision. A changed canonical pointer reloads
 the score. Revision conflicts require reload and review before another write. A
 canonical replacement during conflict review closes the old sheet and loads the new
-score; reopen Recordings to review it. Updating sources pauses and replaces the live
+score; reopen it from Play or record to review it. Updating sources pauses and replaces the live
 mapping, including for embed hosts, so changing timings cannot restart old playback.
 
 ### Crop audit (2026-09-13)

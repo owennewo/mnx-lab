@@ -6,7 +6,9 @@
 > toggles and levels only*. Built 2026-10-22, awaiting the owner's hands-on check (by ear: does
 > the synth sit on the video's beat?). Supersedes the Mix panel's "Play from" radio list and its
 > parts' M and S (the Mix panel of 2026-10-16), and the loop options' *Click through the loop*
-> ([studio-player-practice.md](studio-player-practice.md)).
+> ([studio-player-practice.md](studio-player-practice.md)). 2027-01-01: the tray's three toggles and the Mix panel gave
+> way to one button and the Play or record panel ([docs/play-along.md](../../docs/play-along.md), One button); the
+> layers underneath are as here.
 
 ## The owner's directions (2026-10-22)
 
@@ -61,7 +63,7 @@ The rate follows whatever leads: while a YouTube video leads, Rate offers YouTub
   `follow` (the follower, on the same host, routing and part mix).
 - `src/audio/recordingBackend.ts` — `setLevel`, the recording's level under the master.
 - `src/elements/Player.ts` — the tray's toggles; the companion synth that follows a recording.
-- `apps/studio/src/MixSheet.ts`, `PiecePage.ts` — the panel and the stored layers (piece
+- `apps/studio/src/PlayPanel.ts` (then `MixSheet.ts`), `PiecePage.ts` — the panel and the stored layers (piece
   preferences: `layers`).
 
 ## Checked

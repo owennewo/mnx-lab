@@ -34,7 +34,7 @@
 // video (or on their own), and stay open beside whatever side panel is up. Open or
 // put away is the owner's choice per piece, kept with the piece's preferences; until
 // they choose, a piece with lyrics opens with them. Terms and privacy went to the
-// library page, and Close video to the Mix panel's recording toggle, which it repeated.
+// library page, and Close video went, as loading something else closes it.
 // 2026-12-30: the Edit / Follow switch. Follow lays the play-along view (docs/play-along.md) over
 // the score, on this page's own document, unsaved edits included, and the bar goes with the reader
 // both ways. The score and the editor stay as they were underneath, and the player is the same one:
@@ -43,6 +43,8 @@
 // (src/elements/followSession.ts), which outlives a switch between them. Record, in the footer, is one take.
 // 2026-12-31: one header for both. View holds Follow's settings while Follow shows (playAlongRows.ts); Edit piece
 // and Keys keep their places there, and go to Edit as Save does. Only Zoom, which is the score's, goes.
+// 2027-01-01: one button in the footer and one thing loaded for it (PlayPanel.ts): a take to be, or something to listen to.
+// A take that stops is loaded itself, and plays with the cursor going where it went (takes.ts).
 // Every document change arrives through ONE door, `showDocument`, from the
 // editor binding's `onChange`; previews (an older version, the lyric editor's
 // scratch) set `this.doc` directly and are never told to the save session.
@@ -79,7 +81,7 @@ import { readPlayAlongSettings, writePlayAlongSettings } from './playAlongSettin
 import { CALIBRATE, followRows, playAlongRows, withPlayAlongRow } from '../../../src/elements/playAlongRows.ts';
 import type { PadRowChange } from '../../../src/elements/SettingsPad.ts';
 import type { DocumentViewer, ViewMode, ViewSetting } from '../../../src/elements/DocumentViewer.ts';
-import type { RecordingSource } from '../../../src/audio/playbackBackend.ts';
+import type { AudioRecordingSource, RecordingSource } from '../../../src/audio/playbackBackend.ts';
 import type { MixLayers, Player, SyncEdit } from '../../../src/elements/Player.ts';
 import { isImportedSync, storedScoreShape, storedSyncSegments, storedTuningCents } from '../../../src/model/recordingAttachment.ts';
 import { performedShape } from '../../../src/audio/scoreShape.ts';
@@ -90,17 +92,15 @@ import { libraryReturnHref, returnToLibrary } from './StudioApp.ts';
 import { readTheme, setTheme, type ThemeSetting } from './theme.ts';
 import { isKitPart, type PartMix } from '../../../src/audio/partMix.ts';
 import './EditPieceSheet.ts';
-import './OriginalRecordings.ts';
-import './PerformancesSheet.ts';
+import { NEW_TAKE, SYNTH, type MixPart } from './PlayPanel.ts';
+import { takeSource, type Take } from './takes.ts';
 import { discardPerformance, keepPerformance, whereabouts } from './performances.ts';
 import './RecordingsSheet.ts';
-import './MixSheet.ts';
 import './SaveSheet.ts';
 import { BUILD, COMMIT } from './build.ts';
 import { pieceFilename } from '../../../src/storage/pieceSaveContext.ts';
 import { JUST_DELETED_KEY, libraryHref, pieceHref } from './StudioApp.ts';
 import type { EditPieceSnapshot } from './EditPieceSheet.ts';
-import type { MixPart } from './MixSheet.ts';
 import { hostSetup } from '../../../src/audio/hostSetup.ts';
 import type { FactoryDesign } from '../../../src/audio/hostInstruments.ts';
 import { loadFactoryDesigns } from '../../../src/audio/native/hostPort.ts';
@@ -109,8 +109,6 @@ import { activityWakeLock, type ActivityWakeLock } from '../../../src/elements/s
 
 import { VIEW_KEY, DISPLAY_KEY, UNROLLED_KEY, STAFF_SP_KEY, SPACE_SP_KEY, SPACING_MODE_KEY, FOCUSED_KEY, SOUND_KEY, AUDITION_KEY, write, readSound, readAuditionNotes, soundRate, readView, readDisplay, readUnrolled, readSpacingMode, readStaffSp, readSpaceSp, readFocused, readMode, writeMode, type PieceMode, readParts, writeParts, normalizePiecePrefs, canonicalJson, DEFAULT_LAYERS, type PiecePreferences } from './scorePreferences.ts';
 
-/** Instruments: three faders, each knob at its own level. */
-const performancesGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"></path></svg>`;
 const keysGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18v10H3zM7 11h.01M11 11h.01M15 11h.01M8 14h8"></path></svg>`;
 const saveGlyph = html`<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"></path></svg>`;
 /** Cut and copied selections, for this tab: a bar copied in one piece can be pasted into the next. */
@@ -119,6 +117,9 @@ const selectionClipboard = new MemorySelectionClipboardStore();
 const RUNG_NAMES: Record<string, string> = { note: 'a note', event: 'a beat', voiceMeasure: 'a voice in a bar', partMeasure: 'a part’s bar', measure: 'a bar', document: 'the whole piece' };
 /** Unsaved edits, on this device only, until the next checkpoint. One store for every piece. */
 const recoveryStore = indexedDbRecoveryStore<MnxStructure>();
+
+/** Nothing plays along until it is asked to. */
+const ALONE: MixLayers = Object.freeze({ ...DEFAULT_LAYERS, synth: false });
 
 /** How long a finger rests on a syllable before the lyrics open. */
 const LONG_PRESS_MS = 500;
@@ -160,12 +161,25 @@ export class PiecePage extends LitElement {
   @state() private editOpen = false;
   /** The recording editor (edit or add), in the side slot. */
   @state() private recordingsOpen = false;
-  /** The Mix panel: what plays and how it sounds, opened from the tray. */
-  @state() private mixOpen = false;
-  /** The Recordings panel — the original and the takes — and how many have been saved since the page opened. */
-  @state() private performancesOpen = false;
+  /** The Play or record panel, opened from the footer. */
+  @state() private playOpen = false;
+  /** What the footer's button plays or records: NEW_TAKE, SYNTH, or a recording's or a take's id. */
+  @state() private loaded = SYNTH;
+  /** The take loaded, as the player needs it; for a moment, the one before it too. */
+  @state() private takeSources: readonly AudioRecordingSource[] = [];
+  /** Takes played here, whether or not the library has them yet, and how many have come or gone. */
+  @state() private fresh: readonly Take[] = [];
   @state() private performed = 0;
-  /** The player's master volume, mirrored for the Mix panel's Master row. */
+  /** A take is being finished: it loads itself in a moment. */
+  @state() private finishing = false;
+  /** The synth plays along with a take: not unless asked, and not remembered. */
+  @state() private takeSynth = false;
+  /** The original last loaded, which is what the piece opens with; null: the synth. */
+  private listening: string | null = null;
+  private loadTurn = 0;
+  /** Nothing has been loaded by hand since the piece was opened while this is `loadTurn`. */
+  private openingTurn = 0;
+  /** The player's master volume, mirrored for the panel's Master row. */
   @state() private masterVolume = 0.7;
   @state() private saveOpen = false;
   @state() private keysOpen = false;
@@ -204,11 +218,11 @@ export class PiecePage extends LitElement {
   private designsRequested = false;
   /** What is playing — a recording has no parts to mix. */
   @state() private playbackKind: string | undefined;
-  @state() private selectedRecordingId: string | null = null;
-  /** The mix's layers (roadmap/inprogress/studio-mix-layers.md); whether the recording plays is
-   *  `selectedRecordingId`. */
-  @state() private layers: MixLayers = DEFAULT_LAYERS;
-  /** The recording the layer plays when it is turned on: the last chosen (null: the first). */
+  /** The original loaded, if it is one of those. */
+  private get selectedRecordingId(): string | null { return this.recordings.some(r => r.id === this.loaded) ? this.loaded : null; }
+  /** What sounds along with what is loaded (roadmap/inprogress/studio-mix-layers.md): `synth`, with an original. */
+  @state() private layers: MixLayers = ALONE;
+  /** The original last loaded, or the first (null): the synth is tuned to it, and takes are judged by it. */
   @state() private chosenRecordingId: string | null = null;
   /** Where the video divider was left (percent of the frame's width); null until placed. */
   @state() private videoDividerPercent: number | null = null;
@@ -462,21 +476,8 @@ export class PiecePage extends LitElement {
       outline: 2px solid var(--accent);
       outline-offset: -2px;
     }
-    /* The original and the takes, one under the other, in one panel. */
-    .recordings-panel {
-      box-sizing: border-box;
-      width: 380px;
-      max-width: 100%;
-      height: 100%;
-      overflow-y: auto;
-      border-left: 1px solid var(--line);
-      background: light-dark(oklch(0.975 0.003 60), oklch(0.2 0.004 60));
-      color: var(--ink);
-    }
-    .recordings-panel header { display: flex; align-items: center; padding: 10px 12px 6px 18px; }
-    .recordings-panel header b { flex: 1; font-size: 15px; font-weight: 600; }
-    .recordings-panel header button { width: 32px; height: 32px; border: 0; background: transparent; color: var(--ink-dim); font: inherit; cursor: pointer; }
-    .recordings-panel header button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    /* It opens from the footer's left, and the score moves over. */
+    mnx-studio-play-panel { order: -1; }
     /* Keys, after a rule at the end of the frame's tools. What plays and how it
        sounds moved to the tray's Mix field and its panel (2026-10-16). */
     span.rule[slot='actions'] {
@@ -651,6 +652,7 @@ export class PiecePage extends LitElement {
       void this.viewer?.updateComplete.then(() => { this.editor?.refresh(); this.restoreLyrics(); });
     this.syncViewerViews();
     this.syncFollow();
+    if (changed.has('scoreShape') && changed.get('scoreShape')) void this.rereadTake();
   }
 
   private async load() {
@@ -671,8 +673,9 @@ export class PiecePage extends LitElement {
     this.error = '';
     this.playbackNoticeSaid = '';
     this.loading = true;
-    this.editOpen = false; this.recordingsOpen = false; this.mixOpen = false; this.saveOpen = false; this.keysOpen = false; this.performancesOpen = false; this.selectedRecordingId = null; this.editingRecordingId = null; this.addingRecording = false;
-    this.layers = DEFAULT_LAYERS; this.chosenRecordingId = null;
+    this.editOpen = false; this.recordingsOpen = false; this.playOpen = false; this.saveOpen = false; this.keysOpen = false; this.editingRecordingId = null; this.addingRecording = false;
+    this.loaded = SYNTH; this.listening = null; this.takeSources = []; this.fresh = []; this.takeSynth = this.finishing = false; this.openingTurn = ++this.loadTurn;
+    this.layers = ALONE; this.chosenRecordingId = null;
     this.videoDividerPercent = null;
     this.lyricsChoice = null; this.prefsRead = false;
     ({ hidden: this.hiddenParts, mix: this.partMix } = readParts(this.pieceId));
@@ -989,7 +992,7 @@ export class PiecePage extends LitElement {
    *  it now has — so the frame is rendered once more to ask it. */
   private present(doc: MnxDocument) {
     // A piece that cannot play, or plays other than as written, says so once — as it
-    // opens, or as an edit changes what there is to say. The Mix panel keeps the details.
+    // opens, or as an edit changes what there is to say. The Play or record panel keeps the details.
     const said = playbackNotice(playbackNotes(this.binding!.setDocument(doc)));
     if (said && said !== this.playbackNoticeSaid) this.showNotice(said, 'warning');
     this.playbackNoticeSaid = said;
@@ -1162,7 +1165,8 @@ export class PiecePage extends LitElement {
       follow.addEventListener('settings-change', event => this.changeFollow((event as CustomEvent<PlayAlongSettings>).detail));
       follow.addEventListener('performance-played', event => void this.onPerformance((event as CustomEvent<PlayedPerformance>).detail));
       follow.addEventListener('performance-deleted', event => void this.onDeleted((event as CustomEvent<string>).detail));
-      follow.addEventListener('record-again', event => this.recordAgain((event as CustomEvent<number>).detail));
+      follow.addEventListener('record-again', event => void this.recordAgain((event as CustomEvent<number>).detail));
+      follow.addEventListener('change', () => { this.finishing = !!follow.over?.finishing; });
       this.follow = follow;
     } catch (error) {
       this.error = `Playing along could not be opened: ${error instanceof Error ? error.message : String(error)}`;
@@ -1196,7 +1200,8 @@ export class PiecePage extends LitElement {
   /** A take, from the bar the reader is at: the session starts it, and asks for the old way back when it stops. */
   private record() { if (this.doc && this.followSettings.mode !== 'microphone') this.changeFollow({ ...this.followSettings, mode: 'microphone' }); }
   /** Another, from where the last began. */
-  private recordAgain(bar: number) {
+  private async recordAgain(bar: number) {
+    if (this.loaded !== NEW_TAKE) await this.loadSlot(NEW_TAKE);
     if (this.mode === 'edit' && !this.playingAlong) this.goToBar(bar);
     else this.follow?.goTo(bar);
     this.record();
@@ -1237,22 +1242,27 @@ export class PiecePage extends LitElement {
 
   // ── the side panels: one at a time ──────────────────────────────────────
 
-  private openPanel(which: 'edit' | 'mix' | 'recording' | 'save' | 'keys' | 'performances' | null) {
-    // The mix is the player's, which Follow has too, and the performances are Follow's; the other panels are the score's.
-    if (which && which !== 'mix' && which !== 'recording' && which !== 'performances') this.setMode('edit');
+  private openPanel(which: 'edit' | 'play' | 'recording' | 'save' | 'keys' | null) {
+    // What plays is the player's, which Follow has too; the other panels are the score's.
+    if (which && which !== 'play' && which !== 'recording') this.setMode('edit');
     // The inspector gives way to a side panel; the lyrics are in the left column, and stay.
     this.editor?.closeInspector();
     this.keysOpen = which === 'keys';
     this.saveOpen = which === 'save';
     this.editOpen = which === 'edit';
-    this.mixOpen = which === 'mix';
+    this.playOpen = which === 'play';
     this.recordingsOpen = which === 'recording';
-    this.performancesOpen = which === 'performances';
   }
   /** What was played stops being the page's once the library, or this browser, has it. */
   private async onPerformance(performance: PlayedPerformance) {
     const { follow } = this, keeping = keepPerformance(this.client, performance);
     this.keeping.set(performance.id, keeping);
+    if (this.pieceId === performance.where.piece) {
+      const { id, file, seconds, playedAt } = performance, take: Take = { id, file, duration_s: seconds, played_at: playedAt, expires_at: null };
+      this.fresh = [take, ...this.fresh];
+      // What was just played is what the button plays next, unless another has been begun or something else chosen.
+      if (this.loaded === NEW_TAKE && this.followSettings.mode !== 'microphone') void this.loadSlot(id, take);
+    }
     const kept = await keeping;
     this.keeping.delete(performance.id);
     follow?.takeKept(performance.id, kept);
@@ -1265,9 +1275,11 @@ export class PiecePage extends LitElement {
   }
   private readonly keeping = new Map<string, Promise<unknown>>();
   private async onDeleted(id: string) {
+    if (this.loaded === id) void this.loadSlot(NEW_TAKE);
+    this.fresh = this.fresh.filter(t => t.id !== id);
     await this.keeping.get(id);
     try { await discardPerformance(this.client, id); }
-    catch { this.showNotice('The library could not be reached, so your take is still there. Delete it under Recordings.', 'warning'); }
+    catch { this.showNotice('The library could not be reached, so your take is still there. Delete it beside the footer’s button.', 'warning'); }
     this.performed++;
   }
   // ── the lyrics in the left column ───────────────────────────────────────
@@ -1360,24 +1372,86 @@ export class PiecePage extends LitElement {
     panel.showPlace({ ordinal: head.ordinal, onset: onsetOf(head.offset) }, false);
   };
 
-  /** A pick in the Recordings panel plays from there; the panel stays open, since what you mix depends on it. */
-  private async chooseSource(id: string) {
-    await this.player?.selectSource(id);
+  // ── what the footer's button does next ─────────────────────────────────
+
+  /** Load a take to be, the synth, a recording or a take. Nothing starts. */
+  private async loadSlot(id: string, take?: Take) {
+    const turn = ++this.loadTurn, doc = this.doc?.mnxJson, { player } = this;
+    if (!player || !doc) return;
+    player.pause();
+    if (take) {
+      const source = await takeSource(this.client, take, doc, this.cents);
+      if (turn !== this.loadTurn) return;
+      // The one before stays until this one is what the player has.
+      this.takeSources = [...this.takeSources.filter(t => t.id !== id), source];
+      await this.updateComplete; await player.updateComplete;
+      if (turn !== this.loadTurn) return;
+      this.takeSynth = false;
+      this.loaded = id;
+      await player.selectSource(id);
+      if (turn !== this.loadTurn) return;
+      // Play can be pressed while it loads, and is not taken back by going to the beginning.
+      const wanted = player.playback?.wantsPlayback;
+      player.toStart();
+      if (wanted) void player.play();
+      this.takeSources = [source];
+      return;
+    }
+    this.loaded = id;
+    await player.selectSource(id === NEW_TAKE ? SYNTH : id);
+    if (turn === this.loadTurn && this.takeSources.length) this.takeSources = [];
+  }
+  /** The bars have changed: the take loaded goes with them where it still does. */
+  private async rereadTake() {
+    const held = this.takeSources.find(t => t.id === this.loaded), take = held && { id: held.id, ...(held.media instanceof Blob ? { file: held.media } : {}) }, turn = this.loadTurn;
+    if (!held || !take || !this.doc) return;
+    const again = { ...await takeSource(this.client, { ...take, played_at: '', duration_s: 0, expires_at: null }, this.doc.mnxJson, this.cents), name: held.name };
+    if (turn === this.loadTurn && JSON.stringify(again.syncpoints) !== JSON.stringify(held.syncpoints)) this.takeSources = [again];
+  }
+  /** The player has another source, whoever chose it. */
+  private onSource(id: string) {
+    if (this.takeSources.some(t => t.id === id)) { this.loaded = id; return; }
+    if (id === SYNTH) { if (this.loaded === NEW_TAKE) return; this.loaded = SYNTH; this.listening = null; }
+    else this.loaded = this.listening = this.chosenRecordingId = id;
+    this.schedulePrefs();
+  }
+  /** The tuning of the original played along with. */
+  private get cents() { return (this.recordings.find(r => r.id === this.chosenRecordingId) ?? this.recordings[0])?.tuningCents ?? 0; }
+  private heldRecordings: { from: readonly unknown[]; all: readonly RecordingSource[] } | null = null;
+  /** What the player can have: a new list only when there is something new in it. */
+  private get playerRecordings(): readonly RecordingSource[] {
+    const from = [this.recordings, this.takeSources] as const, held = this.heldRecordings;
+    if (held && held.from.every((x, i) => x === from[i])) return held.all;
+    const all = [...this.recordings, ...this.takeSources];
+    this.heldRecordings = { from, all };
+    return all;
+  }
+  /** What sounds: the synth when it is what is loaded, or when it is to play along. */
+  private get sounding(): MixLayers {
+    const take = this.takeSources.some(t => t.id === this.loaded);
+    return { ...this.layers, synth: take ? this.takeSynth : !this.selectedRecordingId || this.layers.synth };
   }
   private setLayers(layers: MixLayers) {
-    this.layers = layers;
+    const { synth } = this.layers;
+    if (this.takeSources.some(t => t.id === this.loaded)) this.takeSynth = layers.synth;
+    this.layers = this.selectedRecordingId ? layers : { ...layers, synth };
     this.schedulePrefs();
   }
-  /** The recording layer on (its chosen recording leads) or off (the synth leads). */
-  private toggleRecording(on: boolean) {
-    const chosen = this.recordings.find(r => r.id === this.chosenRecordingId) ?? this.recordings[0];
-    void this.chooseSource(on && chosen ? chosen.id : 'synth');
+  private deleteTake(id: string) {
+    // The one that has just stopped can be had back.
+    if (this.follow?.over?.performance?.id === id) this.follow.deleteTake();
+    else void this.onDeleted(id);
   }
-  /** Which recording the layer plays; playing, the switch is made now. */
-  private chooseRecording(id: string) {
-    this.chosenRecordingId = id;
-    this.schedulePrefs();
-    if (this.selectedRecordingId && this.selectedRecordingId !== id) void this.chooseSource(id);
+  /** The name beside the button, and what it is. */
+  private loadedSlot() {
+    const take = [...this.takeSources].reverse().find(t => t.id === this.loaded), original = this.recordings.find(r => r.id === this.loaded), { tick } = this.followSettings;
+    const { synth, click } = this.sounding, along = [(take || original) && synth ? 'synth' : '', click ? 'click' : ''].filter(Boolean).join(' and ');
+    const record = this.loaded === NEW_TAKE;
+    return {
+      name: this.finishing ? 'Your take' : record ? 'New take' : take?.name ?? original?.name ?? 'Synth',
+      detail: this.finishing ? 'Finishing…' : record ? (tick ? 'Records you, tick on' : 'Records you') : along ? `with ${along}` : take ? 'You' : original ? (original.kind === 'youtube' ? 'YouTube' : 'Recording') : 'From the tab',
+      record, open: this.playOpen, busy: this.finishing && record,
+    };
   }
   /** The editor on one recording, read fresh so its revision is current. */
   private async editRecording(id: string) {
@@ -1414,8 +1488,9 @@ export class PiecePage extends LitElement {
     this.prefsRead = true;
     this.restoreLyrics();
     const playing = stored.source && this.recordings.some(r => r.id === stored.source) ? stored.source : undefined;
-    // Stored before the layers: a recording that played, played alone.
-    this.layers = stored.layers ?? { ...DEFAULT_LAYERS, synth: !playing };
+    // Where the synth was what played, `synth` said so, and not that it plays along.
+    this.layers = { ...(stored.layers ?? DEFAULT_LAYERS), synth: !!playing && !!stored.layers?.synth };
+    this.listening = playing ?? null;
     this.chosenRecordingId = [stored.chosen, playing].find(id => id && this.recordings.some(r => r.id === id)) ?? null;
     if (stored.parts && stored.parts.count === partCount) {
       this.hiddenParts = stored.parts.hidden;
@@ -1435,7 +1510,7 @@ export class PiecePage extends LitElement {
     if (!id || id === 'synth' || !this.recordings.some(r => r.id === id)) return;
     await this.updateComplete;
     await this.player?.updateComplete;
-    if (generation !== this.generation) return;
+    if (generation !== this.generation || this.loadTurn !== this.openingTurn) return;
     await this.player?.selectSource(id);
     // Selecting carries the intent to play — that is what makes switching source
     // mid-piece continue — so opening a piece pauses after the handoff. A piece
@@ -1445,8 +1520,8 @@ export class PiecePage extends LitElement {
   private currentPrefs(): PiecePreferences {
     const touched = this.hiddenParts.length > 0 || Object.keys(this.partMix).length > 0;
     return {
-      ...(this.selectedRecordingId ? { source: this.selectedRecordingId } : {}),
-      ...(this.chosenRecordingId && this.chosenRecordingId !== this.selectedRecordingId ? { chosen: this.chosenRecordingId } : {}),
+      ...(this.listening ? { source: this.listening } : {}),
+      ...(this.chosenRecordingId && this.chosenRecordingId !== this.listening ? { chosen: this.chosenRecordingId } : {}),
       layers: this.layers,
       ...(this.videoDividerPercent !== null ? { videoDividerPercent: this.videoDividerPercent } : {}),
       ...(this.lyricsChoice !== null ? { lyrics: this.lyricsChoice } : {}),
@@ -1520,12 +1595,9 @@ export class PiecePage extends LitElement {
     this.heading = title;
     const artist = this.doc ? (fromDocument ? documentArtist(this.doc.mnxJson) ?? sidecar('artist') : this.tag('artist') ?? documentArtist(this.doc.mnxJson)) ?? '' : '';
     const chip = this.save ? saveChip(this.save, this.now) : null;
-    const routing = this.mixOpen && this.doc ? this.hostRouting(this.doc) : null;
+    const routing = this.playOpen && this.doc ? this.hostRouting(this.doc) : null;
     const following = this.mode === 'follow' && !!this.doc;
-    const activeId = this.selectedRecordingId ?? 'synth';
     const activeRecording = this.snapshot?.recordings.find(r => r.id === this.selectedRecordingId);
-    // What the tray's Mix field names: what plays.
-    const mixLabel = activeRecording?.name ?? 'Synth';
     const playable = this.snapshot?.recordings.filter(r => this.recordings.some(s => s.id === r.id)) ?? [];
     return html`
       <mnx-score-frame
@@ -1568,11 +1640,6 @@ export class PiecePage extends LitElement {
                 html`<button type="button" title=${title} aria-pressed=${this.mode === mode} @click=${(e: MouseEvent) => { this.setMode(mode); if (e.detail) (e.currentTarget as HTMLElement).blur(); }}>${word}</button>`)}
             </span>
             <span slot="actions" class="rule" aria-hidden="true"></span>
-            ${this.snapshot
-              ? html`<button slot="actions" class="icon keys" type="button" aria-label="Recordings" title="Recordings: the original, and your takes" aria-pressed=${this.performancesOpen || this.recordingsOpen} @click=${() => this.openPanel(this.performancesOpen || this.recordingsOpen ? null : 'performances')}>
-                  ${performancesGlyph}
-                </button>`
-              : nothing}
             ${this.save && !this.playOnly
               ? html`<button slot="actions" class="icon keys" type="button" aria-label="Keys" title="Keys" aria-pressed=${this.keysOpen} @click=${() => this.openPanel(this.keysOpen ? null : 'keys')}>
                   ${keysGlyph}
@@ -1620,7 +1687,7 @@ export class PiecePage extends LitElement {
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
         ${following ? html`<mnx-play-along slot="cover" .session=${this.follow}></mnx-play-along>` : nothing}
-        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .session=${this.follow}></mnx-follow-panel>` : nothing}
+        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .hostPlays=${true} .session=${this.follow}></mnx-follow-panel>` : nothing}
         <div class="editor-overlay"></div>
         <mnx-document-viewer
           ?hidden=${!this.doc}
@@ -1639,37 +1706,29 @@ export class PiecePage extends LitElement {
           .hiddenParts=${this.hiddenParts}
           @render-scale=${(e: CustomEvent<RenderScale>) => (this.effectiveStaffSp = e.detail.staffSp)}
         ></mnx-document-viewer>
-        <mnx-player slot="player" .recordable=${true} @record=${() => this.record()} .recordings=${this.recordings} .syncWarningsInPanel=${true}
-          .mixer=${this.doc ? { label: mixLabel, open: this.mixOpen } : null}
-          .layers=${this.layers} .recordingChoice=${this.chosenRecordingId}
-          @layers-change=${(e: CustomEvent<MixLayers>) => this.setLayers(e.detail)}
-          @mixer-toggle=${() => this.openPanel(this.mixOpen ? null : 'mix')}
+        <mnx-player slot="player" .loaded=${this.doc ? this.loadedSlot() : null} @record=${() => this.record()} .recordings=${this.playerRecordings} .syncWarningsInPanel=${true}
+          .layers=${this.sounding} .recordingChoice=${this.chosenRecordingId}
+          @loaded-toggle=${() => this.openPanel(this.playOpen ? null : 'play')} @loaded-start=${() => (this.playOpen = false)}
           @volume-changed=${(e: CustomEvent<{ volume: number }>) => (this.masterVolume = e.detail.volume)}
           .partMix=${this.partMix} .sampleRate=${soundRate(this.sound)} .auditionNotes=${this.auditionNotes} .sourceControl=${false}
-          .syncEditable=${!!this.snapshot && !following && !this.playingAlong} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
+          .syncEditable=${!!this.snapshot && !!activeRecording && !following && !this.playingAlong} @sync-edit=${this.onSyncEdit} @sync-refresh=${this.onSyncEdit}
           @playback-position=${(e: CustomEvent<{ sourceId?: string; kind?: string; syncWarning?: string }>) => {
             const { sourceId, kind, syncWarning } = e.detail;
             if (kind !== this.playbackKind) this.playbackKind = kind;
             if (this.recordingWarning?.id === sourceId && this.recordingWarning?.message === syncWarning) return;
             this.recordingWarning = sourceId && syncWarning ? { id: sourceId, message: syncWarning } : null;
           }}
-          @source-selected=${(e: CustomEvent<{ id: string }>) => {
-            this.selectedRecordingId = e.detail.id === 'synth' ? null : e.detail.id;
-            if (e.detail.id !== 'synth') this.chosenRecordingId = e.detail.id;
-            this.schedulePrefs();
-          }}>
+          @source-selected=${(e: CustomEvent<{ id: string }>) => this.onSource(e.detail.id)}>
         </mnx-player>
         ${this.recordingsOpen && this.snapshot && this.doc ? keyed(this.addingRecording ? 'new' : this.editingRecordingId, html`<mnx-studio-recordings slot="side" .syncWarning=${!this.addingRecording && this.recordingWarning?.id === this.editingRecordingId ? this.recordingWarning.message : ''} .recordingId=${this.addingRecording ? null : this.editingRecordingId} .client=${this.client} .snapshot=${this.snapshot} .document=${this.doc}
           @recordings-changed=${async (e: CustomEvent<LibrarySnapshot>) => { this.player?.pause(); if (this.snapshot?.piece.canonical_rendition_id !== e.detail.piece.canonical_rendition_id) { await this.load(); return; } this.snapshot = { ...e.detail, tags: this.snapshot?.tags ?? [] }; this.setRecordings(e.detail); }}
-          @recording-saved=${async (e: CustomEvent<{ id: string }>) => { if (!this.snapshot?.recordings.some(r => r.id === e.detail.id)) return; this.addingRecording = false; this.editingRecordingId = e.detail.id; this.selectedRecordingId = e.detail.id; await this.updateComplete; await this.player?.updateComplete; await this.player?.selectSource(e.detail.id); }}
+          @recording-saved=${async (e: CustomEvent<{ id: string }>) => { if (!this.snapshot?.recordings.some(r => r.id === e.detail.id)) return; this.addingRecording = false; this.editingRecordingId = e.detail.id; await this.updateComplete; await this.player?.updateComplete; await this.loadSlot(e.detail.id); }}
           @recording-deleted=${() => {
-            // Back to the list; playback falls back to Synth only when the deleted recording was playing.
-            const wasPlaying = this.editingRecordingId !== null && this.editingRecordingId === this.selectedRecordingId;
-            this.addingRecording = false; this.editingRecordingId = null; this.openPanel('performances');
-            if (wasPlaying) { this.selectedRecordingId = null; void this.player?.selectSource('synth'); }
+            // Back to the list. Where the one deleted was loaded, the player has gone back to the synth by itself.
+            this.addingRecording = false; this.editingRecordingId = null; this.openPanel('play');
             if (!this.recordings.some(r => r.id === this.chosenRecordingId)) this.chosenRecordingId = null;
           }}
-          @back=${() => this.openPanel('performances')}
+          @back=${() => this.openPanel('play')}
           @close=${() => (this.recordingsOpen = false)}></mnx-studio-recordings>`) : nothing}
         ${this.editOpen && this.doc
           ? html`<mnx-studio-edit-piece slot="side"
@@ -1706,18 +1765,6 @@ export class PiecePage extends LitElement {
               @lyric-editor-target=${(e: CustomEvent<LyricTargetDetail>) => void this.retargetLyrics(e.detail)}
               @lyric-editor-close=${() => (this.lyricsOpen = false)}></mnx-lyric-text-editor>`)
           : nothing}
-        ${this.performancesOpen && this.doc
-          ? html`<div slot="side" class="recordings-panel" role="group" aria-label="Recordings">
-              <header><b>Recordings</b><button type="button" aria-label="Close recordings" @click=${() => (this.performancesOpen = false)}>✕</button></header>
-              <mnx-studio-originals .recordings=${playable} .document=${this.doc} .activeId=${activeId} .chosenId=${this.chosenRecordingId} .layers=${this.layers}
-                .syncWarning=${this.recordingWarning?.id === activeId ? this.recordingWarning.message : ''} .canAdd=${!!this.snapshot} .scoreShape=${this.scoreShape}
-                @recording-choose=${(e: CustomEvent<{ id: string }>) => this.chooseRecording(e.detail.id)}
-                @recording-edit=${(e: CustomEvent<{ id: string }>) => void this.editRecording(e.detail.id)}
-                @recording-add=${() => this.addRecording()}></mnx-studio-originals>
-              <mnx-studio-performances .client=${this.client} .pieceId=${this.pieceId} .latest=${this.performed}
-              .document=${this.doc.mnxJson} .recordings=${[...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }))}></mnx-studio-performances>
-            </div>`
-          : nothing}
         ${this.keysOpen && this.editor
           ? html`<mnx-studio-keys slot="side"
               .groups=${this.editor.keys()}
@@ -1744,13 +1791,19 @@ export class PiecePage extends LitElement {
               @discard-mine=${() => void this.discardMine()}
               @close=${() => (this.saveOpen = false)}></mnx-studio-save>`
           : nothing}
-        ${this.mixOpen && this.doc
-          ? html`<mnx-studio-mix slot="side"
+        ${this.playOpen && this.doc
+          ? html`<mnx-studio-play-panel slot="side"
+              .client=${this.snapshot ? this.client : null}
+              .pieceId=${this.pieceId}
               .recordings=${playable}
               .document=${this.doc}
-              .activeId=${activeId}
-              .chosenId=${this.chosenRecordingId}
-              .layers=${this.layers}
+              .loaded=${this.loaded}
+              .layers=${this.sounding}
+              .tick=${this.followSettings.tick}
+              .syncWarning=${this.recordingWarning && this.recordingWarning.id === this.selectedRecordingId ? this.recordingWarning.message : ''}
+              .scoreShape=${this.scoreShape}
+              .fresh=${this.fresh} .latest=${this.performed} .undoable=${this.follow?.over?.performance?.id ?? null}
+              .originals=${[...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }))}
               .parts=${this.instrumentParts(this.doc)}
               .routing=${routing?.parts ?? []}
               .routingNotes=${routing?.diagnostics ?? []}
@@ -1760,15 +1813,18 @@ export class PiecePage extends LitElement {
               .master=${this.masterVolume}
               .sound=${this.sound}
               .auditionNotes=${this.auditionNotes}
-              @recording-toggle=${(e: CustomEvent<{ on: boolean }>) => this.toggleRecording(e.detail.on)}
-              @recordings-open=${() => this.openPanel('performances')}
+              @load=${(e: CustomEvent<{ id: string; take?: Take }>) => { if (e.detail.id !== this.loaded) void this.loadSlot(e.detail.id, e.detail.take); }}
+              @take-delete=${(e: CustomEvent<{ id: string }>) => this.deleteTake(e.detail.id)}
+              @recording-edit=${(e: CustomEvent<{ id: string }>) => void this.editRecording(e.detail.id)}
+              @recording-add=${() => this.addRecording()}
+              @tick-change=${(e: CustomEvent<boolean>) => this.changeFollow({ ...this.followSettings, tick: e.detail })}
               @layers-change=${(e: CustomEvent<MixLayers>) => this.setLayers(e.detail)}
               @hidden-change=${(e: CustomEvent<number[]>) => this.setParts(e.detail, this.partMix)}
               @mix-change=${(e: CustomEvent<PartMix>) => this.setParts(this.hiddenParts, e.detail)}
               @master-change=${(e: CustomEvent<number>) => this.player?.setMasterVolume(e.detail)}
               @sound-change=${(e: CustomEvent<'full' | 'light'>) => { this.sound = e.detail; write(SOUND_KEY, this.sound === 'light' ? 'light' : null); }}
               @audition-change=${(e: CustomEvent<boolean>) => { this.auditionNotes = e.detail; write(AUDITION_KEY, e.detail ? null : 'off'); }}
-              @close=${() => (this.mixOpen = false)}></mnx-studio-mix>`
+              @close=${() => (this.playOpen = false)}></mnx-studio-play-panel>`
           : nothing}
       </mnx-score-frame>
     `;
