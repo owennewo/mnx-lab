@@ -1,8 +1,9 @@
 // Stars for a take (src/follow/assessment.ts; docs/play-along.md, Stars), on a made-up tune whose player and listener are known.
 import { describe, expect, it } from 'vitest';
-import { assess, syncLines, type Original, type Stretch } from '../../src/follow/assessment.ts';
+import { assess, stretchesOf, syncLines, type Original, type Stretch } from '../../src/follow/assessment.ts';
 import type { FollowScore, HeardNote, NoteResult } from '../../src/follow/contract.ts';
 import { earsFor, packNotes, unpackNotes } from '../../src/follow/ears.ts';
+import { PerformanceRecorder, type PerformanceLog } from '../../src/follow/performanceLog.ts';
 
 const BARS = 24, score: FollowScore = { notes: Array.from({ length: BARS * 4 }, (_, i) => ({ id: `n${i}`, beat: i, duration: 1, midi: 50 + (i * 5) % 12 })),
   bars: Array.from({ length: BARS }, (_, i) => ({ from: i * 4, to: i * 4 + 4 })), end: BARS * 4, tempo: [{ beat: 0, scale: 1 }] };
@@ -71,6 +72,20 @@ describe('stars for steadiness', () => {
     expect(stars(take(all), original(all, waver))[1]).toBe(5);
     expect(stars(take(all, bar => waver(bar + 1)), original(all, waver))[1]).toBeLessThan(5);
   });
+});
+it('judges a saved take by the sound\'s own clock, not the page\'s, which slips when the computer is busy', () => {
+  const at = clock(steady), log = new PerformanceRecorder({}, '', 0), slipped = (t: number) => t + 3 * Math.sin(t / 8);
+  log.start({ score, from: 0, bpm: 120 }, 0);
+  for (let i = 0, until = 0.05; until < at.at(-1)!; until += 0.05) {
+    const heard: HeardNote[] = [];
+    while (at[i]! < until && i < score.notes.length) heard.push({ midi: score.notes[i]!.midi, time: at[i++]! });
+    log.hear(50, slipped(until), heard.map(n => ({ ...n, time: slipped(n.time) })));
+    log.sounded(0, until, heard);
+  }
+  const saved = JSON.parse(log.finish([])) as PerformanceLog, older = { ...saved, starts: saved.starts.map(({ sounded: _, ...s }) => s) };
+  const given = (l: PerformanceLog) => { const { notes, steadiness } = assess(stretchesOf(l), original(all)); return [notes?.stars, steadiness?.stars]; };
+  expect(given(saved)).toEqual([5, 5]);
+  expect(given(older)[1]).toBeLessThan(4);
 });
 it('puts a sync on the beats, and passes over what goes backwards', () => {
   const point = (bar: number, seconds: number, offset = 0) => ({ bar, seconds, offset });

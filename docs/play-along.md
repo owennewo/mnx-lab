@@ -211,6 +211,8 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
 - **The log is inside it** (`PerformanceLog`, in a block other players pass over): each start with its score, bar and tempo, every note heard and when the follower
   was told, how the two clocks moved, and where the cursor was. The notes the follower was given are there in full, because the page can hold edits
   that no saved version has. `hearAgain` gives a follower the same steps: the one that was there then (`where.build`) says exactly the same again.
+  The notes are there twice, by the page's clock as the follower was given them (`steps`) and by the sound's own (`sounded`). The stars, and whether a take is long
+  enough to keep, go by the second: the page's clock slips by seconds when the computer cannot listen as fast as they play, and even playing then looked uneven.
 - **On its way**: put in this browser first (`PerformanceOutbox`) and taken out once the library has it; what could not be sent goes when studio
   next opens. It is kept when listening stops, so closing the page while still listening loses it. The sound stops being kept at 60 MB, about half an hour.
 - **In the library**: the `performances` table and `performances/<owner>/<id>` in R2. Unlike a recording, the file belongs to one row and is really deleted with
