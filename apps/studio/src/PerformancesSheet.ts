@@ -67,6 +67,7 @@ export class PerformancesSheet extends LitElement {
 
   protected updated(changed: PropertyValues<this>) {
     if (changed.has('document')) void this.readBars();
+    if (changed.has('pieceId')) this.scored = new Map();
     if (changed.has('pieceId') || changed.has('latest')) void this.load();
     else if (changed.has('recordings') || (changed as Map<PropertyKey, unknown>).has('bars')) void this.score();
   }
@@ -85,7 +86,6 @@ export class PerformancesSheet extends LitElement {
     const turn = ++this.turn, { Assessor } = await import('./assessments.ts');
     if (turn !== this.turn || !this.isConnected) return;
     const assessor = this.assessor = new Assessor(this.client, this.pieceId), mine = () => this.assessor === assessor;
-    this.scored = new Map();
     try {
       await assessor.assess(this.performances.map(p => p.id), this.recordings, this.bars, {
         working: what => { if (mine()) this.working = what; },
@@ -125,7 +125,7 @@ export class PerformancesSheet extends LitElement {
         ${first && last ? row('Played', first === last ? `Bar ${first}` : `Bars ${first} to ${last}`) : nothing}
         ${row('Notes heard', `${m.found} of ${m.due} (${percent(m.found / m.due)}). ${notes?.approximate !== false ? `About ${percent(m.expected)} is usual for good playing.` : `In the original, ${percent(m.expected)}.`}`)}
         ${row('Wrong notes', `About ${percent(m.wrong)} of what was heard`)}
-        ${row('Precision', `${percent(m.precision)} of what was heard is written there. The rest includes overtones and notes heard twice.`)}
+        ${row('Precision', `${percent(m.precision)} of what was heard is written there.${m.precision < 0.95 ? ' The rest includes overtones and notes heard twice.' : ''}`)}
         ${m.timing === null ? nothing : row('Timing', `Usually ${Math.round(m.timing * 1000)} ms from your own beat`)}
         ${m.bpm === null ? nothing : row('Tempo', `${Math.round(m.bpm)} bpm, aiming for ${Math.round(m.target)}`)}
         ${m.steady === null ? nothing : row('Steady bars', `${percent(m.steady)} of ${m.timed}`)}

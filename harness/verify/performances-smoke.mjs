@@ -19,10 +19,24 @@ const library = await startLocalLibrary();
 const { origin, session } = library;
 const bytes = new Uint8Array(await fs.readFile(new URL('../../converters/fixtures/Sun-did-glide.gp', import.meta.url)));
 const sha256 = Buffer.from(await crypto.subtle.digest('SHA-256', bytes)).toString('hex');
-const manifest = { expected_revision: null, source: { kind: 'soundslice', id: 'Played' }, recordings: [], tags: [],
+const manifest = { expected_revision: null, source: { kind: 'soundslice', id: 'Played' }, tags: [],
   renditions: [{ id: 'played-gp', format: 'gp', role: 'export', producer: 'soundslice-cli', producer_version: null, producer_options: null, filename: 'score.gp', sha256, file: 'score' }],
   canonical: { mode: 'initialize', rendition_id: 'played-gp' }, derived_tags: [{ dimension: 'title', value: 'Sun did glide', source_ref: 'sidecar' }] };
-const form = new FormData(); form.set('manifest', JSON.stringify(manifest)); form.set('score', new Blob([bytes]), 'score.gp');
+// The original recording is the synth too, with its sync: a bar's start, in seconds, for each bar.
+const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false } });
+const [{ compilePerformance }, { performanceToStream }, { hostSetup }, { makeTimeline }] = await Promise.all(['audio/performance', 'audio/contractStream', 'audio/hostSetup', 'playalong/timeline'].map(name => vite.ssrLoadModule(`/src/${name}.ts`)));
+await vite.close();
+const score = JSON.parse(await fs.readFile(new URL('../../converters/fixtures/Sun-did-glide.mnx.json', import.meta.url), 'utf8')), compiled = compilePerformance(score), routed = hostSetup(compiled.performance, score);
+const played = seconds => {
+  const { audio: [left, right] } = render({ setup: routed.setup, notes: performanceToStream(compiled.performance, { partOf: routed.partOf, document: score }).notes.filter(n => n.at < seconds - 1), seconds, rate: 48000 });
+  return Int16Array.from(left, (v, i) => Math.max(-1, Math.min(1, v + right[i])) * 32000);
+};
+const original = played(40), wav = Buffer.alloc(44 + original.length * 2), { timeline } = makeTimeline(score, compiled.performance);
+wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(48000, 24); wav.writeUInt32LE(96000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(original.length * 2, 40);
+Buffer.from(original.buffer).copy(wav, 44);
+manifest.recordings = [{ id: 'the-original', kind: 'audio', source_id: '1', name: 'Original', mime: 'audio/wav', external_id: null, duration_s: 40, file: 'sound', sha256: Buffer.from(await crypto.subtle.digest('SHA-256', wav)).toString('hex'),
+  syncpoints: timeline.bars.map((b, i) => [i, b.from * 60 / timeline.bpm]).filter(([, at]) => at < 39) }];
+const form = new FormData(); form.set('sound', new Blob([wav]), 'sound.wav'); form.set('manifest', JSON.stringify(manifest)); form.set('score', new Blob([bytes]), 'score.gp');
 const stored = await fetch(`${origin}/api/library/ingest`, { method: 'POST', headers: { Authorization: `Bearer ${library.writeToken}`, 'Cf-Access-Jwt-Assertion': session.machine }, body: form });
 assert.equal(stored.status, 200);
 const id = (await stored.json()).snapshot.piece.id;
@@ -44,12 +58,7 @@ try {
   const shot = async name => { if (!process.env.SHOTS) return; const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
 
   // ── the player: the piece's own score, played by the synth ────────────────
-  const vite = await createServer({ configFile: false, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, ws: false } });
-  const [{ compilePerformance }, { performanceToStream }, { hostSetup }] = await Promise.all(['performance', 'contractStream', 'hostSetup'].map(name => vite.ssrLoadModule(`/src/audio/${name}.ts`)));
-  await vite.close();
-  const score = JSON.parse(await fs.readFile(new URL('../../converters/fixtures/Sun-did-glide.mnx.json', import.meta.url), 'utf8')), compiled = compilePerformance(score), routed = hostSetup(compiled.performance, score);
-  const { audio: [left, right] } = render({ setup: routed.setup, notes: performanceToStream(compiled.performance, { partOf: routed.partOf, document: score }).notes.filter(n => n.at < 13), seconds: 14, rate: 48000 });
-  const pcm = Int16Array.from(left, (v, i) => Math.max(-1, Math.min(1, v + right[i])) * 32000);
+  const pcm = played(14);
   await c.send('Page.addScriptToEvaluateOnNewDocument', { source: `
     localStorage.getItem('mnx-studio.mode') ?? localStorage.setItem('mnx-studio.mode', 'follow');
     let hub, wire;
@@ -87,6 +96,13 @@ try {
   await wait(`/Performance saved/.test(${piece}.querySelector('.toast')?.textContent ?? '')`);
   await c.evaluate(`${piece}.querySelector('button[aria-label=Performances]').click()`);
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1 && !!${follow}`);
+  // Judged by the original, which the page listens to first and the library then remembers. The synth is the original's equal.
+  const labels = `[...${sheet}.renderRoot.querySelectorAll('.stars svg')].map(s => s.getAttribute('aria-label')).join('; ')`;
+  await wait(`${labels} === 'Notes: 5 out of 5 stars; Steadiness: 5 out of 5 stars'`);
+  await c.evaluate(`${sheet}.renderRoot.querySelector('summary').click()`);
+  assert.match(await c.evaluate(`${sheet}.renderRoot.querySelector('dl').textContent`), /In the original, \d+%/);
+  const known = await c.evaluate(`fetch('/api/library/recordings/the-original/notes').then(r => r.json()).then(r => JSON.stringify([r.heard.ears, r.heard.notes.length > 60]))`);
+  assert.equal(known, '["1",true]');
   await shot('performances');
   const sound = `${sheet}.renderRoot.querySelector('audio')`;
   await c.evaluate(`Object.assign(${sound}, { preload: 'auto' }).load()`);

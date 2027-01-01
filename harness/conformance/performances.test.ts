@@ -1,7 +1,7 @@
 // What is played with the microphone in Follow, kept (docs/play-along.md): its file, the log in it, the library's
 // side and the way there. The page itself is performances-smoke's to test.
 import { describe, expect, it } from 'vitest';
-import { FlacWriter, fromSixteen, readNote, readSamples, toSixteen } from '../../src/audio/flac.ts';
+import { FlacWriter, fromSixteen, noteSize, readNote, readSamples, toSixteen } from '../../src/audio/flac.ts';
 import type { FollowScore, HeardNote } from '../../src/follow/contract.ts';
 import { PerformanceRecorder, exact, hearAgain, inFile, type PerformanceLog } from '../../src/follow/performanceLog.ts';
 import { TrackingFollower } from '../../src/follow/trackingFollower.ts';
@@ -27,6 +27,8 @@ describe('the file', () => {
       const writer = new FlacWriter(44100);
       for (let i = 0; i < sound.length; i += 512) writer.push(sound.subarray(i, i + 512));
       const file = writer.finish('{"name":"Café"}');
+      expect(noteSize(file.subarray(0, 46)), name).toBe(readNote(file).frames);
+      expect(readNote(file.subarray(0, noteSize(file))).note, name).toBe('{"name":"Café"}');
       expect(readNote(file), name).toMatchObject({ note: '{"name":"Café"}', sampleRate: 44100, samples: sound.length });
       expect(Buffer.compare(Buffer.from(readSamples(file).buffer), Buffer.from(sound.buffer)), name).toBe(0);
       if (name === 'plucked') expect(file.length).toBeLessThan(sound.byteLength * 0.6);
@@ -118,6 +120,23 @@ describe('the library', () => {
     expect(await (await ask(`/ingest/studio/performances/${id}`, operator, machine)).text()).toBe('fLaC and so on');
     expect((await ask(`/performances/${id}`, { method: 'DELETE', body: '{}' })).status).toBe(204);
     expect([await list(), (await bucket.list()).objects]).toEqual([[], []]);
+  });
+  it('remembers what was heard in a recording, for its owner, as long as it has the recording', async () => {
+    const { db, ask, other, machine } = await setUp(), json = { 'Content-Type': 'application/json' };
+    await db.prepare("INSERT INTO recordings (id,piece_id,kind,syncpoints,provenance,created_at,updated_at) VALUES ('r','piece','youtube','[[0,0],[1,2]]','{\"tuningCents\":52}','','')").run();
+    const put = (body: unknown, as?: string) => ask('/recordings/r/notes', { method: 'PUT', body: JSON.stringify(body), headers: json }, as);
+    const read = async () => (await (await ask('/recordings/r/notes')).json() as { heard: unknown }).heard;
+    expect(await read()).toBeNull();
+    const operator = { headers: { Authorization: 'Bearer write' } };
+    expect(await (await ask('/ingest/studio/originals', operator, machine)).json()).toMatchObject({ originals: [{ id: 'r', ears: null, cents: 52 }] });
+    expect((await ask('/ingest/studio/originals/r', { method: 'PUT', body: '{"ears":"1+52","notes":[0,60]}', headers: { ...operator.headers, ...json } }, machine)).status).toBe(200);
+    expect(await read()).toEqual({ ears: '1+52', notes: [0, 60] });
+    expect((await put({ ears: '2', notes: [10, 61, 20, 62] })).status).toBe(200);
+    expect(await read()).toEqual({ ears: '2', notes: [10, 61, 20, 62] });
+    for (const bad of [{ ears: '1', notes: [1] }, { ears: '1', notes: [1.5, 60] }, { ears: 'x', notes: [] }]) expect((await put(bad)).status).toBe(400);
+    expect([(await put({ ears: '1', notes: [] }, other)).status, (await ask('/recordings/r/notes', {}, other)).status]).toEqual([404, 404]);
+    await db.prepare("DELETE FROM recordings WHERE id='r'").run();
+    expect(await db.prepare('SELECT COUNT(*) AS n FROM recording_notes').first('n')).toBe(0);
   });
   it('refuses what is not a performance', async () => {
     const { ask, send } = await setUp();
