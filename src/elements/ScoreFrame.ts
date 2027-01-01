@@ -300,8 +300,12 @@ export class ScoreFrame extends LitElement {
       .cover[hidden] { display: none; }
       ::slotted([slot='cover']) { position: absolute; inset: 0; }
       .workspace { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
-      .video-pane { display: flex; flex-direction: column; flex: none; width: var(--video-width); min-width: 200px; overflow: auto; }
+      .video-pane { display: flex; flex-direction: column; flex: none; width: var(--video-width); min-width: 200px; overflow: clip; }
       .video-surface { width: 100%; height: var(--video-height); flex: 0 1 var(--video-height); min-height: 200px; }
+      /* What is under the video scrolls by itself. If the whole column scrolled, a scrollbar drawn over
+         its content would lie over the video, which then counts as covered and will not play. */
+      .video-under { display: flex; flex-direction: column; flex: 1 0 auto; max-height: calc(100% - 200px); overflow: auto; }
+      .lyrics-alone .video-under { max-height: 100%; }
       .video-controls { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px; flex: none; }
       .video-controls .btn { white-space: normal; }
       .youtube-notice, .youtube-error { padding: 12px; overflow-wrap: anywhere; }
@@ -332,8 +336,9 @@ export class ScoreFrame extends LitElement {
          over the score: taking a row of its own would leave no score at all, and
          lying over the whole workspace would stop the video. */
       :host([stacked]) .workspace { flex-direction: column; }
-      :host([stacked]) .video-pane { width: 100%; min-width: 0; overflow: hidden; }
+      :host([stacked]) .video-pane { width: 100%; min-width: 0; }
       :host([stacked]) .video-surface { flex: none; }
+      :host([stacked]) .video-under { flex: none; max-height: none; overflow: visible; }
       :host([stacked]) .youtube-notice { max-height: 112px; overflow: auto; }
       :host([stacked]) .video-divider { display: none; }
       :host([stacked]) ::slotted([slot='lyrics']) {
@@ -1166,13 +1171,15 @@ export class ScoreFrame extends LitElement {
         <aside class=${this.videoOpen ? 'video-pane' : 'video-pane lyrics-alone'} aria-label=${!this.lyricsShown ? 'YouTube video' : this.videoOpen ? 'Video and lyrics' : 'Lyrics'} ?hidden=${!this.videoOpen && (!this.lyricsShown || this.covered)}
           style="--video-width: ${this.videoWidth}px; --video-height: ${this.videoHeight}px">
           <div class="video-surface" ?hidden=${this.player?.playback?.kind !== 'youtube'}></div>
-          ${this.player?.renderYouTubeError() ?? nothing}
-          <div class="video-controls" ?hidden=${!this.videoControls || this.player?.playback?.kind !== 'youtube'}>
-            <button class="btn ghost" @click=${() => this.player?.showYouTubeNotice()}>Terms and privacy</button>
-            <button class="btn ghost" @click=${() => { this.player?.pause(); void this.player?.selectSource('synth'); }}>Close video</button>
+          <div class="video-under">
+            ${this.player?.renderYouTubeError() ?? nothing}
+            <div class="video-controls" ?hidden=${!this.videoControls || this.player?.playback?.kind !== 'youtube'}>
+              <button class="btn ghost" @click=${() => this.player?.showYouTubeNotice()}>Terms and privacy</button>
+              <button class="btn ghost" @click=${() => { this.player?.pause(); void this.player?.selectSource('synth'); }}>Close video</button>
+            </div>
+            ${this.player?.renderYouTubeNotice() ?? nothing}
+            <slot name="lyrics" @slotchange=${this.onLyricsSlot}></slot>
           </div>
-          ${this.player?.renderYouTubeNotice() ?? nothing}
-          <slot name="lyrics" @slotchange=${this.onLyricsSlot}></slot>
         </aside>
         <div class="video-divider" role="separator" tabindex="0" aria-label="Video pane width" aria-orientation="vertical"
           aria-valuemin="200" aria-valuemax=${Math.round(this.videoMaximum)} aria-valuenow=${Math.round(this.videoWidth)}
