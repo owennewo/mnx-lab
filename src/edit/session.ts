@@ -1,5 +1,4 @@
-import { sameContainerIndex } from '../model/noteKeys.ts';
-import { noteKeyAt } from '../model/noteWalk.ts';
+import { containerPath, sameContainerIndex } from '../model/noteKeys.ts';
 import type { ContainerIndex } from '../model/noteKeys.ts';
 // The editor session: intent + (doc, cursor) → cursor move or EditOp.
 // This is stage 2 of the input layer (roadmap/complete/core-editor-input-layer.md)
@@ -148,8 +147,30 @@ const STEPS: Partial<Record<EditorIntent['type'], 1 | -1>> = {
  *  extends it, a range sets the extent. Kept as a doc pointer only. */
 
 
+/** One selected note's or event's place within its voice of its bar. */
+interface KeptMember {
+  eventIndex: number;
+  containerIndex?: ContainerIndex;
+  /** Set at the note rung: which note of a chord. */
+  noteIndex?: number;
+}
+
+/** A selection held across an edit that re-addresses it (`snapshotSelection` → `reselectMoved`). */
+interface KeptSelection {
+  before: SelectionState;
+  anchor: KeptMember;
+  extent: KeptMember;
+  partIndex: number;
+  measureIndex: number;
+  staffIndex: number;
+  voiceIndex: number;
+  sequenceIndex: number;
+}
+
 export class EditorSession {
   private history: EditHistory;
+  /** The selection either side of an edit that kept it (`reselectMoved`), for its undo and redo. */
+  private keptAcross = new WeakMap<EditOp, { before: SelectionState; after: SelectionState }>();
   private grid: PositionGrid;
   private cursorState: EditorCursor;
   private intents: EditorIntent[] = [];
@@ -638,6 +659,7 @@ export class EditorSession {
         this.history.undo();
         if (op?.type === 'pasteSelection' || op?.type === 'cutSelection')
           this.restoreSelection(op.selectionBefore);
+        else if (op && this.keptAcross.has(op)) this.restoreSelection(this.keptAcross.get(op)!.before);
         else this.reindex(true);
         return true;
       }
@@ -647,6 +669,7 @@ export class EditorSession {
         this.history.redo();
         if (op?.type === 'pasteSelection' || op?.type === 'cutSelection')
           this.restoreSelection(op.selectionAfter);
+        else if (op && this.keptAcross.has(op)) this.restoreSelection(this.keptAcross.get(op)!.after);
         else this.reindex(true);
         return true;
       }
@@ -713,26 +736,10 @@ export class EditorSession {
         );
       }
       case 'toggleTriplet': {
+        // Either way the selection stays on the notes it held (wrap and unwrap
+        // both restore it — `reselectMoved`).
         const inside = this.enclosingTuplet();
-        if (inside) {
-          const ordinal = this.performedOrdinal ?? 0;
-          if (!this.handleIntent({ type: 'removeContainer', sequenceIndex: inside.sequenceIndex, eventIndex: inside.eventIndex })) return false;
-          // Land on the first of the freed notes (the owner, 2026-11-08: it "jumps
-          // to a note after the triplet") — a press on it, as a lyric's press lands
-          // on its note; a freed rest is its event's.
-          const first = this.doc.parts?.[inside.partIndex]?.measures?.[inside.measureIndex]?.sequences?.[inside.sequenceIndex]?.content[inside.eventIndex] as MnxEvent | undefined;
-          const note = first?.notes?.[0];
-          if (note) {
-            this.handleIntent({
-              type: 'goToPointer', measureIndex: inside.measureIndex, partIndex: inside.partIndex, staffIndex: inside.staffIndex,
-              line: 0, projection: this.activeProjection, fraction: 0, ordinal,
-              noteKey: noteKeyAt(note, inside.measureIndex, inside.voiceIndex, inside.eventIndex, 0, undefined, inside.partIndex, inside.staffIndex)
-            });
-          } else {
-            this.handleIntent({ type: 'goToPerformed', ordinal, onset: [inside.onset.num, inside.onset.den], level: 'event' });
-          }
-          return true;
-        }
+        if (inside) return this.handleIntent({ type: 'removeContainer', sequenceIndex: inside.sequenceIndex, eventIndex: inside.eventIndex });
         return this.handleIntent({ type: 'wrapInContainer', spec: { type: 'tuplet', inner: { multiple: 3 }, outer: { multiple: 2 } } });
       }
       case 'toggleTie': {
@@ -1335,6 +1342,10 @@ export class EditorSession {
       }
       case 'removeContainer': {
         const before_ = JSON.stringify(this.doc);
+        const kept = this.snapshotSelection();
+        const removed = this.doc.parts?.[this.cursorState.partIndex ?? 0]?.measures?.[this.cursorState.measureIndex]
+          ?.sequences?.[intent.sequenceIndex]?.content[intent.eventIndex] as { type?: string; content?: unknown[] } | undefined;
+        const children = removed?.content?.length ?? 0;
         this.apply({
           type: 'removeContainer',
           measureIndex: this.cursorState.measureIndex,
@@ -1346,6 +1357,19 @@ export class EditorSession {
           this.history.undo();
           this.reindex();
           return false; // holds ink: refused, not silently ignored
+        }
+        // A tuplet's children come out where it stood, in order.
+        if (removed?.type === 'tuplet' && kept && kept.sequenceIndex === intent.sequenceIndex) {
+          const t = intent.eventIndex;
+          this.reselectMoved(kept, member => {
+            const path = containerPath(member.containerIndex);
+            if (member.eventIndex === t && path.length > 0) {
+              const rest = path.slice(1);
+              const { containerIndex: _out, ...freed } = member;
+              return { ...freed, eventIndex: t + path[0]!, ...(rest.length === 0 ? {} : { containerIndex: rest.length === 1 ? rest[0]! : rest }) };
+            }
+            return member.eventIndex > t ? { ...member, eventIndex: member.eventIndex + children - 1 } : member;
+          });
         }
         return true;
       }
@@ -1637,6 +1661,12 @@ export class EditorSession {
           // wrong without this: the wrap started at the cursor, which a
           // Shift+→ range leaves on its LAST event, and the unit came from
           // that one event rather than the run — so the run never fit.
+          const kept = intent.spec.type === 'tuplet' ? this.snapshotSelection() : null;
+          /** Events from…to went into a container at `from`: they are its children now. */
+          const wrapped = (from: number, to: number) => (member: KeptMember): KeptMember =>
+            member.containerIndex === undefined && member.eventIndex >= from && member.eventIndex <= to
+              ? { ...member, eventIndex: from, containerIndex: member.eventIndex - from }
+              : member.eventIndex > to ? { ...member, eventIndex: member.eventIndex - (to - from) } : member;
           const run = this.selectedTopLevelRun();
           if (run && intent.spec.type === 'tuplet' && intent.count === undefined) {
             const spec = rangeTupletSpec(run.seq, run.from, run.to, intent.spec);
@@ -1658,7 +1688,9 @@ export class EditorSession {
               to: run.to,
               spec
             });
-            return JSON.stringify(this.doc) !== before;
+            if (JSON.stringify(this.doc) === before) return false;
+            if (kept && kept.sequenceIndex === run.sequenceIndex) this.reselectMoved(kept, wrapped(run.from, run.to));
+            return true;
           }
           const spec = completeContainerSpec(site.seq, site.index, intent.spec);
           if (!spec) return false;
@@ -1676,6 +1708,8 @@ export class EditorSession {
             to: site.index + extent - 1,
             spec
           });
+          if (kept && kept.sequenceIndex === site.sequenceIndex && JSON.stringify(this.doc) !== before)
+            this.reselectMoved(kept, wrapped(site.index, site.index + extent - 1));
         }
         // The wrap re-times the bar on purpose, so the grid must be rebuilt
         // before the cursor is re-read — `apply` already does that; this only
@@ -3190,12 +3224,96 @@ export class EditorSession {
   }
 
   /** The voice-0 timed event starting exactly at the cursor's onset. */
+  /**
+   * The selection as addresses an edit can carry through: where its two ends
+   * sit in one voice of one bar. Null when it spans more (a bar rung, two
+   * voices) — those keep the session's usual landing.
+   */
+  private snapshotSelection(): KeptSelection | null {
+    const { level, anchor, extent } = this.selectionState;
+    if (level !== 'note' && level !== 'event') return null;
+    const members = this.resolvedSelection.members;
+    const first = members[0];
+    const last = members[members.length - 1];
+    if (!first || !last) return null;
+    for (const member of members) {
+      if (member.kind !== 'note' && member.kind !== 'event') return null;
+    }
+    if ((first.kind !== 'note' && first.kind !== 'event') || (last.kind !== 'note' && last.kind !== 'event')) return null;
+    if (last.partIndex !== first.partIndex || last.measureIndex !== first.measureIndex
+      || last.staffIndex !== first.staffIndex || last.voiceIndex !== first.voiceIndex) return null;
+    const sequenceIndex = (this.doc.parts?.[first.partIndex]?.measures?.[first.measureIndex]?.sequences ?? [])
+      .map((sequence, index) => ({ sequence, index }))
+      .filter(entry => (entry.sequence.staff ?? 1) === first.staffIndex)[first.voiceIndex]?.index;
+    if (sequenceIndex === undefined) return null;
+    const place = (member: typeof first): KeptMember => ({
+      eventIndex: member.eventIndex,
+      ...(member.containerIndex === undefined ? {} : { containerIndex: member.containerIndex }),
+      ...(member.kind === 'note' ? { noteIndex: member.noteIndex } : {})
+    });
+    // A range selected backwards keeps its moving edge at the front.
+    const backwards = extent.kind === 'cursor' && compareCursorTime(anchor, extent.cursor) > 0;
+    return {
+      before: this.selection,
+      anchor: place(backwards ? last : first),
+      extent: place(backwards ? first : last),
+      partIndex: first.partIndex, measureIndex: first.measureIndex,
+      staffIndex: first.staffIndex, voiceIndex: first.voiceIndex, sequenceIndex
+    };
+  }
+
+  /**
+   * Select again what `kept` held, after the edit just applied moved it (`map`
+   * says where each end went) — the owner, 2026-11-08: "after adding or
+   * removing a tuplet the selection remains unchanged". Undo and redo of that
+   * edit put the selection back too.
+   */
+  private reselectMoved(kept: KeptSelection, map: (member: KeptMember) => KeptMember): void {
+    const from = kept.before;
+    const anchor = this.cursorOn(kept, map(kept.anchor), from.anchor);
+    const extent = this.cursorOn(kept, map(kept.extent), from.extent.kind === 'cursor' ? from.extent.cursor : from.anchor);
+    if (!anchor || !extent) return;
+    const after: SelectionState = { level: kept.before.level, anchor, extent: { kind: 'cursor', cursor: extent } };
+    this.restoreSelection(after);
+    const ops = this.history.appliedOps;
+    this.keptAcross.set(ops[ops.length - 1]!, { before: kept.before, after });
+  }
+
+  /** The cursor standing on one event of a voice of a bar: on the note `place` names, else on the line `was` held. */
+  private cursorOn(at: KeptSelection, place: KeptMember, was: EditorCursor): EditorCursor | null {
+    const tab = this.activeProjection === 'tab' && this.grid.mode === 'string';
+    for (const position of this.grid.positions) {
+      if (position.measureIndex !== at.measureIndex) continue;
+      const eventSlotIndex = position.events.findIndex(event =>
+        event.voiceIndex === at.voiceIndex && event.eventIndex === place.eventIndex
+        && sameContainerIndex(event.containerIndex, place.containerIndex));
+      const event = position.events[eventSlotIndex];
+      if (!event) continue;
+      const notes = position.slots.filter(slot => inPinnedEvent(slot, event));
+      const note = notes.find(slot => slot.noteIndex === place.noteIndex);
+      const lineOf = (slot: typeof notes[number]) => tab ? slot.line : slot.staffPosition;
+      const line = note ? lineOf(note) : was.line;
+      const slotIndex = note ? notes.filter(slot => lineOf(slot) === line).indexOf(note) : was.slotIndex ?? 0;
+      return pinEventSlot(this.grid, {
+        measureIndex: at.measureIndex,
+        onset: { ...position.onset },
+        line,
+        ...(slotIndex > 0 ? { slotIndex } : {}),
+        eventSlotIndex,
+        ...(at.partIndex ? { partIndex: at.partIndex } : {}),
+        ...(at.staffIndex !== 1 ? { staffIndex: at.staffIndex } : {}),
+        ...(at.voiceIndex ? { voiceIndex: at.voiceIndex } : {})
+      }, this.activeProjection);
+    }
+    return null;
+  }
+
   /** The one tuplet everything selected sits inside — every member a child of
    *  the same top-level tuplet of one voice of one bar — or null. What
    *  Shift+T takes away. */
   private enclosingTuplet(): {
     partIndex: number; measureIndex: number; staffIndex: number; voiceIndex: number;
-    sequenceIndex: number; eventIndex: number; onset: Onset;
+    sequenceIndex: number; eventIndex: number;
   } | null {
     const level = this.selectionState.level;
     if (level !== 'note' && level !== 'event') return null;
@@ -3213,11 +3331,9 @@ export class EditorSession {
     const chosen = onStaff[first.voiceIndex];
     const item = chosen?.sequence.content[first.eventIndex] as { type?: string } | undefined;
     if (!chosen || item?.type !== 'tuplet') return null;
-    let onset: Onset = { num: 0, den: 1 };
-    for (let i = 0; i < first.eventIndex; i++) onset = addOnsets(onset, itemSpan(chosen.sequence.content[i]!));
     return {
       partIndex: first.partIndex, measureIndex: first.measureIndex, staffIndex: first.staffIndex, voiceIndex: first.voiceIndex,
-      sequenceIndex: chosen.index, eventIndex: first.eventIndex, onset
+      sequenceIndex: chosen.index, eventIndex: first.eventIndex
     };
   }
 

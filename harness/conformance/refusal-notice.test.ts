@@ -133,28 +133,91 @@ describe('Shift+T and the session’s misfit', () => {
       ] }] }] }]
     } as MnxStructure);
     const content = (s: EditorSession) => s.doc.parts![0]!.measures![0]!.sequences![0]!.content;
-    // One note of it — its LAST — at the note rung; the cursor lands on the
-    // first of the freed notes, not past them (the owner, 2026-11-08).
+    // One note of it — its LAST — at the note rung. The selection stays on
+    // that note (the owner, 2026-11-08: "after adding or removing a tuplet the
+    // selection remains unchanged"), now a plain eighth at beat 3.
     const one = new EditorSession(doc());
     for (let i = 0; i < 3; i++) one.handleIntent({ type: 'nextPosition' });
     expect(one.cursor.onset).toEqual({ num: 5, den: 12 }); // the triplet's last note
     expect(one.handleIntent(TRIPLET)).toBe(true);
     expect(content(one).some(item => (item as { type?: string }).type === 'tuplet')).toBe(false);
     expect(content(one)).toHaveLength(5);
-    expect(one.cursor.onset).toEqual({ num: 1, den: 4 });
     expect(one.selectionLevel).toBe('note');
-    expect(one.selectedNoteKeys).toEqual(['@m0.v0.e1.n0']);
-    // The whole group, at the event rung; undo puts it back exactly.
+    expect(one.cursor.onset).toEqual({ num: 1, den: 2 });
+    expect(one.selectedNoteKeys).toEqual(['@m0.v0.e3.n0']);
+
+    // The whole group, at the event rung: removed and made again with the
+    // same three events selected throughout — the toggle undoes itself.
     const all = new EditorSession(doc());
     const before = JSON.stringify(all.doc);
     all.handleIntent({ type: 'goToLevel', level: 'event' });
     all.handleIntent({ type: 'nextPosition' });
     all.handleIntent({ type: 'extendSelection', direction: 'next' });
     all.handleIntent({ type: 'extendSelection', direction: 'next' });
+    const selected = (x: EditorSession) => x.resolvedSelection.members.map(m => 'eventIndex' in m ? `${m.eventIndex}${m.containerIndex === undefined ? '' : '.' + m.containerIndex}` : '?');
+    expect(selected(all)).toEqual(['1.0', '1.1', '1.2']);
     expect(all.handleIntent(TRIPLET)).toBe(true);
     expect(content(all)).toHaveLength(5);
-    expect(all.handleIntent({ type: 'undo' })).toBe(true);
-    expect(JSON.stringify(all.doc)).toBe(before);
+    expect(all.selectionLevel).toBe('event');
+    expect(selected(all)).toEqual(['1', '2', '3']);
+    expect(all.handleIntent(TRIPLET)).toBe(true);
+    expect(all.doc).toEqual(JSON.parse(before)); // the same tuplet (its keys may be written in another order)
+    expect(selected(all)).toEqual(['1.0', '1.1', '1.2']);
+  });
+
+  // The owner, 2026-11-08: "after adding or removing a tuplet the selection
+  // remains unchanged" — and so do undo and redo of either.
+  describe('the selection stays on the same music', () => {
+    type Item = Record<string, unknown>;
+    const note = (step: string, base = 'eighth'): Item => ({ duration: { base }, notes: [{ pitch: { step, octave: 4 } }] });
+    const rest = (): Item => ({ duration: { base: 'eighth' }, rest: {} });
+    const chord = (): Item => ({ duration: { base: 'eighth' }, notes: ['C', 'E', 'G'].map(step => ({ pitch: { step, octave: 4 } })) });
+    const bar = (...head: Item[]) => [...head, note('F'), note('G'), note('A'), note('B', 'quarter')];
+    const score = (...voices: Item[][]) => ({
+      mnx: { version: 1 },
+      global: { measures: [{ time: { count: 4, unit: 4 }, repeatStart: {}, repeatEnd: {} }] },
+      parts: [{ id: 'p', measures: [{ sequences: voices.map(content => ({ content })) }] }]
+    } as unknown as MnxStructure);
+    const EVENT = { type: 'goToLevel', level: 'event' } as const;
+    const NEXT = { type: 'nextPosition' } as const;
+    const extend = (direction: 'next' | 'previous') => ({ type: 'extendSelection', direction } as const);
+    const press = (noteKey: string, ordinal = 0) => ({
+      type: 'goToPointer', measureIndex: 0, partIndex: 0, staffIndex: 1, line: 0,
+      projection: 'notation', fraction: 0, ordinal, noteKey
+    } as const);
+    const held = (s: EditorSession) => ({
+      level: s.selectionLevel,
+      visit: s.performedOrdinal,
+      members: s.resolvedSelection.members.map(m => m.kind === 'note' || m.kind === 'event'
+        ? [m.voiceIndex, m.eventIndex, m.containerIndex ?? '-', m.kind === 'note' ? m.noteIndex : '-'].join('.') : m.kind)
+    });
+
+    it.each([
+      ['a range selected backwards', score(bar(note('C'), note('D'), note('E'))),
+        [EVENT, NEXT, NEXT, extend('previous'), extend('previous')], ['0.0.0.-', '0.0.1.-', '0.0.2.-']],
+      ['a run with a rest in it', score(bar(rest(), note('D'), note('E'))),
+        [EVENT, extend('next'), extend('next')], ['0.0.0.-', '0.0.1.-', '0.0.2.-']],
+      ['a run a grace note leads into', score(bar(note('C'), { type: 'grace', content: [note('B', '16th')] }, note('D'), note('E'))),
+        [EVENT, NEXT, NEXT, extend('next'), extend('next')], ['0.2.0.-', '0.2.1.-', '0.2.2.-']],
+      ['the top note of a chord', score(bar(chord(), chord(), chord())), [press('@m0.v0.e1.n2')], ['0.1.0.2']],
+      ['a note of the second voice', score(bar(note('C'), note('D')), bar(note('C'), note('D'))), [press('@m0.v1.e1.n0')], ['1.1.0.0']],
+      ['a note on the second time through', score(bar(note('C'), note('D'), note('E'))), [press('@m0.v0.e1.n0', 1)], ['0.1.0.0']]
+    ] as [string, MnxStructure, Parameters<EditorSession['handleIntent']>[0][], string[]][])('%s', (_name, doc, moves, inside) => {
+      const s = new EditorSession(doc);
+      for (const move of moves) s.handleIntent(move);
+      const plain = held(s);
+      const active = s.cursor;
+      const made = { ...plain, members: inside };
+      expect(s.handleIntent(TRIPLET)).toBe(true);
+      expect(held(s)).toEqual(made);
+      expect(s.handleIntent(TRIPLET)).toBe(true);
+      expect(held(s)).toEqual(plain);
+      expect(s.cursor).toEqual(active); // the same edge of a range is still the one that moves
+      for (const [type, want] of [['undo', made], ['undo', plain], ['redo', made], ['redo', plain]] as const) {
+        expect(s.handleIntent({ type })).toBe(true);
+        expect(held(s)).toEqual(want);
+      }
+    });
   });
 
   it('a run that does not split refuses as wrap-misfit, measured in beats', () => {
