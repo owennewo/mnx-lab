@@ -494,6 +494,26 @@ describe('playing techniques', () => {
     expect(timeline.notes.find(n => n.id === 'w1:m')!.slurredFrom).toBe(1);
     expect(timeline.pulses.every(p => p.divisions === 2)).toBe(true);
   });
+  it('keeps a rolled chord together, says which way it goes, and leaves the follower its sounds', () => {
+    const chord = (base: string, ...notes: [number, string, number, string][]): Item => ({ duration: { base }, notes: notes.map(([string, step, octave, id]) => ({ id, pitch: { step, octave }, _x: { mnxLab: { string } } })) });
+    const document = (rolled: boolean) => {
+      const made = score([{ global: { ...time(4, 4), repeatStart: {}, repeatEnd: {} }, content: [
+        chord('half', [4, 'E', 3, 'a1'], [3, 'G', 3, 'a2'], [2, 'C', 4, 'a3']), chord('half', [4, 'E', 3, 'b1'], [3, 'G', 3, 'b2'], [2, 'C', 4, 'b3'], [1, 'E', 4, 'b4']),
+      ] }]);
+      if (rolled) made.parts[0]!.measures[0]!.arpeggios = [{ position: { fraction: [1, 2] }, span: { start: 'b1', end: 'b4' }, direction: 'down' }, { position: { fraction: [0, 1] }, span: { start: 'a1', end: 'a3' }, direction: 'up' }];
+      return read(made).timeline;
+    };
+    const plain = document(false), rolled = document(true), { notes, rolls, pulses } = rolled;
+    expect(rolls).toEqual([0, 4].flatMap(bar => [{ beat: bar, high: 2, low: 4, way: 'up' }, { beat: bar + 2, high: 1, low: 4, way: 'down' }]));
+    const at = (id: string) => notes.find(n => n.id === `w0:${id}`)!;
+    expect([at('a1').beat, at('a3').beat, at('b4').beat, at('b1').beat]).toEqual([0, 0.125, 2, 2.1875]);
+    for (const n of notes) expect(n.beat - n.rolled).toBe(plain.notes.find(m => m.id === n.id)!.beat);
+    // Nothing else about the chord changes.
+    expect(pulses).toEqual(plain.pulses);
+    const shapes = (t: Timeline) => t.hand.boxes.map(b => ({ ...b, dots: [...b.dots].sort((a, c) => a.high - c.high), open: [...b.open].sort() }));
+    expect(shapes(rolled)).toEqual(shapes(plain));
+    expect(notes.map(n => [n.id, n.left, n.right]).sort()).toEqual(plain.notes.map(n => [n.id, n.left, n.right]).sort());
+  });
   it('never calls a grace note or a dead note missed, nor doubts the player for not hearing one', () => {
     const { timeline } = read(score([{ global: time(4, 4), content: [
       asks(1, 'E', 4, 'a'), { type: 'grace', graceType: 'stealPrevious', content: [asks(2, 'C', 4, 'g')] }, asks(2, 'D', 4, 'b'), asks(1, 'G', 4, 'x', { dead: true }), asks(3, 'A', 3, 'c'),

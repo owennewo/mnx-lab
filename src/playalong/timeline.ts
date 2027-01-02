@@ -49,7 +49,18 @@ export interface PlayNote extends FollowNote {
   readonly grace: boolean;
   /** A grace note the synth has no note to steal time from, so it has no time of its own: how many places before its beat it stands, 1 the nearest. 0 for every note that sounds. */
   readonly early: number;
+  /** In a rolled chord, how long after the chord's beat the synth sounds it. It is drawn with its chord, and `PlayRoll` says which way to go. */
+  readonly rolled: Beat;
   readonly technique: Technique;
+}
+/** A chord whose notes are struck one after another, across the strings. */
+export interface PlayRoll {
+  readonly beat: Beat;
+  /** The first and the last of its strings, 1 the highest-pitched. */
+  readonly high: number;
+  readonly low: number;
+  /** The way the pitch goes: up from the lowest string, as the thumb strums. Null where the score does not say, and then the synth goes up. */
+  readonly way: 'up' | 'down' | null;
 }
 export interface Technique {
   /** How far the string is bent, in semitones, at fractions of the note's length; empty if it is not. */
@@ -97,6 +108,7 @@ export interface Timeline extends FollowScore {
   readonly bars: readonly PlayBar[];
   readonly pulses: readonly Pulse[];
   readonly rests: readonly PlayRest[];
+  readonly rolls: readonly PlayRoll[];
   /** What is sung, each time through its own verse. */
   readonly words: readonly PlayWord[];
   readonly hand: Hand;
@@ -147,8 +159,8 @@ function earlyOf({ sequence, eventIndex, containerIndex }: NoteAddress): number 
   }
   return 0;
 }
-/** When the hand plays a note: a silent grace note has no time of its own, and still comes before its beat. */
-const reached = (n: { beat: Beat; early: number }): Beat => n.beat - n.early / 16;
+/** When the hand plays a note: a silent grace note has no time of its own, and still comes before its beat; a rolled chord is one shape, put down at once. */
+const reached = (n: { beat: Beat; early: number; rolled: Beat }): Beat => n.beat - n.early / 16 - n.rolled;
 /** The finger the document writes; it holds one hand's for each note. */
 function writtenFinger(note: MnxNote): { left: LeftFinger | null; right: RightFinger | null } {
   const f = note._x?.mnxLab?.fingering;
@@ -211,7 +223,7 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     notes.push({
       id: again ? `${w.id}#${again}` : w.id, key: w.noteKey, ordinal: w.ordinal,
       beat: beats(s.position), duration: beats(s.duration), midi: s.midi + started, ...(grace || at.fret === null ? { faint: true } : {}), string: at.string, text: at.text,
-      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace, early: 0, technique,
+      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace, early: 0, rolled: 0, technique,
     });
   }
   // A grace note with nothing before it to steal from (the first note, after a rest, each time a repeat comes round) is silent, and is still there to play.
@@ -221,10 +233,11 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     if (!at || midi === undefined) continue;
     notes.push({
       id: w.id, key: w.noteKey, ordinal: w.ordinal, beat: beats(w.position), duration: 0, midi, faint: true, string: at.string, text: at.text,
-      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace: true, early: at.early, technique: techniqueOf(at.note),
+      ...writtenFinger(at.note), guessed: NOT_GUESSED, fret: at.fret, voice: at.voice, slidFrom: 0, legato: false, slurredFrom: 0, grace: true, early: at.early, rolled: 0, technique: techniqueOf(at.note),
     });
   }
   notes.sort((a, b) => a.beat - b.beat || b.early - a.early || a.string - b.string);
+  const rolls = rollsOf(document, performance, partIndex, notes);
   const byKey = new Map<string, number>();
   notes.forEach((n, i) => {
     const from = targets.get(n.key), index = from && byKey.get(from.key);
@@ -238,8 +251,8 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   const meterOf = documentMeter(performance, document);
   const grid = beatGrid(performance, meterOf);
   const end = beats(measures.reduce((e, m) => (compare(add(m.position, m.duration), e) > 0 ? add(m.position, m.duration) : e), ZERO));
-  // A grace note is squeezed in before the beat it leans on: it says nothing about how the beat divides.
-  const onsets = notes.filter(n => !n.grace).map(n => n.beat);
+  // A grace note is squeezed in before the beat it leans on, and a roll is spread after its own: neither says anything about how the beat divides.
+  const onsets = notes.filter(n => !n.grace).map(reached).sort((a, b) => a - b);
   const pulses: Pulse[] = [];
   let o = 0;
   grid.forEach((g, i) => {
@@ -279,8 +292,8 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
     ok: true,
     timeline: {
       title: documentTitle(document) ?? 'Untitled', partIndex, strings: context.strings.map(s => s.string).sort((a, b) => a - b), setup: setupOf(context),
-      notes: played, hand: leftHand(played.map(n => (n.early ? { ...n, beat: reached(n) } : n)), grips),
-      bars, pulses, rests: restsOf(document, performance, partIndex, notes), words: wordsOf(document, performance, partIndex), end, tempo: scales, bpm: opening,
+      notes: played, hand: leftHand(played.map(n => (n.early || n.rolled ? { ...n, beat: reached(n), duration: n.duration + n.rolled } : n)), grips),
+      bars, pulses, rests: restsOf(document, performance, partIndex, notes), rolls, words: wordsOf(document, performance, partIndex), end, tempo: scales, bpm: opening,
     },
   };
 }
@@ -303,6 +316,23 @@ function barOf(document: MnxStructure, performance: Performance, number: number,
 }
 
 /** Where nothing in the part sounds and a rest is written: one mark for however many voices rest there. */
+/** The rolled chords, each time they come round; puts on each of their notes how long after the chord's beat it sounds. */
+function rollsOf(document: MnxStructure, performance: Performance, partIndex: number, notes: { key: string; ordinal: number; beat: Beat; midi: number; string: number; rolled: Beat }[]): PlayRoll[] {
+  const at = new Map(performance.written.map(w => [`${w.ordinal}/${w.noteKey}`, beats(w.position)]));
+  const rolls: PlayRoll[] = [];
+  for (const measure of performance.measures) for (const mark of document.parts[partIndex]!.measures?.[measure.measureIndex]?.arpeggios ?? []) {
+    const beat = at.get(`${measure.ordinal}/${mark.span.start}`);
+    // Every voice has its notes in it, as in the sound: those of its beat between its two ends.
+    const chord = notes.filter(n => n.ordinal === measure.ordinal && at.get(`${n.ordinal}/${n.key}`) === beat);
+    const ends = [mark.span.start, mark.span.end].map(key => chord.find(n => n.key === key)?.midi);
+    if (ends[0] === undefined || ends[1] === undefined) continue;
+    const [least, most] = [Math.min(ends[0], ends[1]), Math.max(ends[0], ends[1])], struck = chord.filter(n => n.midi >= least && n.midi <= most);
+    const first = Math.min(...struck.map(n => n.beat)), strings = struck.map(n => n.string);
+    for (const n of struck) n.rolled = n.beat - first;
+    rolls.push({ beat: first, high: Math.min(...strings), low: Math.max(...strings), way: mark.direction === 'up' || mark.direction === 'down' ? mark.direction : null });
+  }
+  return rolls.sort((a, b) => a.beat - b.beat);
+}
 function restsOf(document: MnxStructure, performance: Performance, partIndex: number, notes: readonly FollowNote[]): PlayRest[] {
   const byMeasure = new Map<number, { start: Rational; duration: Rational }[]>();
   for (const r of restSpansOf(document))

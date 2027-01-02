@@ -433,6 +433,8 @@ Drawn from `_x.mnxLab`'s `technique`, and always shown.
 - **Vibrato**: the ringing shakes. **Slide**: a slanted line between the notes, or a short one where it comes from or
   goes nowhere. **Hammer-on, pull-off**: an arc with H or P; a slide with an arc is not plucked again.
 - **Harmonic**: the fret to touch between angle brackets, with A.H., P.H., T.H. where it is not a natural one.
+- **Roll**: a wave before the chord, with an arrow to the string it ends on: up is from the lowest string, a downward stroke of the hand. The synth spreads
+  the notes out, and a follower listens for them so (`rolled`), but they are drawn together, and neither divide the beat nor change the fingering.
 - **Palm mute**: P.M. above the strings, with a dashed line as far as it lasts, for each voice.
 - **Grace note**: smaller, moved left where it would touch the note it leans on, so it can be read. It is the
   one mark not exactly at its time. Its plucking finger is under it. One with nothing before it to take its time from
@@ -447,7 +449,7 @@ helps, but not hearing one says nothing and is never a miss.
 
 Fretted notes with no finger
 are drawn in the ink colour. Only the first part with
-declared strings is shown. The page also has these, and Scroll does not: which way a chord is strummed or rolled, the held fret of an
+declared strings is shown. The page also has these, and Scroll does not: the bracket that says not to roll a chord, the held fret of an
 artificial harmonic, fermatas, dynamics and hairpins, written directions, swing, and the staff's accents and staccato.
 
 Left out on purpose: repeat signs, endings and jumps, because the music is written out; ties, because one stroke is one note; a rest in

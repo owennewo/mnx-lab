@@ -9,7 +9,7 @@ import type { ChordBox } from './hand.ts';
 import { BOX_GAP, clamp, lastFrom, type Layout } from './layout.ts';
 import type { CursorMotion } from './motion.ts';
 import { TARGET, type TargetPicture } from './targetBeat.ts';
-import type { PlayNote, PlayRest, Technique } from './timeline.ts';
+import type { PlayNote, PlayRest, PlayRoll, Technique } from './timeline.ts';
 
 /** What the player has chosen to see. */
 export interface Show {
@@ -154,7 +154,7 @@ export class Painter {
     // What rings, how long and how it dies away.
     const { starts, reach, joined, muted } = this.indexOf(t.notes), struck: number[] = [];
     for (let i = lastFrom(starts, (x0 - X(0)) / (X(1) - X(0)) - reach); i < t.notes.length; i++) {
-      const n = t.notes[i]!, stop = n.beat + n.duration, p = X(n.beat), q = X(stop);
+      const n = t.notes[i]!, stop = n.beat + n.duration, p = X(n.beat - n.rolled), q = X(stop);
       if (p > x1) break;
       if (q < x0) continue;
       struck.push(i);
@@ -179,6 +179,7 @@ export class Painter {
       g.fillStyle = C.truth;
       g.beginPath(); g.moveTo(x, bottom + 7); g.lineTo(x - 7, bottom + 19); g.lineTo(x + 7, bottom + 19); g.fill();
     }
+    for (const roll of t.rolls) if (seen(X(roll.beat))) this.roll(layout, roll, lineOf, s);
     for (const i of joined) this.join(layout, i, lineOf.get(t.notes[i]!.string)!, C, x0, x1);
     for (const i of struck) this.note(layout, i, this.place(layout, i), lineOf.get(t.notes[i]!.string)!, s);
     this.setup(layout, s);
@@ -240,9 +241,9 @@ export class Painter {
     g.beginPath(); g.moveTo(p, y - 13); g.quadraticCurveTo((p + x) / 2, y - 25, x, y - 13); g.stroke();
     if (n.slurredFrom && up && x - p > 26) this.over(up > 0 ? 'H' : 'P', (p + x) / 2, y - 21, 10, C);
   }
-  /** Where a note is drawn: at its beat, but a grace note stands clear of the one it leans on. */
+  /** Where a note is drawn: at its beat, or its chord's if that is rolled, but a grace note stands clear of the one it leans on. */
   private place(layout: Layout, index: number): number {
-    const { notes } = layout.timeline, n = notes[index]!, at = layout.x(n.beat);
+    const { notes } = layout.timeline, n = notes[index]!, at = layout.x(n.beat - n.rolled);
     if (!n.grace) return at;
     if (n.early) return at - 4 - 17 * n.early;
     let next = index + 1;
@@ -458,7 +459,7 @@ export class Painter {
   private note(layout: Layout, index: number, x: number, y: number, s: Scene) {
     const { g } = this, C = s.palette, { gap, timeline: t } = layout, n = t.notes[index]!;
     const mark = s.marks.get(n.id), age = typeof mark === 'number' ? s.now - mark : 9;
-    const size = Math.min(gap * 0.5, Math.max(8.5, layout.room(n.beat) * 0.47), 12.5)
+    const size = Math.min(gap * 0.5, Math.max(8.5, layout.room(n.beat - n.rolled) * 0.47), 12.5)
       * (n.grace ? 0.7 : 1) * (s.calm ? 1 : 1 + 0.35 * Math.exp(-age / 0.16));
     const colour = this.colourOf(n, s);
     // The shape is the voice, so the parts of the music read apart whatever the colours say.
@@ -494,6 +495,24 @@ export class Painter {
       for (const side of [-1, 1]) { g.beginPath(); g.moveTo(x + side * edge, y - 7); g.lineTo(x + side * (edge + 4.5), y); g.lineTo(x + side * edge, y + 7); g.stroke(); }
       if (HARMONICS[harmonic]) this.over(HARMONICS[harmonic], x + edge + 1, y - size * 0.7, 10, C, 'left');
     }
+  }
+
+  /** A chord to roll or strum: a wave before it across its strings, with a head at the string to end on. */
+  private roll(layout: Layout, { beat, high, low, way }: PlayRoll, lineOf: ReadonlyMap<number, number>, s: Scene) {
+    const { g } = this, C = s.palette, { notes } = layout.timeline;
+    // Clear of the plucking fingers, which stand in the same place.
+    const plucked = s.show.right && notes.some(n => n.right && Math.abs(n.beat - n.rolled - beat) < 1e-6 && n.string >= high && n.string <= low);
+    const x = layout.x(beat) - (plucked ? 31 : 24), top = lineOf.get(high)! - 9, foot = lineOf.get(low)! + 9, head = 8;
+    const from = top + (way === 'up' ? head : 0), to = foot - (way === 'down' ? head : 0), halves = Math.max(2, Math.round((to - from) / 7)), step = (to - from) / halves;
+    const path = new Path2D();
+    path.moveTo(x, from);
+    for (let i = 0; i < halves; i++) { const side = x + (i % 2 ? -5 : 5), y = from + i * step; path.bezierCurveTo(side, y + step / 3, side, y + (2 * step) / 3, x, y + step); }
+    const tip = new Path2D();
+    if (way) { const end = way === 'up' ? top - 2 : foot + 2, back = way === 'up' ? from + 2 : to - 2; tip.moveTo(x, end); tip.lineTo(x - 6, back); tip.lineTo(x + 6, back); tip.closePath(); }
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = C.paper; g.lineWidth = 6; g.stroke(path); g.stroke(tip);
+    g.strokeStyle = g.fillStyle = C.ink; g.lineWidth = 2; g.stroke(path); g.fill(tip);
+    g.lineCap = 'butt';
   }
 
   private rest(rest: PlayRest, x: number, y: number, gap: number, C: Palette) {
