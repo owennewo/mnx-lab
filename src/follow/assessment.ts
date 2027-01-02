@@ -1,5 +1,6 @@
 /**
- * How well a take was played: what can be measured, and stars for two of it (docs/play-along.md, Stars). Pure.
+ * How well a take was played: whether it flowed, and then whether the notes were right; stars for both, and what to
+ * practise next (docs/play-along.md, Stars). Pure.
  *
  * The listener misses notes and hears some that nobody played, more on some pieces than on others. So a take is
  * judged against what the same listener hears in the piece's original recording, taken to be played perfectly, and
@@ -10,9 +11,13 @@ import { hearAgain, type PerformanceLog } from './performanceLog.ts';
 import { TrackingFollower } from './trackingFollower.ts';
 
 /** Raise it when the same take would get other stars. */
-export const ASSESSMENT = 3;
-/** Scores from which five stars are given, four and a half, and so on down to one and a half. The whole stars were set on six fluent recordings, as played and spoilt (experiments/performance-follower/); the halves are midway between. */
-export const STARS = [0.8, 0.725, 0.65, 0.575, 0.5, 0.425, 0.35, 0.275] as const;
+export const ASSESSMENT = 4;
+/** Scores from which five stars are given, four and a half, and so on down to one and a half. The flow's, then the notes', which
+ *  are stricter: the owner put 70% heard, where 80% is usual, at three to three and a half (2027-01-02). */
+export const FLOW_STARS = [0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2] as const;
+export const NOTE_STARS = [0.96, 0.92, 0.88, 0.8, 0.7, 0.6, 0.5, 0.38] as const;
+/** However many notes were heard, no more stars than this where they stopped once in so many bars or oftener, or this share was wrong. */
+const CAPS = { stops: { every: 8, stars: 3.5 }, wrong: { share: 0.25, stars: 3 } };
 /** The share of written notes the listener usually hears in fluent playing. */
 const USUAL = 0.8;
 /** An original with less than this of the score in it is another arrangement, or its sync is out. */
@@ -21,8 +26,14 @@ const SAME = 0.5;
 const LEAST = 0.4;
 /** Seconds from where the sync puts a note of the original that it may be heard. */
 const NEAR = 0.25;
-/** A bar is steady this close to their usual tempo. */
-const STEADY = Math.log(1.1);
+/** A bar is in time this close to the tempo. That is their own usual one, if it is as close as that to the one aimed for. */
+const STEADY = Math.log(1.12);
+/** This share of the bars near their own usual tempo is an even tempo. */
+const EVEN = 0.75;
+/** Bars to practise at once, at most; and how much of their trouble a bar's is, by what became of it. */
+const PASSAGE = 4, TROUBLE = { time: 0, off: 0.6, stopped: 1 };
+/** What they could not keep up with is next tried as slowly as they played it, within these shares of the tempo aimed for; what went well, as much faster. */
+const EASIER = { least: 0.75, most: 0.9 };
 /** Notes, and bars, without which there is nothing to say; the share of wrong ones beyond which this is not the piece. */
 const ENOUGH = { notes: 24, bars: 4 }, ANOTHER = 0.6;
 /** Bars in a row with nothing heard in them, beyond which they were skipped and not left out. */
@@ -51,13 +62,23 @@ export interface Measures {
   readonly timing: number | null;
   /** Quarter notes a minute at the opening tempo: what they usually played at, and what they set out to. */
   readonly bpm: number | null; readonly target: number;
-  /** Bars timed, the share of them that was steady, and the ones that were slower and faster (by index). */
-  readonly timed: number; readonly steady: number | null; readonly slower: readonly Beat[]; readonly faster: readonly Beat[];
+  /** Bars that can be judged, each time they were played, and the share of them played in time without a stop. */
+  readonly timed: number; readonly flowing: number | null; /** The tempo they were judged by. */ readonly pace: number | null;
+  /** What kept the stars for notes from being more, if anything did. */
+  readonly capped: { readonly stars: number; readonly why: 'stops' | 'wrong' } | null;
+  /** The most of them in a row: how many, and where the first and the last begin. */
+  readonly longest: { readonly bars: number; readonly from: Beat; readonly to: Beat } | null;
+  /** What became of each bar, in the score's order: the worst of the times it was played. */
+  readonly bars: readonly BarFlow[];
   readonly stops: number;
   /** Where the first and last bars heard begin. */
   readonly from: Beat; readonly to: Beat;
 }
-export interface Assessment { readonly notes: Rating | null; readonly steadiness: Rating | null; readonly measures: Measures | null; /** Why there are no stars. */ readonly problem: 'little' | 'another' | null }
+/** `time`: in time and without a stop. `off`: too fast or too slow. `stopped`: they stopped on the way into it or in it, or went back from it. `bpm`: at the opening tempo; null where too little was heard to say. */
+export interface BarFlow { readonly beat: Beat; readonly flow: 'time' | 'off' | 'stopped'; readonly bpm: number | null }
+/** What to practise next: these bars, by where the first and last begin, at this tempo; what was wrong there, and how fast they were. Null bars: all of it, which went well, faster; or, where it was all too fast, at the tempo aimed for. */
+export interface Advice { readonly bars: { readonly from: Beat; readonly to: Beat } | null; readonly why: 'stopped' | 'fast' | 'slow' | 'well'; readonly bpm: number; readonly played: number | null }
+export interface Assessment { readonly flow: Rating | null; readonly notes: Rating | null; readonly advice: Advice | null; readonly measures: Measures | null; /** Why there are no stars. */ readonly problem: 'little' | 'another' | null }
 
 const middle = (a: readonly number[]) => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1]! : NaN;
 const key = (n: Pick<FollowNote, 'beat' | 'midi'>) => `${Math.round(n.beat * 48)}/${n.midi}`;
@@ -106,21 +127,23 @@ function through(chords: readonly Struck[]): Line | null {
   const pace = chords.reduce((a, c) => a + (c.beat - b) * (c.at - t), 0) / spread;
   return pace > 0 ? { pace, at: beat => t + pace * (beat - b) } : null;
 }
+/** `after`: what came before it. */
+interface Run { readonly chords: Struck[]; readonly after: 'nothing' | 'stop' | 'back' }
 /** What was played, as runs of chords without a stop or a going back between them. */
-function runsOf(pairs: readonly { beat: Beat; at: number }[]): { runs: Struck[][]; stops: number } {
+function runsOf(pairs: readonly { beat: Beat; at: number }[]): { runs: Run[]; stops: number } {
   const chords: { beat: Beat; at: number; times: number[] }[] = [];
   for (const p of [...pairs].sort((a, b) => a.at - b.at)) {
     const same = chords.find(c => p.at - c.at < 0.4 && Math.abs(c.beat - p.beat) < 0.02);
     if (same) { same.times.push(p.at); same.at = middle(same.times); } else chords.push({ ...p, times: [p.at] });
   }
   const pace = middle(chords.slice(1).flatMap((c, i) => { const by = c.beat - chords[i]!.beat, took = c.at - chords[i]!.at; return by > 0.2 && took > 0 ? [took / by] : []; })) || 0;
-  const runs: Struck[][] = [];
+  const runs: Run[] = [];
   let stops = 0;
   chords.forEach((c, i) => {
     const before = chords[i - 1], back = before && c.beat < before.beat - 0.6, wait = before && c.at - before.at > 1.2 + 2 * Math.max(0, c.beat - before.beat) * pace;
     if (wait && !back) stops++;
-    if (!before || back || wait) runs.push([]);
-    runs.at(-1)!.push(c);
+    if (!before || back || wait) runs.push({ chords: [], after: !before ? 'nothing' : back ? 'back' : 'stop' });
+    runs.at(-1)!.chords.push(c);
   });
   return { runs, stops };
 }
@@ -153,14 +176,58 @@ function decided(score: FollowScore, results: readonly NoteResult[]): readonly N
   }
   return [...results, ...missed.map(n => ({ id: n.id, result: 'missed' as const }))];
 }
-const rate = (score: number, approximate: boolean): Rating => {
-  const at = STARS.findIndex(s => score >= s);
+const rate = (score: number, scale: readonly number[], approximate: boolean): Rating => {
+  const at = scale.findIndex(s => score >= s - 1e-9);
   return { stars: at < 0 ? 1 : 5 - at / 2, score, approximate };
 };
+/** A bar, one time it was played. `own`: the original's tempo there. `joined`: straight on from the one before. */
+interface Visit { readonly bar: number; readonly beat: Beat; stopped: boolean; joined: boolean; bpm: number | null; readonly own: number | null }
+/** The bars in the order they were played. */
+function visitsOf(score: FollowScore, runs: readonly Run[], own: (bar: FollowBar) => number | null): Visit[] {
+  const visits: Visit[] = [];
+  for (const { chords, after } of runs) {
+    const first = barAt(score.bars, chords[0]!.beat + 0.01), last = barAt(score.bars, chords.at(-1)!.beat + 0.01), before = visits.at(-1);
+    // Where they gave up, unless it was the end of the passage they were playing round and round.
+    if (after === 'back' && before && before.bar < score.bars.length - 1) before.stopped = true;
+    for (let bar = first; bar <= last; bar++) {
+      const { from, to } = score.bars[bar]!, inside = chords.filter(c => c.beat >= from - 0.01 && c.beat < to - 0.01);
+      const again = bar === first && after === 'stop' && before?.bar === bar ? before : null;
+      // A bar with nothing heard in it says nothing, and does not break what it is in the middle of.
+      if (!inside.length) continue;
+      const near = chords.filter(c => c.beat >= from - 1.01 && c.beat <= to + 1.01), line = near.at(-1)!.beat - near[0]!.beat >= (to - from) / 2 ? through(near) : null;
+      const bpm = line && 60 / line.pace / tempoScaleAt(score, from);
+      if (again) { again.stopped = true; again.bpm ??= bpm; continue; }
+      visits.push({ bar, beat: from, stopped: bar === first && after === 'stop', joined: bar > first || (after === 'stop' && !!before && before.bar < bar), bpm, own: own(score.bars[bar]!) });
+    }
+  }
+  return visits;
+}
+/** The few bars together that went worst, and how to play them next. */
+function advise(score: FollowScore, flows: readonly BarFlow[], aim: number, target: number): Advice | null {
+  if (!flows.length) return null;
+  const at = new Map(flows.map(f => [barAt(score.bars, f.beat + 0.01), f])), trouble = (f: BarFlow) => TROUBLE[f.flow] + (f.flow === 'off' && f.bpm ? Math.min(0.3, Math.abs(Math.log(f.bpm / aim)) / 2) : 0);
+  let worst: { bars: BarFlow[]; sum: number } | null = null;
+  for (const [first, { flow }] of at) {
+    if (flow === 'time') continue;
+    const bars: BarFlow[] = [];
+    // Rushing and falling behind are put right in different ways, so a passage is one or the other.
+    const rushes = (f: BarFlow) => f.flow === 'off' && f.bpm! > aim, way = rushes(at.get(first)!);
+    for (let bar = first; bar < first + PASSAGE && at.has(bar); bar++) { const f = at.get(bar)!; if (f.flow !== 'time' && rushes(f) !== way) break; bars.push(f); }
+    const sum = bars.reduce((a, f) => a + trouble(f), 0);
+    if (sum > (worst?.sum ?? 0) + 1e-9) worst = { bars, sum };
+  }
+  if (!worst) return aim > target * Math.exp(STEADY) ? { bars: null, why: 'fast', bpm: target, played: aim } : { bars: null, why: 'well', bpm: aim / EASIER.most, played: aim };
+  const { bars } = worst;
+  while (bars.at(-1)!.flow === 'time') bars.pop();
+  const timed = bars.flatMap(f => f.bpm ?? []), played = timed.length ? middle(timed) : null, stopped = bars.some(f => f.flow === 'stopped');
+  const fast = played !== null && played > aim * Math.exp(STEADY), slow = played !== null && played < aim / Math.exp(STEADY);
+  // Too fast is put right at the tempo aimed for.
+  return { bars: { from: bars[0]!.beat, to: bars.at(-1)!.beat }, why: fast ? 'fast' : stopped ? 'stopped' : slow ? 'slow' : 'stopped', bpm: fast ? aim : Math.min(EASIER.most * aim, Math.max(EASIER.least * aim, played ?? 0)), played };
+}
 
 export function assess(stretches: readonly Stretch[], original: Original | null): Assessment {
   let due = 0, found = 0, covered = 0, hoped = 0, heard = 0, extra = 0, wrong = 0, stops = 0, from = Infinity, to = -Infinity;
-  const late: number[] = [], bars: { beat: Beat; bpm: number; own: number | null }[] = [];
+  const late: number[] = [], visits: (Visit & { score: FollowScore; first: boolean })[] = [];
   const known = new Map<FollowScore, Map<string, boolean> | null>();
   for (const { score, heard: all, results } of stretches) {
     const written = new Map(score.notes.map(n => [n.id, n]));
@@ -181,34 +248,43 @@ export function assess(stretches: readonly Stretch[], original: Original | null)
     const first = Math.min(...pairs.map(p => p.at)), last = pairs.reduce((a, p) => Math.max(a, p.at), 0), mine = all.filter(n => n.time >= first - 0.1 && n.time <= last + 0.1);
     const others = strangers(mine, [...struck.values()].sort((a, b) => a.time - b.time)), played = runsOf(pairs);
     heard += mine.length; extra += others.extra; wrong += others.wrong; stops += played.stops;
-    for (const run of played.runs) {
+    for (const { chords: run } of played.runs) {
       run.forEach((c, i) => {
         const near = run.slice(Math.max(0, i - 16), i + 17).filter(x => x !== c && Math.abs(x.beat - c.beat) <= 2), line = through(near);
         if (line) late.push(Math.abs(c.at - line.at(c.beat)));
       });
-      for (const bar of score.bars) {
-        const inside = run.filter(c => c.beat >= bar.from - 0.01 && c.beat <= bar.to + 0.01);
-        if (inside.length < 3 || inside.at(-1)!.beat - inside[0]!.beat < (bar.to - bar.from) / 2) continue;
-        const line = through(inside), scale = tempoScaleAt(score, bar.from), a = original && timeOf(original.lines, bar.from), b = original && timeOf(original.lines, bar.to);
-        if (line) bars.push({ beat: bar.from, bpm: 60 / line.pace / scale, own: typeof a === 'number' && typeof b === 'number' ? 60 * (bar.to - bar.from) / (b - a) / scale : null });
-      }
     }
+    const own = ({ from, to }: FollowBar) => { const a = original && timeOf(original.lines, from), b = original && timeOf(original.lines, to); return typeof a === 'number' && typeof b === 'number' ? 60 * (to - from) / (b - a) / tempoScaleAt(score, from) : null; };
+    visitsOf(score, played.runs, own).forEach((v, i) => visits.push({ ...v, score, first: i === 0 }));
   }
-  if (due < ENOUGH.notes || found < ENOUGH.notes / 4) return { notes: null, steadiness: null, measures: null, problem: 'little' };
+  if (due < ENOUGH.notes || found < ENOUGH.notes / 4) return { flow: null, notes: null, advice: null, measures: null, problem: 'little' };
   // The original may stretch the time, and then so may they: in the same bars, by as much.
-  const bpm = middle(bars.map(b => b.bpm)), own = middle(bars.flatMap(b => b.own ?? [])), slower: Beat[] = [], faster: Beat[] = [];
-  let steady = 0;
-  for (const b of bars) {
-    const off = Math.log(b.bpm / bpm), theirs = b.own === null ? 0 : Math.log(b.own / own);
-    if (Math.abs(off) <= STEADY || Math.abs(off - theirs) <= STEADY || (off > 0) === (theirs > 0) && Math.abs(off) < Math.abs(theirs)) steady++;
-    else (off < 0 ? slower : faster).push(b.beat);
+  const target = stretches.at(-1)!.bpm, bpms = visits.flatMap(v => v.bpm ?? []), bpm = middle(bpms), own = middle(visits.flatMap(v => v.own ?? []));
+  // Evenly at a tempo of their own is flowing too, which is said and costs nothing; unevenly, it is the one aimed for that counts.
+  const inTime = (v: Visit, aim: number) => {
+    const off = v.bpm === null ? 0 : Math.log(v.bpm / aim), theirs = v.own === null ? 0 : Math.log(v.own / own);
+    return Math.abs(off) <= STEADY || Math.abs(off - theirs) <= STEADY || ((off > 0) === (theirs > 0) && Math.abs(off) < Math.abs(theirs));
+  };
+  const aim = Math.abs(Math.log(bpm / target)) <= STEADY || visits.filter(v => v.bpm !== null && inTime(v, bpm)).length >= EVEN * bpms.length ? bpm : target;
+  const judged = visits.flatMap(v => {
+    if (!v.stopped && v.bpm === null) return [];
+    return [{ ...v, flow: v.stopped ? 'stopped' as const : inTime(v, aim) ? 'time' as const : 'off' as const }];
+  });
+  const timed = judged.length, flowing = timed ? judged.filter(v => v.flow === 'time').length / timed : null, worstOf = new Map<Beat, BarFlow>();
+  let longest: Measures['longest'] = null, run: typeof judged = [];
+  for (const v of judged) {
+    if (v.flow !== 'time') run = []; else { if (!v.joined || v.first) run = []; run.push(v); if (run.length > (longest?.bars ?? 0)) longest = { bars: run.length, from: run[0]!.beat, to: v.beat }; }
+    const before = worstOf.get(v.beat);
+    if (!before || TROUBLE[v.flow] > TROUBLE[before.flow]) worstOf.set(v.beat, { beat: v.beat, flow: v.flow, bpm: v.bpm });
   }
-  const sure = covered >= due / 2, expected = sure ? Math.max(LEAST, hoped / covered) : USUAL, share = wrong / heard, timed = bars.length;
-  const once = (a: Beat[]) => [...new Set(a)].sort((x, y) => x - y);
-  const measures: Measures = { due, found, expected, heard, precision: 1 - extra / heard, wrong: share, timing: late.length >= 8 ? middle(late) : null, bpm: timed ? bpm : null, target: stretches.at(-1)!.bpm,
-    timed, steady: timed ? steady / timed : null, slower: once(slower), faster: once(faster), stops, from, to };
-  if (share > ANOTHER) return { notes: null, steadiness: null, measures, problem: 'another' };
-  return { notes: rate(Math.min(1, found / due / expected) * (1 - share), !sure), steadiness: timed >= ENOUGH.bars ? rate(steady / timed, bars.filter(b => b.own !== null).length < timed / 2) : null, measures, problem: null };
+  const bars = [...worstOf.values()].sort((a, b) => a.beat - b.beat);
+  const sure = covered >= due / 2, expected = sure ? Math.max(LEAST, hoped / covered) : USUAL, share = wrong / heard;
+  const measures: Measures = { due, found, expected, heard, precision: 1 - extra / heard, wrong: share, timing: late.length >= 8 ? middle(late) : null, bpm: bpms.length ? bpm : null, target, timed, flowing, pace: bpms.length ? aim : null, capped: null, longest, bars, stops, from, to };
+  if (share > ANOTHER) return { flow: null, notes: null, advice: null, measures, problem: 'another' };
+  const caps = [...stops >= 2 && stops * CAPS.stops.every >= timed ? [{ stars: CAPS.stops.stars, why: 'stops' as const }] : [], ...share > CAPS.wrong.share ? [{ stars: CAPS.wrong.stars, why: 'wrong' as const }] : []].sort((a, b) => a.stars - b.stars);
+  const score = Math.min(1, found / due / expected) * (1 - share), freely = rate(score, NOTE_STARS, !sure), cap = caps.find(c => c.stars < freely.stars) ?? null;
+  return { flow: timed >= ENOUGH.bars ? rate(flowing!, FLOW_STARS, false) : null, notes: cap ? { ...freely, stars: cap.stars } : freely,
+    advice: timed >= ENOUGH.bars ? advise(stretches.at(-1)!.score, bars, aim, target) : null, measures: { ...measures, capped: cap }, problem: null };
 }
 /** A take as saved, followed again by today's follower, by the sound's own clock: a busy computer is not uneven playing. It takes a while: `progress` is told how much of it is done, from 0 to 1. */
 export function stretchesOf(log: PerformanceLog, progress: (done: number) => void = () => {}): Stretch[] {

@@ -21,8 +21,8 @@ function followed(score: FollowScore, heard: readonly HeardNote[], bpm: number, 
 }
 const pc = (x: number | null) => (x === null || !Number.isFinite(x) ? '-' : `${Math.round(100 * x)}%`).padStart(5), num = (x: number | null, d = 0) => (x === null ? '-' : x.toFixed(d)).padStart(5);
 const stars = (r: Assessment['notes']) => r ? `${r.stars}${r.approximate ? '~' : ' '} ${r.score.toFixed(2)}` : '-     ';
-const HEAD = `${''.padEnd(46)}NOTES  STEADY | due  found  hope | wrong preci | ms   bpm  bars steady stops`;
-const say = (name: string, { notes, steadiness, measures: m, problem }: Assessment) => console.log(`${name.padEnd(46)}${stars(notes)} ${stars(steadiness)}|${m ? `${num(m.due)} ${pc(m.found / m.due)} ${pc(m.expected)} | ${pc(m.wrong)} ${pc(m.precision)} |${num(m.timing && m.timing * 1000)} ${num(m.bpm)} ${num(m.timed)} ${pc(m.steady)} ${num(m.stops)}` : ''} ${problem ?? ''}`);
+const HEAD = `${''.padEnd(46)}FLOW   NOTES  | due  found  hope | wrong preci | ms   bpm  bars flow  stops`;
+const say = (name: string, { flow, notes, measures: m, problem }: Assessment) => console.log(`${name.padEnd(46)}${stars(flow)} ${stars(notes)}|${m ? `${num(m.due)} ${pc(m.found / m.due)} ${pc(m.expected)} | ${pc(m.wrong)} ${pc(m.precision)} |${num(m.timing && m.timing * 1000)} ${num(m.bpm)} ${num(m.timed)} ${pc(m.flowing)} ${num(m.stops)}` : ''} ${problem ?? ''}`);
 
 const [mode, ...names] = process.argv.slice(2).filter(a => a !== '--');
 if (mode) console.log(HEAD);

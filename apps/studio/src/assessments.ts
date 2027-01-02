@@ -11,13 +11,14 @@ import type { LibraryClient } from '../../../src/storage/libraryClient.ts';
 import { BUILD } from './build.ts';
 import { readTakeLog, type Take } from './takes.ts';
 
-export interface NamedBar extends FollowBar { readonly label: string }
+/** `marked`: the score's opening tempo, which a rate is a share of. */
+export interface NamedBar extends FollowBar { readonly label: string; readonly marked: number }
 /** The bars of a score as a take knows them: repeats written out, in beats. */
 export async function barsOf(document: MnxStructure | null): Promise<NamedBar[]> {
   if (!document) return [];
   const [{ compilePerformance }, { makeTimeline }] = await Promise.all([import('../../../src/audio/performance.ts'), import('../../../src/playalong/timeline.ts')]);
   const compiled = compilePerformance(document), made = compiled.ok ? makeTimeline(document, compiled.performance) : null;
-  return made?.ok ? made.timeline.bars.map(({ from, to, label }) => ({ from, to, label: label.replace(/^Bar /, '').replace(/, (.*)$/, ' ($1)') })) : [];
+  return made?.ok ? made.timeline.bars.map(({ from, to, label }) => ({ from, to, marked: made.timeline.bpm, label: label.replace(/^Bar /, '').replace(/, (.*)$/, ' ($1)') })) : [];
 }
 export interface OriginalRecording { readonly id: string; readonly kind: string; readonly syncpoints: unknown; readonly cents: number }
 /** `original`: what there was to judge it by. `unheard`: a synced recording that nobody has listened to. `different`: it was heard, and did not serve. */

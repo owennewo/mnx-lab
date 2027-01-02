@@ -152,7 +152,8 @@ try {
   await until(c, `${labels} !== ''`, { timeoutMs: 90000, describe: STUDIO_STATE });
   // The one loaded says how it went, and has its level.
   assert.ok(await c.evaluate(`!!${sheet}.renderRoot.querySelector('input[type=range]')`));
-  assert.equal(await c.evaluate(labels), 'Notes: 5 out of 5 stars; Steadiness: 5 out of 5 stars', await c.evaluate(`${how}.querySelector('dl')?.textContent.replace(/\\s+/g, ' ')`));
+  assert.equal(await c.evaluate(labels), 'Flow: 5 out of 5 stars; Notes: 5 out of 5 stars', await c.evaluate(`${how}.querySelector('dl')?.textContent.replace(/\\s+/g, ' ')`));
+  assert.match(await c.evaluate(`${how}.querySelector('.headline').textContent.replace(/\\s+/g, ' ')`), /^100% of the bars in time, without stopping\. Longest clean run: \d+ bars/);
   await c.evaluate(`${how}.querySelector('summary').click()`);
   assert.match(await c.evaluate(`${how}.querySelector('dl').textContent`), /In the original, \d+%/);
   const known = await c.evaluate(`fetch('/api/library/recordings/the-original/notes').then(r => r.json()).then(r => JSON.stringify([r.heard.ears, r.heard.notes.length > 60]))`);
@@ -261,6 +262,19 @@ try {
   await wait(`!${panel} && ${itself} && ${player}.scorePosition?.ordinal === 0`);
   await open();
   await wait(`/Goes in 30 days/.test(${sheet}?.renderRoot.textContent)`);
+
+  // What it says to practise, its button sets up: the synth, round those bars, at that tempo.
+  await until(c, `!!${how}?.querySelector('.next-up button')`, { timeoutMs: 90000, describe: STUDIO_STATE });
+  await c.evaluate(`(r => { r.scored = { ...r.scored, assessment: { ...r.scored.assessment, advice: { bars: { from: r.bars[2].from, to: r.bars[3].from }, why: 'slow', bpm: r.bars[0].marked * 0.4, played: 60 } } }; })(${how}.host)`);
+  await wait(`/loop bars 3 to 4 at 0\\.40×/.test(${how}.querySelector('.next-up').textContent)`);
+  await c.evaluate(`${how}.querySelector('.next-up button').click()`);
+  await wait(`!${panel} && ${page}.loaded === 'synth' && ${player}.loop?.first === 2 && ${player}.loop?.last === 3 && Math.abs(${player}.playback.rate - 0.4) < 1e-6 && ${player}.scorePosition?.ordinal === 2`);
+  await open();
+  await wait(`!!${sheet}?.renderRoot.querySelector('li .load')`);
+  await c.evaluate(`${sheet}.renderRoot.querySelector('li .load').click()`);
+  await wait(`!${panel} && ${itself}`);
+  await open();
+  await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 2`);
 
   // ── deleted, after asking; and a phone ────────────────────────────────────
   await c.evaluate(`${sheet}.renderRoot.querySelector('li button[aria-label^="Delete take"]').click()`);

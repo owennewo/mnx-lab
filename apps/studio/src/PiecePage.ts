@@ -96,6 +96,7 @@ import { NEW_TAKE, SYNTH, type MixPart } from './PlayPanel.ts';
 import { takeSource, type Take } from './takes.ts';
 import type { Assessor, NamedBar, OriginalRecording, Scored } from './assessments.ts';
 import './TakeResult.ts';
+import type { Practice } from './TakeResult.ts';
 import { discardPerformance, keepPerformance, whereabouts } from './performances.ts';
 import './RecordingsSheet.ts';
 import './SaveSheet.ts';
@@ -1212,6 +1213,18 @@ export class PiecePage extends LitElement {
     else this.follow?.goTo(bar);
     this.record();
   }
+  /** What a take's result says to do next: the synth, round those bars at that tempo. Nothing starts. */
+  private async practise({ bars, rate }: Practice) {
+    this.closePanel();
+    this.follow?.putAway();
+    if (this.loaded !== SYNTH) await this.loadSlot(SYNTH);
+    const { player } = this;
+    if (!player || this.loaded !== SYNTH) return;
+    player.setLoopBars(bars);
+    player.setRate(rate);
+    const bar = bars?.first ?? 0;
+    if (this.mode === 'edit' && !this.playingAlong) this.goToBar(bar); else this.follow?.goTo(bar);
+  }
   /** The cursor's place becomes the tray's, and what is half typed is typed. */
   private handOver() {
     this.editor?.refresh();
@@ -1725,7 +1738,7 @@ export class PiecePage extends LitElement {
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
         ${following ? html`<mnx-play-along slot="cover" .session=${this.follow}></mnx-play-along>` : nothing}
-        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .hostPlays=${true} .session=${this.follow}>${this.result ? html`<mnx-studio-take-result slot="result" .scored=${this.result.scored} .bars=${this.result.bars} .working=${this.result.working} .done=${this.result.done}></mnx-studio-take-result>` : nothing}</mnx-follow-panel>` : nothing}
+        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .hostPlays=${true} .session=${this.follow}>${this.result ? html`<mnx-studio-take-result slot="result" @practise=${(e: CustomEvent<Practice>) => void this.practise(e.detail)} .scored=${this.result.scored} .bars=${this.result.bars} .working=${this.result.working} .done=${this.result.done}></mnx-studio-take-result>` : nothing}</mnx-follow-panel>` : nothing}
         <div class="editor-overlay"></div>
         <mnx-document-viewer
           ?hidden=${!this.doc}
@@ -1859,6 +1872,7 @@ export class PiecePage extends LitElement {
                 if (this.recordings.some(r => r.id === id && r.kind === 'youtube')) { await this.panelGone(); if (generation !== this.generation) return; }
                 void this.loadSlot(id, take);
               }}
+              @practise=${(e: CustomEvent<Practice>) => void this.practise(e.detail)}
               @take-delete=${(e: CustomEvent<{ id: string }>) => this.deleteTake(e.detail.id)}
               @recording-edit=${(e: CustomEvent<{ id: string }>) => void this.editRecording(e.detail.id)}
               @recording-add=${() => this.addRecording()}

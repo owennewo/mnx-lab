@@ -296,23 +296,30 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
 From the press of Stop, the strip over the footer says that the take is being assessed, how far that has got (the follower has to go through it all again, which for five minutes
 of playing takes about 15 seconds), and then how it went ([TakeResult.ts](../apps/studio/src/TakeResult.ts)); the same is under the take in **Play or record**.
 
-Each take has two ratings out of five, and the measurements behind them under **Details**, once it is loaded. They are worked out in the browser
+What it says comes flow first and notes second (the owner, 2027-01-02). First how many of the bars were in time without a stop, and the longest run of them. Then every bar
+in a strip: green in time, amber too fast (high) or too slow (low), grey stopped. Then one thing to practise, with a button that loads the synth, loops those bars and sets
+that tempo. Then two ratings out of five, and the measurements behind them under **Details**. They are worked out in the browser
 ([src/follow/assessment.ts](../src/follow/assessment.ts), in a worker) from the notes in the take's log, by today's follower, and the library never holds
 them: a better follower gives every old take its better stars. This browser remembers them until the build, the original or its sync changes.
 
 The owner's directions (2026-12-31, 2027-01-01): "I'm ok with 5 stars being given to e.g 80% more detection to hide limitations of detection", and the
 original recording taken to be played excellently, so that a tricky piece is known to be tricky.
 
+- **Flow**: the share of bars, each time they were played, in time and without a stop. In time is within 12% of the tempo: their own usual one where that is as close to the one
+  aimed for or where three bars in four keep to it, and else the one aimed for. So playing it all evenly at another tempo is said and costs nothing, and rushing half of it costs half.
+  Where the original's sync stretches a bar, they may too. A bar is stopped in where they stopped on the way into it or inside it, or went back from it.
 - **Notes**: the share of written notes heard, out of the share the same listener hears *of those same notes* in the piece's original recording, times one less the
   share of wrong notes. A note counts each time it is played. Overtones, and a note heard twice, are the listener's doing and not wrong notes.
-- **Steadiness**: the share of bars within 10% of *their own* usual tempo. Playing slowly costs nothing. Where the original's sync stretches a bar, they may too.
-- **Five stars from 0.8**, then four from 0.65, three from 0.5 and two from 0.35, for both, and a half more from midway to the next (the owner, 2027-01-01:
-  "half stars to give a bit more granularity"). The whole ones were set on the six recordings of `experiments/performance-follower/`, played and spoilt by known
-  amounts (`scoring.ts` there measures it again), so they have not been tried on recordings they were not set on, nor on many real takes.
+- **How many stars** (`FLOW_STARS`, `NOTE_STARS`): five for flow from 0.9 and half a star less for every 0.1. Notes are stricter: the owner's first take had 70% heard where 80% is usual and 17% wrong, got 4.5 stars,
+  and should have had "more like 3 or 3.5". The six recordings of `experiments/performance-follower/` still get five for both as played, and with a fifth of their notes left out 3 to 3.5 for notes and 4.5 to 5 for flow (`scoring.ts` there measures it again). Two of them are heard
+  so much less well than 80% that, with no original to go by, they would get about 2.5 and 3.5 for notes.
+- **Caps on notes**: no more than 3.5 with two stops or more, and one in every eight bars or oftener; no more than 3 with over a quarter of it wrong. Details says so when it happens.
+- **Next** (`advise`): the worst passage of up to four bars together, never both rushed and dragged. What was rushed is to be played at the tempo aimed for, and the rest as slowly as
+  it was played, between 75% and 90% of that. Where all went well, all of it a little faster.
 - **About**: with no original heard, 80% of the notes is taken to be usual, and the rating says "about". So it does where under half of the score is heard in the
   original: that is another arrangement, or a sync that is out.
-- **No stars** for fewer than 24 notes, or where over 60% of what was heard is wrong: that is another piece. Steadiness needs four timed bars.
-- Tempo, timing, stops, and the bars that were slower or faster are said and not rated. There are no stars for a single bar: in good playing of one piece
+- **No stars** for fewer than 24 notes, or where over 60% of what was heard is wrong: that is another piece. Flow needs four bars that can be judged.
+- Tempo and timing are said and not rated. There are no stars for the notes of a single bar: in good playing of one piece
   the listener missed most of the notes in three bars of ten.
 
 What the listener hears in an original (`recording_notes`) is kept in the library, being slow to work out. For sound the library holds, studio listens the

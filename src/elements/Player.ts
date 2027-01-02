@@ -2611,7 +2611,7 @@ export class Player extends LitElement {
   // ── rate and volume: a value on the tray, the control in an overlay ─────
   static readonly RATE_PRESETS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 
-  private setRate(value: number) {
+  setRate(value: number) {
     if (this.fixed) return;
     // A rate chosen by hand ends the speed trainer's say over it.
     if (this.practice.trainer && this.loopBars) { this.practice = { ...this.practice, trainer: null }; this.savePractice(); this.adoptShownBars(); this.reapplyLoop(); }
