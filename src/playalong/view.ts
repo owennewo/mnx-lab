@@ -101,7 +101,7 @@ export class PlayAlongView {
     this.cut();
     const { following } = this, { cursor, prompt } = this.held ?? following;
     this.painter.paint(this.layout, {
-      cursor, marks: following.marks, now: following.now, palette: this.palette, calm: this.calm, prompt, truth: following.truth, bpm: following.bpm, source: this.source, show: this.options,
+      cursor, target: this.held ? null : following.target?.picture ?? null, marks: following.marks, now: following.now, palette: this.palette, calm: this.calm, prompt, truth: following.truth, bpm: following.bpm, source: this.source, show: this.options,
       camera: this.layout.camera(cursor.beat) + (this.held ? 0 : this.offset),
     });
   }

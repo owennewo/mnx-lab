@@ -110,8 +110,10 @@ try {
     const middle = [...errors].sort((a, b) => a - b)[errors.length >> 1], worst = Math.max(...errors.map(Math.abs));
     console.log(`cursor against the player from bar ${bar + 1}: middle ${middle.toFixed(3)} s, worst ${worst.toFixed(3)} s`);
     assert.ok(Math.abs(middle) < 0.1 && worst < 0.35, `the cursor was ${middle} s from the player, ${worst} s at worst`); };
-  await new Promise(r => setTimeout(r, 1200));
-  assert.ok(await c.evaluate(beat) < 0.05, 'the cursor set off before anyone played');
+  // The beat leads from the end of the count; with nobody playing it is given two beats, and then waits with the cursor at the start.
+  const mood = `${player}.session.following.target?.picture.mood`, beatWord = `${panel}.renderRoot.querySelector('.beat')?.textContent ?? ''`;
+  await wait(`${mood} === 'on' && ${beat} > 0.5 && /On the beat/.test(${beatWord})`);
+  await wait(`${mood} === 'quiet' && ${beat} < 0.05 && /is waiting/.test(${beatWord})`);
   // Nobody plays, and the microphone could as well be muted.
   const you = `${panel}.renderRoot.querySelector('.you').textContent`;
   await wait(`/no sound from the microphone/.test(${you})`);
@@ -134,9 +136,15 @@ try {
   // ── again from where it began, in one press ──────────────────────────────
   await wait(`/waiting for you/.test(${status})`);
   await click('Restart');
-  await wait(`/Listening. Start from bar 1/.test(${status}) && Math.abs(${beat}) < 0.05`);
-  await c.evaluate('window.__play(0, 4)');
-  await against(0, 3.5);
+  await wait(`/Listening. Start from bar 1/.test(${status}) && Math.abs(${beat}) < 0.5`);
+  // At the tempo, but a beat behind it: it holds, and then comes to them.
+  await wait(`${player}.session.following.target.picture.line > 0.85`);
+  await c.evaluate('window.__play(0, 9)');
+  await wait(`${mood} === 'off' && /Behind the beat/.test(${beatWord})`);
+  await wait(`${mood} === 'on' && ${player}.session.following.target.picture.gap < 0.2 && ${beat} > 7`);
+  const met = await c.evaluate(`${player}.session.following.target.picture.line / ${BPS} - (performance.now() / 1000 - window.__began)`);
+  console.log(`the beat came back ${met.toFixed(3)} s from the player`);
+  assert.ok(Math.abs(met) < 0.15, `the beat came back ${met} s from the player`);
   assert.match(await c.evaluate(`${panel}.renderRoot.querySelector('.pace').textContent`), /On tempo|% (slow|fast)/);
 
   // ── a loop is all there is to listen for: playing it again takes the cursor back ──

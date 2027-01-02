@@ -8,6 +8,7 @@ import type { LeftFinger, RightFinger } from './fingering.ts';
 import type { ChordBox } from './hand.ts';
 import { BOX_GAP, clamp, lastFrom, type Layout } from './layout.ts';
 import type { CursorMotion } from './motion.ts';
+import { TARGET, type TargetPicture } from './targetBeat.ts';
 import type { PlayNote, PlayRest, Technique } from './timeline.ts';
 
 /** What the player has chosen to see. */
@@ -29,6 +30,8 @@ export interface Palette {
   /** Text on a note. */
   on: string;
   gold: string; cursor: string;
+  /** With the beat, off it, and while it waits. */
+  good: string; warn: string; idle: string;
   /** The simulated player's true place, in the tracker view. */
   truth: string;
   finger: Record<LeftFinger | 'open', string>;
@@ -37,6 +40,8 @@ export interface Palette {
 export type Marks = ReadonlyMap<string, number | 'missed'>;
 export interface Scene {
   cursor: CursorMotion;
+  /** A take's beat, drawn together with where they are in place of the plain cursor. */
+  target: TargetPicture | null;
   marks: Marks;
   /** How far the music has scrolled, in pixels. */
   camera: number;
@@ -110,7 +115,7 @@ export class Painter {
     const x0 = s.camera - 40, x1 = s.camera + width + 40, X = (b: Beat) => layout.x(b), seen = (x: number) => x > x0 && x < x1;
     const bottom = top + (t.strings.length - 1) * gap, lineOf = new Map(t.strings.map((n, i) => [n, top + i * gap]));
 
-    this.range(layout, s);
+    if (s.target) this.whereabouts(layout, s, s.target); else this.range(layout, s);
     for (const ghost of cur.ghosts) {
       const x = X(ghost.beat);
       g.globalAlpha = clamp(ghost.alpha * 1.3, 0, 0.75);
@@ -125,7 +130,7 @@ export class Painter {
       if (x > x1) break;
       if (X(p.to) < x0) continue;
       g.setLineDash([2, 5]); this.line(x, top - 8, x, bottom + 8, C.beat, 1.5); g.setLineDash([]);
-      const since = cur.beat + 0.03 - p.from, on = since >= 0 && since < p.to - p.from && !cur.waiting;
+      const since = cur.beat + 0.03 - p.from, on = since >= 0 && since < p.to - p.from && (!cur.waiting || !!s.target?.you);
       const size = on && !s.calm ? 1 + 0.45 * Math.exp(-since / 0.3) : 1;
       const bar = t.bars[barAt(t.bars, p.from)]!, first = Math.abs(bar.from - p.from) < 1e-6;
       this.text(first ? `${bar.number}.${p.count}` : String(p.count), x, bottom + 31, 14 * size, on || first ? 800 : 500, on || first ? C.ink : C.soft);
@@ -161,8 +166,11 @@ export class Painter {
     for (const rest of t.rests) if (seen(X(rest.beat))) this.rest(rest, X(rest.beat), (top + bottom) / 2, gap, C);
 
     // The cursor lies over the ringing and under the notes.
-    if (cur.leaving) this.cursor(layout, cur.leaving.beat, cur.leaving.alpha, 0, s);
-    this.cursor(layout, cur.beat, cur.alpha, cur.doubt, s);
+    if (s.target) this.beat(layout, s, s.target);
+    else {
+      if (cur.leaving) this.cursor(layout, cur.leaving.beat, cur.leaving.alpha, 0, s);
+      this.cursor(layout, cur.beat, cur.alpha, cur.doubt, s);
+    }
     if (s.truth !== null) {
       const x = X(s.truth);
       g.fillStyle = C.truth;
@@ -489,6 +497,47 @@ export class Painter {
     band.addColorStop(1, fade(C.gold, 0));
     g.fillStyle = band;
     g.fillRect(p, layout.top - 10, q - p, (layout.timeline.strings.length - 1) * layout.gap + 20);
+  }
+
+  /** A take: the band is where they are. It is green with the beat, amber off it and grey while the beat waits, and goes back, paler, to the last note heard. */
+  private whereabouts(layout: Layout, s: Scene, target: TargetPicture) {
+    const { g } = this, { cursor: cur, palette: C } = s, { end, pulses, strings } = layout.timeline, X = (b: Beat) => layout.x(clamp(b, 0, end));
+    const y = layout.top - 10, height = (strings.length - 1) * layout.gap + 20, pulse = pulses[lastFrom(pulses, cur.beat)], near = TARGET.band * (pulse ? pulse.to - pulse.from : 1);
+    const quiet = target.mood === 'quiet', colour = quiet ? C.idle : target.mood === 'off' ? C.warn : C.good;
+    const band = (from: Beat, to: Beat, alpha: number) => { g.fillStyle = fade(colour, alpha * cur.alpha); g.beginPath(); g.roundRect(X(from), y, Math.max(0, X(to) - X(from)), height, 8); g.fill(); };
+    if (target.since !== null && target.since < cur.beat - near) band(target.since - near, cur.beat + near, 0.2);
+    band(cur.beat - (quiet ? Math.max(near, cur.back) : near), cur.beat + (quiet ? Math.max(near, cur.ahead) : near), quiet ? 0.3 : 0.45);
+    // What there is to make up, over the strings.
+    if (target.mood === 'off' && target.line !== null) this.line(X(Math.min(target.line, cur.beat)), y - 6, X(Math.max(target.line, cur.beat)), y - 6, fade(C.warn, 0.95 * target.alpha), 5);
+  }
+  /** A take: the beat itself, or, while it waits, where they are and where it will come back. */
+  private beat(layout: Layout, s: Scene, target: TargetPicture) {
+    const { g } = this, { cursor: cur, palette: C } = s, { pulses, strings } = layout.timeline, y = layout.top - 12, foot = layout.top + (strings.length - 1) * layout.gap + 12;
+    if (target.due !== null) {
+      const x = layout.x(target.due);
+      g.globalAlpha = 0.35 + 0.65 * target.ready;
+      g.setLineDash([3, 5]); this.line(x, y, x, foot, C.ink, 2.5); g.setLineDash([]);
+      this.over('beat returns', x + 7, y - 3, 13, C, 'left');
+      g.globalAlpha = 1;
+    }
+    if (target.line !== null) {
+      const x = layout.x(target.line), pulse = pulses[lastFrom(pulses, target.line + 1e-6)], since = pulse ? (target.line - pulse.from) / (pulse.to - pulse.from) : 1;
+      g.globalAlpha = target.alpha;
+      g.fillStyle = C.ink;
+      g.beginPath(); g.roundRect(x - 1.75, y, 3.5, foot - y, 1.75); g.fill();
+      g.beginPath(); g.arc(x, y - 1, 5.5 + (s.calm ? 0 : 3.5 * Math.exp(-since / 0.16)), 0, 7); g.fill();
+    }
+    if (target.mood === 'quiet') {
+      const x = layout.x(cur.beat);
+      g.globalAlpha = (1 - target.alpha) * cur.alpha;
+      g.fillStyle = C.idle;
+      g.fillRect(x - 1, y, 2, foot - y);
+      g.beginPath();
+      if (cur.stoppedFor < 0.12 && !cur.waiting) g.arc(x, y - 1, 5.5, 0, 7);
+      else { g.roundRect(x - 7, y - 9, 5, 15, 1.5); g.roundRect(x + 2, y - 9, 5, 15, 1.5); }
+      g.fill();
+    }
+    g.globalAlpha = 1;
   }
 
   private cursor(layout: Layout, beat: Beat, alpha: number, doubt: number, s: Scene) {

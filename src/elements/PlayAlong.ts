@@ -13,7 +13,7 @@ import type { Timeline } from '../playalong/timeline.ts';
 import { PlayAlongView } from '../playalong/view.ts';
 import type { FollowSession, FollowView } from './followSession.ts';
 
-const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
+const COLOURS = ['paper', 'ink', 'soft', 'line', 'beat', 'on', 'gold', 'cursor', 'good', 'warn', 'idle', 'truth', 'finger-0', 'finger-1', 'finger-2', 'finger-3', 'finger-4', 'finger-t'] as const;
 const SHOWN = ['colour', 'right', 'tracks', 'boxes', 'lyrics'] as const;
 /** A press that moves less than this (pixels) is not a drag. */
 const SLOP = 4;
@@ -46,6 +46,9 @@ export class PlayAlong extends LitElement {
       --on: light-dark(#fff, #111);
       --gold: light-dark(#f4b93a, #c48d14);
       --cursor: light-dark(#151515, #ffd366);
+      --good: light-dark(#3aa35b, #4fbf74);
+      --warn: light-dark(#f4b93a, #c48d14);
+      --idle: light-dark(#8b8d92, #9a9ca2);
       --truth: light-dark(#d6006c, #ff6fb0);
       --finger-0: light-dark(#4a4a4a, #d0cec8);
       --finger-1: light-dark(#cc1f36, #ff8590);
@@ -131,8 +134,8 @@ export class PlayAlong extends LitElement {
       this.probe.style.color = `var(--${name})`;
       return [name, getComputedStyle(this.probe).color];
     })) as Record<(typeof COLOURS)[number], string>;
-    const { paper, ink, soft, line, beat, on, gold, cursor, truth } = colour;
-    const palette: Palette = { paper, ink, soft, line, beat, on, gold, cursor, truth,
+    const { paper, ink, soft, line, beat, on, gold, cursor, good, warn, idle, truth } = colour;
+    const palette: Palette = { paper, ink, soft, line, beat, on, gold, cursor, good, warn, idle, truth,
       finger: { open: colour['finger-0'], 1: colour['finger-1'], 2: colour['finger-2'], 3: colour['finger-3'], 4: colour['finger-4'], T: colour['finger-t'] } };
     this.view.palette = palette;
     this.view.calm = this.still.matches;

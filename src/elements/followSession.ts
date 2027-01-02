@@ -9,6 +9,7 @@
  *   - **Keep up**: the playback tray plays at your tempo and you follow it.
  *   - **Microphone**: you play, and the follower (src/follow/) finds you by ear
  *     (src/elements/microphoneFollower.ts). It is told the score, the bar and the tempo when it starts.
+ *     A beat at that tempo leads, and waits for whoever loses it (src/playalong/targetBeat.ts); the follower is not told of it.
  *     Another bar is a new start. This is a take: choosing it starts one, counted in, and when the take stops, by
  *     whatever means, it asks the host for the way of following there was before.
  *   - **Simulated player** (src/playalong/simulation.ts): someone else plays, badly, and the
@@ -32,7 +33,7 @@ import { documentMeter, leadInRegion } from '../audio/practice.ts';
 import { Ticker } from '../audio/native/ticker.ts';
 import { add, rational } from '../audio/time.ts';
 import type { MnxStructure } from '../model/mnx.ts';
-import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type Start } from '../follow/contract.ts';
+import { barAt, barsOnly, tempoScaleAt, type Beat, type Estimate, type FollowScore, type HeardNote, type Start } from '../follow/contract.ts';
 import { Ending } from '../follow/ending.ts';
 import { FollowerLink } from '../follow/followerLink.ts';
 import type { Whereabouts } from '../follow/performanceLog.ts';
@@ -41,6 +42,7 @@ import { Following } from '../playalong/following.ts';
 import { playerEstimate } from '../playalong/keepUp.ts';
 import { clamp, lastFrom } from '../playalong/layout.ts';
 import { Rehearsal, type PlayerAction } from '../playalong/simulation.ts';
+import { TargetBeat, type Mood } from '../playalong/targetBeat.ts';
 import { makeTimeline, type PlayBar, type Timeline } from '../playalong/timeline.ts';
 import { Calibration, TapCalibration } from './calibration.ts';
 import { keyIsOurs } from './keyScope.ts';
@@ -116,6 +118,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   readonly following = new Following();
   /** The tempo aimed for. */
   get bpm() { return this.following.bpm; }
+  /** A take: how they are keeping the beat aimed for, and how far behind it they are, in beats; null when there is none. */
+  get beat(): { readonly mood: Mood; readonly gap: number } | null { return this.playing && !this.counting ? this.following.target?.picture ?? null : null; }
   /** How fast they have been playing, since listening began. */
   played: TempoSpread | null = null;
   problem = '';
@@ -220,7 +224,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   /** Tell the views in words, if there is news. */
   private say() {
     const { timeline, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, settings, over, dropped } = this;
-    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings, over, dropped?.id]);
+    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings, over, dropped?.id, this.beat?.mood, this.beat?.mood === 'off' && this.beat.gap > 0]);
     if (said === this.said) return;
     this.said = said;
     this.dispatchEvent(new Event('change'));
@@ -374,7 +378,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.wake();
     try {
       const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
-        estimate: (estimate, heard) => { if (mine()) { this.receive(estimate); if (this.ending?.over(estimate, heard)) this.end('You reached the end.', 0); this.wake(); } },
+        estimate: (estimate, heard) => { if (mine()) { this.receive(estimate, heard); if (this.ending?.over(estimate, heard.length)) this.end('You reached the end.', 0); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); if (db > UNHEARD) this.soundAt = performance.now() / 1000; } },
         stopped: reason => { if (!mine()) return; if (taking) this.end(reason); else { this.stopListening(); this.pause(); this.notice = reason; } },
         kept: kept => { if (taking && where) this.settle(taking, typeof kept === 'string' ? kept : { id: crypto.randomUUID(), file: new Blob([kept.file], { type: 'audio/flac' }), seconds: kept.seconds, playedAt: kept.playedAt, where }); },
@@ -425,8 +429,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
   private unmeasure() { this.measured = new PlayingTempo(); this.played = null; }
   /** What a follower says: to the picture, and the notes it heard to the measure of their tempo. */
-  private receive(estimate: Estimate) {
-    this.following.receive(estimate);
+  private receive(estimate: Estimate, sounds: readonly HeardNote[] = []) {
+    this.following.receive(estimate, sounds);
     const heard = estimate.notes.filter(n => n.at !== undefined);
     if (!heard.length || !this.timeline) return;
     const beats = this.beats ??= new Map(this.timeline.notes.map(n => [n.id, n.beat]));
@@ -484,13 +488,21 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     const beat = beats(visit.beat) * 60 / (this.bpm * tempoScaleAt(timeline, this.from)), ticker = this.ticker = new Ticker(this.player?.masterVolume ?? 1);
     this.counting = { beat: 1, of };
     this.follow();
-    const start = await ticker.start(of, beat, visit.perBar, () => this.settings.tick);
+    const start = await ticker.start(of, beat, visit.perBar, (from, to) => (this.settings.tick && this.following.target?.ticks(from, to)) || []);
     if (this.taking !== taking) return;
     this.count = { start, beat, of };
+    this.following.place(this.from, this.makeTarget());
     const from = start + of * beat - Math.min(EARLY, beat / 2);
     this.soundAt = from;
     this.releasing = setTimeout(() => this.microphone?.go(), 1000 * (from - performance.now() / 1000));
     this.wake();
+  }
+  /** The beat a take is played to, from where it starts: straight after the count, or, begun again from another bar, once they are playing at the tempo. */
+  private makeTarget(): TargetBeat | null {
+    if (!this.taking || !this.playing) return null;
+    const { count } = this, target = new TargetBeat(this.listened, this.timeline!.pulses, this.from, this.bpm, this.heardLoop !== null);
+    if (count) target.begin(count.start + count.of * count.beat);
+    return target;
   }
   /** Stop the take, leaving the cursor where it got to, or at a bar. What was played is kept if it is long enough. */
   private end(why = '', bar = this.bar) {
@@ -630,7 +642,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     const { bars } = this.timeline, loop = this.heardLoop;
     if (loop && (bar < loop.first || bar > loop.last)) bar = loop.first;
     this.from = bars[clamp(bar, 0, bars.length - 1)]!.from;
-    this.following.place(this.from);
+    this.following.place(this.from, this.makeTarget());
     // The place is shared: the score, and the synth, are there too.
     if (this.player?.scorePosition?.ordinal !== barAt(bars, this.from + 0.03)) this.player?.seek(barAt(bars, this.from + 0.03));
     this.microphone?.restart({ score: this.listened, from: this.from, bpm: this.bpm });
@@ -787,7 +799,8 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     if (this.opening) return 'Getting the microphone ready…';
     if (!this.playing) return bar;
     if (this.counting) return `Counting in to ${lower(bar)}`;
-    return this.following.cursor.waiting ? `Listening. Start from ${lower(bar)} when you are ready.` : `${bar}. The cursor is ${this.sureness()}.`;
+    const leads = this.following.target?.leads;
+    return this.following.cursor.waiting ? `Listening. Start from ${lower(bar)}${leads ? '' : ' when you are ready'}.` : `${bar}. ${leads ? this.beat!.mood === 'on' ? 'You are on the beat' : `You are ${this.beat!.gap > 0 ? 'behind' : 'ahead of'} the beat` : `The cursor is ${this.sureness()}`}.`;
   }
 
   private describeLoopback(bar: string): string {

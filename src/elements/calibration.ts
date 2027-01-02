@@ -35,7 +35,7 @@ export class Calibration {
       const { timeline } = made;
       if (signal.aborted) return null;
       microphone = await MicrophoneFollower.open({ score: timeline, from: 0, bpm: timeline.bpm }, 0, {
-        estimate: () => {}, level: this.level, heard: notes => heard.push(...notes), stopped: reason => { failed = reason; },
+        estimate: (_, notes) => { heard.push(...notes); }, level: this.level, stopped: reason => { failed = reason; },
       });
       if (signal.aborted) return null;
       keepUp = new KeepUp(compiled.performance, document, timeline, new NativeHostPort({ onError: message => { failed = message; } }), timeline.bpm, () => {}, {}, false);

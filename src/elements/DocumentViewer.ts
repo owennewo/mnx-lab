@@ -40,6 +40,7 @@ import {
 } from '../engine/render/scale.ts';
 import { SPACE_DEFAULT_SP, densityLadder, packedRowMeasures, spacePolicy, type PackingInput } from '../engine/layout/spacing.ts';
 import { drawLoopMarker } from './loopMarker.ts';
+import { TargetOnPage, type PageBeat } from './targetOnPage.ts';
 import { ScoreGestures, type GestureTargets } from './gestures.ts';
 import { DEFAULT_SPACE_SP, DEFAULT_STAFF_SP } from './zoomDefaults.ts';
 import { createLayoutCache } from '../engine/render/layoutCache.ts';
@@ -791,6 +792,17 @@ export class DocumentViewer extends LitElement {
         font-family: var(--sans);
         font-weight: 600;
       }
+      /* A take's beat (targetOnPage.ts), in the colours Scroll gives it. */
+      :host #projection-container svg .target-beat { pointer-events: none; --beat: light-dark(#3aa35b, #4fbf74); }
+      :host #projection-container svg .target-beat.off { --beat: light-dark(#f4b93a, #c48d14); }
+      :host #projection-container svg .target-beat.quiet { --beat: light-dark(#8b8d92, #9a9ca2); }
+      :host #projection-container svg .target-beat .near { fill: var(--beat); opacity: 0.35; }
+      :host #projection-container svg .target-beat .since { fill: var(--beat); opacity: 0.18; }
+      :host #projection-container svg .target-beat .gap { fill: var(--beat); }
+      :host #projection-container svg .target-beat .line { fill: var(--paper-ink); }
+      :host #projection-container svg .target-beat .waits { fill: var(--beat); }
+      :host #projection-container svg .target-beat .due { stroke: var(--paper-ink); }
+      :host #projection-container svg .target-beat text { fill: var(--paper-ink); font-family: var(--sans); font-weight: 600; }
       :host #projection-container svg .recording-bookend-block {
         fill: color-mix(in oklab, var(--paper-ink) 7%, var(--paper));
         stroke: color-mix(in oklab, var(--paper-ink) 22%, transparent);
@@ -1469,7 +1481,7 @@ export class DocumentViewer extends LitElement {
       };
       this.selectionPage = svg && !quick ? page : null;
       if (svg) this.drawSelection(svg, page, previousEnclosure, quick);
-      if (svg && !quick) this.paintLoop(svg, page);
+      if (svg && !quick) { this.paintLoop(svg, page); if (this.beat) this.paintBeat(svg, page); }
     };
 
     // No pane captions: the view is named by whichever surface hosts this
@@ -2155,6 +2167,19 @@ export class DocumentViewer extends LitElement {
       end: unrolled ? loop.last : loop.end,
       label,
     } : null, page.geometry);
+  }
+
+  /** A take's beat, as last shown: a repaint has to draw it again. */
+  private beat: PageBeat | null = null;
+  private readonly beatOnPage = new TargetOnPage();
+  /** Draw a take's beat and where its player is (targetOnPage.ts), or take it off. Called a frame at a time, so it never renders the score. */
+  showBeat(beat: PageBeat | null) {
+    if (!beat && !this.beat) return;
+    this.beat = beat;
+    this.paintBeat();
+  }
+  private paintBeat(svg = this.container?.querySelector<SVGSVGElement>('svg') ?? null, page = this.selectionPage) {
+    if (svg) this.beatOnPage.draw(svg, this.beat, page?.geometry ?? null, page?.entries !== undefined);
   }
 
   private paintBookends() {

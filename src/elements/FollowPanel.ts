@@ -40,6 +40,10 @@ export class FollowPanel extends LitElement {
     :host([hidden]) { display: none; }
     .pace { flex: 1 1 100%; font-size: 22px; line-height: 1.2; }
     .tempo .pace::before { content: none; }
+    .tempo .beat { flex: 1 1 100%; color: var(--ink); font-weight: 600; }
+    .tempo .beat::before { width: 11px; height: 11px; border-radius: 50%; vertical-align: -1px; background: light-dark(#3aa35b, #4fbf74); }
+    .tempo .beat.off::before { background: light-dark(#f4b93a, #c48d14); }
+    .tempo .beat.quiet::before { background: light-dark(#8b8d92, #9a9ca2); }
     .take { border-top: 1px solid var(--line); }
     .take p { margin: 0; flex: 1 1 220px; }
     .take p b { font-weight: 700; }
@@ -103,6 +107,7 @@ export class FollowPanel extends LitElement {
     const song = session.timeline!.bpm, target = session.bpm, you = session.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round, heard = this.heard(session);
     return html`<div class="tempo" role="group" aria-label="Tempo, in beats a minute">
       ${session.settings.mode === 'microphone' && you && !heard ? html`<b class="pace">${pace(you.now, target)}</b>` : nothing}
+      ${session.beat ? html`<span class="beat ${session.beat.mood}">${this.beat(session.beat)}</span>` : nothing}
       <span class="song">Song <b>${n(song)}</b></span><span class="target">Target <b>${n(target)}</b></span>
       <span class="you">${session.settings.mode === 'microphone' ? 'You' : session.settings.mode === 'simulated' ? 'Player' : 'Heard'}${heard ? `: ${heard}` : html` ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b> bpm` : html`<b>–</b> bpm`}`}</span>
       <div class="scale" aria-hidden="true">
@@ -112,6 +117,10 @@ export class FollowPanel extends LitElement {
     </div>`;
   }
 
+  /** How they are keeping the beat, in words. */
+  private beat({ mood, gap }: NonNullable<FollowSession['beat']>) {
+    return mood === 'on' ? 'On the beat' : mood === 'off' ? (gap > 0 ? 'Behind the beat' : 'Ahead of the beat') : 'The beat is waiting. Play steadily and it comes back.';
+  }
   /** Said in the place of their tempo when there is something about the microphone to know instead. */
   private heard(session: FollowSession): string | null {
     if (session.settings.mode !== 'microphone') return null;

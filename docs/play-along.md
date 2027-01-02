@@ -35,7 +35,7 @@ The switch is in the piece's header. The last one used opens the next piece, whi
   ([src/elements/playAlongRows.ts](../src/elements/playAlongRows.ts)). Zoom is the score's, so Scroll does not offer it.
 - **What is said about whoever plays** (`<mnx-follow-panel>`: the tempos, and for the two tests below
   the words and buttons) is over the footer in both. While a take is recorded it is only
-  the tempos, led by theirs against the target in words ("12% slow"): the score shows where they are. If five seconds pass without a sound, that is said in the place of their tempo.
+  the tempos, led by theirs against the target in words ("12% slow"), and whether they are on the beat: the score shows where they are. If five seconds pass without a sound, that is said in the place of their tempo.
 - **Calibrate** is a row of the View card: in Scroll always, and on Page in Loopback.
 - **Loopback and the simulated player are tests of the follower**, and a reader is not offered them (2027-01-01). With `mnx-studio.follow-tests` set to `on` in
   the browser's localStorage, as the smokes set it, View has a row for who plays. Without it one left on is not gone back to either.
@@ -47,6 +47,7 @@ Keeping up is what the page does by itself, so there the session is not active. 
 - The notes, rests and words where they are light, and the page scrolls with them, as for the synth. `bindPlayback`'s `lead` takes the
   player's place in the viewer's `playbackState`.
 - **Doubt is grey.** Unsure of the place, the lights are grey instead of coloured; another place they may be is lit grey too.
+- **A take's beat** and the band where the player is are drawn over the score, as in Scroll ([targetOnPage.ts](../src/elements/targetOnPage.ts)). It moves every frame without the score being rendered again.
 - A press on the page sends whoever plays to that bar, as the footer's bars do.
 
 ### One button
@@ -142,6 +143,8 @@ player is you and it is a new start.
 | `src/playalong/hand.ts` | How long each finger stays down, where it goes next, and each chord's shape |
 | `src/playalong/motion.ts` | Estimates that jump about → one smooth cursor |
 | `src/playalong/following.ts` | The cursor, and the notes heard and missed: what every view draws |
+| `src/playalong/targetBeat.ts` | The beat of a take: when it leads, waits and comes back, and its ticks |
+| `src/elements/targetOnPage.ts` | The same beat drawn on the page |
 | `src/playalong/painter.ts`, `view.ts` | One frame; the canvas and its camera |
 | `src/playalong/lit.ts` | What is written at a beat, for the page to light |
 | `src/elements/followSession.ts` | Who plays, who listens, and what each control does |
@@ -220,15 +223,15 @@ where that is longer. A wait of over eight seconds, four times longer than usual
 ## Microphone
 
 You play, and the follower finds you. A take (above) opens the microphone and tells the follower the score, the bar
-and the tempo; after the count the cursor waits there for the first note. How it listens is under Loopback, below.
+and the tempo; after the count the target beat leads (below). How it listens is under Loopback, below.
 
 - **The tick** ([src/audio/tick.ts](../src/audio/tick.ts)) is a few milliseconds of noise with no pitch. The mix's click is a beep: with 25 of them over
   a synthesised ukulele, as loud as it or at a third of that, the listener heard 16 or 12 notes that were not played; of the tick, none (`tick.test.ts`). That was not
-  a real room. It always counts a take in, and goes on after that only if it is asked for (the metronome in the footer during a take, or under *While you record* in Play or record, or **Tick while recording** in View), at the tempo
-  of the bar the take began at, whatever the player does. Without headphones it is in the recording too.
+  a real room. It always counts a take in, and goes on after that only if it is asked for (the metronome in the footer during a take, or under *While you record* in Play or record, or **Tick while recording** in View), with the target beat: silent
+  while that waits, and back on the beat it comes back at. Without headphones it is in the recording too.
 
 - Another bar is a **new start**: a new follower at that bar, waiting for its first note,
-  with the microphone still open. It is not news given to the one that is following.
+  with the microphone still open, and a target beat that waits until they are playing at the tempo, as there is no count. It is not news given to the one that is following.
 - **A loop** is what there is to play: the follower is given only those bars (`barsOnly`), so the only place to go
   after the last is back to the first. It is chosen before the take, which starts from its first bar. Nobody counts the repeats.
 - **The end** stops it too: five seconds after the last bar with nothing heard (`Ending`), and the next start is from the top. Until then it can be played again
@@ -236,6 +239,28 @@ and the tempo; after the count the cursor waits there for the first note. How it
 - **Stop** closes the microphone, as does leaving the piece. The cursor is left at the bar it had reached.
 - Any stringed instrument the score names will do, from A1 to F♯6. **Ukulele picking** is a passage for a
   ukulele with a high G. The detector's settings were chosen on the synth, not on an instrument in a room.
+
+### The target beat
+
+A take is for playing at the tempo chosen, so a beat at that tempo leads it, from the end of the count ([targetBeat.ts](../src/playalong/targetBeat.ts)). It was asked for on
+2027-01-02: following alone never encouraged anybody to keep a tempo, and playing along with the synth left behind whoever lost it. It is one mode, and the music being played is always the music shown.
+
+| | The line | The band | The tick |
+|---|---|---|---|
+| **On the beat**: within half a beat | keeps the tempo | green, round the line | on |
+| **Notes not heard** | keeps the tempo | goes back, paler, to the last note heard | on |
+| **Off the beat** | keeps the tempo | amber, where they are, with a bar over the strings for the gap | on |
+| **Lost**: stopped for two beats, or half a bar out (one beat at least, two at most) | fades | grey, where the follower has them | quiet |
+| **Playing again** | comes back at a bar line, marked beforehand | grey, with them | from that bar line |
+
+- **The line is the beat, and the band is where they are.** The cursor, and so the camera, is the band's: by the beat's measure while it leads, the follower's while it waits.
+- **The beat comes back to them, never they to it**: after about a bar at the tempo (within 10%), at the next bar line, where they are. Somebody who stays steadily behind it (within 5%)
+  is met the same way without it going quiet.
+- **Silence is not lateness.** In the first two beats of it nothing tells a stop from notes that were not heard, so the beat goes on. Only notes heard elsewhere move the band, and two
+  have to agree. After a silence the follower can have drifted back, and said so of 38% of made-up players who were on the beat all along, so what was heard is first compared with what the beat had due.
+- **The follower is not told of it**, and what it says is unchanged, as are the log's estimates; the cursor in the log is the one that was shown.
+- Grey and not red, as red is the first finger's colour.
+- The figures in `TARGET` were chosen on made-up players, not on anybody in a room.
 
 ### Performances
 

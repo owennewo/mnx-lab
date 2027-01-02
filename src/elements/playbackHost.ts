@@ -18,6 +18,7 @@ import type { MnxDocument } from '../model/mnx.ts';
 import type { LoopMark, PlaybackOccurrence } from './mnxContext.ts';
 import type { Player } from './Player.ts';
 import type { DocumentViewer } from './DocumentViewer.ts';
+import type { PageBeat } from './targetOnPage.ts';
 import type { CursorPlayback } from './cursorPlayback.ts';
 
 /** Somebody other than the player is being followed: where they are, and how to send them somewhere. */
@@ -209,6 +210,8 @@ export function bindPlayback(host: HTMLElement, viewer: DocumentViewer, player: 
       if (!next && heard) take(heard);
       else publish();
     },
+    /** The beat of a take, and where they are by it, drawn on the page a frame at a time; null takes it off. */
+    beat(beat: PageBeat | null) { viewer.showBeat(beat); },
     inspect(iteration: number) {
       state = inspectIteration(state, iteration);
       publish();
