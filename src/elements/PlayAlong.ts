@@ -199,7 +199,7 @@ export class PlayAlong extends LitElement {
 
   render() {
     const { session } = this, timeline = session?.timeline ?? null, ready = timeline !== null && !session!.calibration;
-    const title = timeline ? [`${timeline.title}: tab for ${timeline.bars.length} bars, with a cursor showing the place`, ...this.source(),
+    const title = timeline ? [`${timeline.title}: tab for ${timeline.bars.length} bars, with a cursor showing the place`, ...timeline.setup.words, ...this.source(),
       ...(session!.settings.colour ? ['Left hand colours: 1 index, red; 2 middle, blue; 3 ring, green; 4 little, orange; T thumb, purple; open strings, grey'] : [])].join('. ') : 'No score';
     return html`
       <span class="probe" hidden></span>

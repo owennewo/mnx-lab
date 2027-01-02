@@ -71,6 +71,8 @@ export const bendLabel = (up: number) => {
 const HARMONICS: Readonly<Record<NonNullable<Technique['harmonic']>, string>> = { natural: '', artificial: 'A.H.', pinch: 'P.H.', tap: 'T.H.', semi: 'S.H.', feedback: 'fdbk.' };
 /** The size of the words. */
 const WORD = 17;
+/** The width before the strings for what each is tuned to. */
+const PEGS = 20;
 /** The radius of a finger in a chord box, and of a fingertip in the key. */
 const DOT = 7.5;
 /** The left hand from behind, fingers spread: each from its knuckle to its tip. */
@@ -142,6 +144,7 @@ export class Painter {
     }
     for (const y of lineOf.values()) this.line(Math.max(0, x0), y, Math.min(layout.right, x1), y, C.line, 1);
     this.bars(layout, s, bottom, x0, x1);
+    this.pegs(layout, lineOf, C);
     this.legend(layout, s, bottom);
     this.timing(layout, s, bottom + 50, x0, x1);
     if (layout.words) this.words(layout, s, bottom + 76, x0, x1);
@@ -178,6 +181,7 @@ export class Painter {
     }
     for (const i of joined) this.join(layout, i, lineOf.get(t.notes[i]!.string)!, C, x0, x1);
     for (const i of struck) this.note(layout, i, this.place(layout, i), lineOf.get(t.notes[i]!.string)!, s);
+    this.setup(layout, s);
   }
 
   /** What rings, bent and shaken as the string is, so when to push and when to let go can be read off the beat. */
@@ -293,11 +297,26 @@ export class Painter {
     if (layout.right < x1) this.line(layout.right, top, layout.right, bottom, C.ink, 3);
   }
 
+  /** What each string is tuned to, where its line begins: bold where it is not as on a guitar in standard tuning. */
+  private pegs(layout: Layout, lineOf: ReadonlyMap<number, number>, C: Palette) {
+    for (const { string, letter, moved } of layout.timeline.setup.pegs) this.text(letter, -PEGS / 2, lineOf.get(string)! + 4.5, 13, moved ? 800 : 500, moved ? C.ink : C.soft);
+  }
+  /** The capo and the tuning, in the corner wherever the music is: a piece is not always opened at its first bar. Short of reaching the cursor, what does not fit is left out, the tuning first. */
+  private setup(layout: Layout, s: Scene) {
+    const { g } = this, C = s.palette, { words } = layout.timeline.setup, room = layout.x(0) - layout.camera(0) - 24;
+    g.font = `700 13px ${FONT}`;
+    const fits = [words.join(' · '), words[0] ?? ''].find(line => line && g.measureText(line).width + 16 <= room);
+    if (!fits) return;
+    g.fillStyle = C.paper; g.strokeStyle = C.line; g.lineWidth = 1;
+    g.beginPath(); g.roundRect(s.camera + 8, 6, g.measureText(fits).width + 16, 22, 11); g.fill(); g.stroke();
+    this.text(fits, s.camera + 16, 21.5, 13, 700, C.ink, 'left');
+  }
+
   /** Before the first bar, level with the chord boxes: the left hand as its owner sees it, each fingertip in the colour of its notes. */
   private legend(layout: Layout, s: Scene, bottom: number) {
-    const { g } = this, C = s.palette, room = -layout.camera(0) - 16;
+    const { g } = this, C = s.palette, room = -layout.camera(0) - 16 - PEGS;
     if (s.camera > 0 || room < 40 || !(s.show.colour || s.source.length)) return;
-    const x = Math.max(-12 - Math.min(room, 160) / 2, layout.camera(0) + HAND.wide / 2 + 3);
+    const x = Math.max(-12 - PEGS - Math.min(room, 160) / 2, layout.camera(0) + HAND.wide / 2 + 3);
     const lines: string[] = [];
     g.font = `500 12px ${FONT}`;
     for (const sentence of s.source) {

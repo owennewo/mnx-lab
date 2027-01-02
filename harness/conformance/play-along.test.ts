@@ -122,6 +122,24 @@ describe('the timeline', () => {
     const document = score([{ global: time(1, 4), content: [quarter(1, 'E', 4)] }], null), compiled = compilePerformance(document);
     expect(compiled.ok && makeTimeline(document, compiled.performance)).toMatchObject({ ok: false });
   });
+  it('says the capo and the tuning, and nothing of a standard one', () => {
+    const tuned = (low: [string, number][], capo?: number) => {
+      const document = score([{ global: time(1, 4), content: [rest('quarter')] }], low.map(([step, octave], i) => ({ string: low.length - i, pitch: { step, octave } })));
+      if (capo !== undefined) document.parts[0]!._x!.mnxLab!.capo = capo;
+      return read(document).timeline.setup;
+    };
+    const standard: [string, number][] = [['E', 2], ['A', 2], ['D', 3], ['G', 3], ['B', 3], ['E', 4]];
+    expect(tuned(standard, 0).words).toEqual([]);
+    expect(tuned(standard, 3).words).toEqual(['Capo 3']);
+    const dropped = tuned([['D', 2], ...standard.slice(1)], 2);
+    expect(dropped.words).toEqual(['Capo 2', 'Drop D']);
+    expect(dropped.pegs.map(p => p.letter).join('')).toBe('EBGDAD'); // top line first
+    expect(dropped.pegs.filter(p => p.moved).map(p => p.string)).toEqual([6]);
+    expect(tuned([['C', 2], ['G', 2], ['D', 3], ['G', 3], ['B', 3], ['D', 4]]).words).toEqual(['CGDGBD']); // one with no name
+    const ukulele = tuned([['G', 4], ['C', 4], ['E', 4], ['A', 4]]);
+    expect(ukulele.words).toEqual([]);
+    expect(ukulele.pegs.some(p => p.moved)).toBe(false);
+  });
   it('divides a beat as finely as its notes need', () => {
     expect(divisionsOf([0], false)).toBe(2);
     expect(divisionsOf([0, 1 / 3, 2 / 3], false)).toBe(3);

@@ -18,6 +18,7 @@ import { documentTitle, type MnxNote, type MnxSequenceItem, type MnxStructure, t
 import { chordSymbolDisplay } from '../model/harmony.ts';
 import { containerContent, forEachNoteAddress, type NoteAddress } from '../model/noteWalk.ts';
 import { restSpansOf } from '../model/restSpans.ts';
+import { setupOf, type Setup } from './setup.ts';
 import { wordsOf, type PlayWord } from './words.ts';
 import { leftHand, type Grip, type Hand } from './hand.ts';
 import { guessFingers, type LeftFinger, type RightFinger } from './fingering.ts';
@@ -90,6 +91,8 @@ export interface Timeline extends FollowScore {
   readonly partIndex: number;
   /** String numbers, top line first. */
   readonly strings: readonly number[];
+  /** The tuning and the capo. */
+  readonly setup: Setup;
   readonly notes: readonly PlayNote[];
   readonly bars: readonly PlayBar[];
   readonly pulses: readonly Pulse[];
@@ -275,7 +278,7 @@ export function makeTimeline(document: MnxStructure, performance: Performance, p
   return {
     ok: true,
     timeline: {
-      title: documentTitle(document) ?? 'Untitled', partIndex, strings: context.strings.map(s => s.string).sort((a, b) => a - b),
+      title: documentTitle(document) ?? 'Untitled', partIndex, strings: context.strings.map(s => s.string).sort((a, b) => a - b), setup: setupOf(context),
       notes: played, hand: leftHand(played.map(n => (n.early ? { ...n, beat: reached(n) } : n)), grips),
       bars, pulses, rests: restsOf(document, performance, partIndex, notes), words: wordsOf(document, performance, partIndex), end, tempo: scales, bpm: opening,
     },

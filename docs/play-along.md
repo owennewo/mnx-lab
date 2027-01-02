@@ -137,6 +137,7 @@ player is you and it is a new start.
 | `src/audio/flac.ts`, `src/follow/performanceLog.ts`, `src/storage/performanceOutbox.ts` | A performance: its file, the log in it, and its way to the library |
 | `src/audio/native/microphone.ts`, `capture.worklet.js` | The microphone, as blocks of samples |
 | `src/playalong/timeline.ts` | A document's notes on their strings along a line of quarter-note beats |
+| `src/playalong/setup.ts` | The tuning and the capo |
 | `src/playalong/words.ts` | What is sung, each time through its own verse |
 | `src/playalong/fingering.ts` | A guess at the finger for each note the score does not finger |
 | `src/playalong/layout.ts` | Where each beat sits as the music scrolls under a still cursor |
@@ -386,6 +387,9 @@ the next note, with no track over them, were tried on 2026-12-30 and taken out a
   worked out from the notes played, so it can be less than the full chord. A view too low to hold the
   boxes leaves them out.
 
+- **Capo and tuning**: always shown, in the top left corner at whatever bar the piece is opened ("Capo 3 · DADGAD"), by the tuning's name where it has
+  one. Nothing is said of standard tuning without a capo. Where the strings begin, each has the note it is tuned to, without the capo,
+  bold where a guitar in standard tuning has another. Where there is no room for both in the corner, the capo is kept.
 - **Lyrics**: the verse this time through sings, under the count, with the syllable being sung in bold. It is the verse the page
   lights (`PerformedEntry.verse`), so a time through with no verse of its own has no words. They come from the part that is drawn, or the first
   that has any. The line is there only when the piece has words, and in a view too low for it is left out after the chord boxes.
@@ -444,7 +448,7 @@ helps, but not hearing one says nothing and is never a miss.
 Fretted notes with no finger
 are drawn in the ink colour. Only the first part with
 declared strings is shown. The page also has these, and Scroll does not: which way a chord is strummed or rolled, the held fret of an
-artificial harmonic, the capo and the tuning, fermatas, dynamics and hairpins, written directions, swing, and the staff's accents and staccato.
+artificial harmonic, fermatas, dynamics and hairpins, written directions, swing, and the staff's accents and staccato.
 
 Left out on purpose: repeat signs, endings and jumps, because the music is written out; ties, because one stroke is one note; a rest in
 one voice while another plays; and stems and beams, because the spacing and the count give the rhythm.

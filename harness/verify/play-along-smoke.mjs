@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { devtoolsPort, connect, client, until, STUDIO_STATE, stopChrome, chooseInView } from './browserHarness.mjs';
 import { startLocalLibrary } from './localLibrary.mjs';
 const fixture = fileURLToPath(new URL('../../converters/fixtures/House-of-the-Rising-Sun.gpx', import.meta.url));
+const glide = fileURLToPath(new URL('../../converters/fixtures/Sun-did-glide.mnx.json', import.meta.url));
 const verses = fileURLToPath(new URL('../../scenarios/lab/50-lyrics/02-tab-verses/document.mnx.json', import.meta.url));
 const library = await startLocalLibrary();
 const { origin, session } = library;
@@ -144,6 +145,27 @@ try {
   await wait(`!${player}.view.layout.words && ${picture} !== window.__before`);
   await choose('lyrics', 'Current verse');
   await wait(`${player}.view.layout.words`);
+
+  // ── the capo and the tuning ───────────────────────────────────────────────
+  const capoed = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });
+  await c.send('DOM.setFileInputFiles', { files: [glide], objectId: capoed.result.result.objectId });
+  await wait(`/Capo \\d/.test(${key})`);
+  /** The canvas's top left corner, where they stay as the music moves on. */
+  const corner = `(() => { const v = ${player}.renderRoot.querySelector('canvas'), r = v.width / v.clientWidth; return v.getContext('2d').getImageData(8 * r, 6 * r, 60 * r, 22 * r).data.join(); })()`;
+  const said = await c.evaluate(corner);
+  assert.ok(new Set(said.split(',')).size > 4, 'nothing is written in the corner');
+  if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/setup.png`, Buffer.from(s.result.data, 'base64')); }
+  for (let i = 0; i < 3; i++) await turn('Right');
+  await wait(`${beat} > 8 && !${player}.view.moving`);
+  await new Promise(r => setTimeout(r, 300));
+  assert.equal(await c.evaluate(corner), said, 'the capo went away with the first bar');
+  if (process.env.SHOTS) { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/setup-later.png`, Buffer.from(s.result.data, 'base64'));
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 412, height: 780, deviceScaleFactor: 2, mobile: true });
+    await new Promise(r => setTimeout(r, 500));
+    const t = await c.send('Page.captureScreenshot'); await fs.writeFile(`${process.env.SHOTS}/setup-phone.png`, Buffer.from(t.result.data, 'base64'));
+    await c.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+  }
+
   const again = await c.send('Runtime.evaluate', { expression: `${page}.querySelector('input[type=file]')` });
   await c.send('DOM.setFileInputFiles', { files: [fixture], objectId: again.result.result.objectId });
   await wait(`${player}?.session?.timeline?.bars.length === 49`);

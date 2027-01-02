@@ -10,7 +10,7 @@
  * and artist from the Soundslice sidecar. `harness/conformance/library-tags.test.ts`
  * holds the two to the same answer on the committed scores.
  */
-import type { MnxStructure, MnxPitch } from './mnx.ts';
+import type { MnxStructure, MnxPitch, MnxTuningEntry } from './mnx.ts';
 
 export interface DerivedLibraryTag { dimension: string; value: string }
 
@@ -24,6 +24,11 @@ const WORK_FIELDS = ['title', 'artist', 'subtitle', 'album', 'copyright', 'sourc
 
 const pitchName = ({ step, alter, octave }: MnxPitch) =>
   `${step}${(alter ?? 0) > 0 ? '#'.repeat(alter!) : (alter ?? 0) < 0 ? 'b'.repeat(-alter!) : ''}${octave}`;
+
+/** A tuning's pitches, low string first. */
+const tuningPitches = (strings: readonly MnxTuningEntry[]) => [...strings].sort((a, b) => b.string - a.string).map(s => pitchName(s.pitch)).join(' ');
+/** What players call a tuning, where it has a name. */
+export const tuningName = (strings: readonly MnxTuningEntry[]): string | undefined => TUNING_NAMES[tuningPitches(strings)];
 
 /**
  * Is this derived dimension read from the score's HEADER — the `_x.mnxLab.work`
@@ -53,9 +58,8 @@ export function derivedLibraryTags(document: MnxStructure): DerivedLibraryTag[] 
   for (const part of document.parts ?? []) {
     const strings = part._x?.mnxLab?.strings;
     if (!strings?.length) continue;
-    const tuning = [...strings].sort((a, b) => b.string - a.string).map(s => pitchName(s.pitch)).join(' ');
-    add('tuning', tuning);
-    add('tuning-name', TUNING_NAMES[tuning]);
+    add('tuning', tuningPitches(strings));
+    add('tuning-name', tuningName(strings));
   }
   return tags;
 }
