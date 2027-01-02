@@ -75,6 +75,14 @@ try {
   for (const choice of ['tracks', 'boxes', 'colour']) await choose(choice, 'Show');
   await wait(`/colours/.test(${key})`);
 
+  // ── the tray's volume opens over the music ────────────────────────────────
+  const tray = `${player}.session.player.renderRoot`, volume = `${tray}.querySelector('[data-mix-open], .field.volume')`, levels = `${tray}.querySelector('.pop.volume:not([hidden])')`;
+  await c.evaluate(`${volume}.click()`);
+  await wait(`!!${levels}`);
+  assert.ok(await c.evaluate(`(r => ${levels}.contains(${tray}.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))(${levels}.getBoundingClientRect())`), 'the volume panel is behind the music');
+  await c.evaluate(`${volume}.click()`);
+  await wait(`!${levels}`);
+
   // ── Keep up ───────────────────────────────────────────────────────────────
   // The tray's rate is the tempo, and says so.
   await c.evaluate(`${player}.session.player.setRate(120 / ${player}.session.timeline.bpm)`);

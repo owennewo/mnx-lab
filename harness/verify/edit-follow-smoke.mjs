@@ -65,6 +65,28 @@ try {
   await wait(`!!${page}?.editor && !!${player}?.performance`);
   assert.equal(await c.evaluate(`${mode('Page')}.getAttribute('aria-pressed') === 'true' && !${follow}`), true, 'a piece does not open in Edit the first time');
 
+  const shot = async name => { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${os.tmpdir()}/${name}.png`, Buffer.from(s.result.data, 'base64')); if (process.env.SHOTS) await fs.writeFile(`${process.env.SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
+  /** The footer's panels open upwards over whatever the score's place holds: each is reached by a press all over it. */
+  const footerPanels = async where => {
+    await c.evaluate(`${player}.setLoopBars({ first: 0, last: 1 })`);
+    for (const [name, opener] of [['rate', '.field.rate'], ['volume', '[data-mix-open], .field.volume'], ['loop', '.field.loop .more']]) {
+      const control = `${player}.renderRoot.querySelector('${opener}')`, pop = `${player}.renderRoot.querySelector('.pop.${name}:not([hidden])')`;
+      // A piece has its levels in the panel, so its tray may have no volume.
+      if (name === 'volume' && !await c.evaluate(`!!${control}`)) continue;
+      await wait(`!!${control} && !${control}.disabled`);
+      await c.evaluate(`${control}.click()`);
+      await wait(`!!${pop}`);
+      const hidden = JSON.parse(await c.evaluate(`JSON.stringify((() => { const p = ${pop}, r = p.getBoundingClientRect(), missed = [];
+        for (const fx of [0.05, 0.5, 0.95]) for (const fy of [0.1, 0.5, 0.9]) { const hit = ${player}.renderRoot.elementFromPoint(r.x + r.width * fx, r.y + r.height * fy); if (!hit || !p.contains(hit)) missed.push([fx, fy, hit?.localName ?? null]); }
+        return missed; })())`));
+      await shot(`edit-follow-${where}-${name}`);
+      assert.deepEqual(hidden, [], `the footer's ${name} panel is covered in ${where}`);
+      await c.evaluate(`${control}.click()`);
+      await wait(`!${pop}`);
+    }
+    await c.evaluate(`${player}.setLoopBars(null)`);
+  };
+
   // ── to Follow, at the cursor ──────────────────────────────────────────────
   // The second playing of a repeated bar, where the score has one: a bar is where it is played, not where it is written.
   const visit = await c.evaluate(`(${player}.performance.measures.find(m => m.occurrence > 1) ?? ${player}.performance.measures[5]).ordinal`);
@@ -86,8 +108,10 @@ try {
   assert.equal(await c.evaluate(`${follow}.session.bar`), visit, 'Follow did not open at the cursor');
   assert.equal(await c.evaluate(`${follow}.session.document === ${page}.editor.document && ${page}.save.status !== 'clean' || ${page}.save.status`), true, 'Follow does not show the unsaved score');
   assert.ok(await c.evaluate(`${follow}.session.timeline.notes.some(n => n.text === '9' && n.beat >= ${follow}.session.timeline.bars[${visit}].from && n.beat < ${follow}.session.timeline.bars[${visit}].to)`), 'the fret just typed is not in Follow');
-  const shot = async name => { const s = await c.send('Page.captureScreenshot'); await fs.writeFile(`${os.tmpdir()}/${name}.png`, Buffer.from(s.result.data, 'base64')); if (process.env.SHOTS) await fs.writeFile(`${process.env.SHOTS}/${name}.png`, Buffer.from(s.result.data, 'base64')); };
   await shot('edit-follow-follow');
+  await footerPanels('scroll');
+  await c.evaluate(`${player}.goTo(${visit})`);
+  await wait(`${follow}.session.bar === ${visit}`);
 
   // ── and back without moving: the same note ────────────────────────────────
   await press('Page');
@@ -139,6 +163,19 @@ try {
   await c.evaluate(`${slot}.click()`);
   await wait(`!!${panelHost} && !!${follow}`);
   await shot('edit-follow-panel');
+  // With a New take loaded, before it is recorded, the rate and the loop are still chosen in the footer.
+  const load = async source => {
+    if (!await c.evaluate(`!!${panelHost}`)) { await c.evaluate(`${slot}.click()`); await wait(`!!${panelHost}`); }
+    await c.evaluate(`${panelHost}.renderRoot.querySelector('[data-source=${source}]').click()`);
+  };
+  await load('new');
+  await wait(`/New take/.test(${slot}.textContent)`);
+  await footerPanels('new-take');
+  await load('synth');
+  await wait(`!/New take/.test(${slot}.textContent)`);
+  await c.evaluate(`${player}.goTo(${from - 2})`);
+  await wait(`${follow}.session.bar === ${from - 2}`);
+  if (!await c.evaluate(`!!${panelHost}`)) { await c.evaluate(`${slot}.click()`); await wait(`!!${panelHost}`); }
   const click = `${panelHost}.renderRoot.querySelector('[data-layer=click]')`;
   await c.evaluate(`${click}.click()`);
   await wait(`${click}.getAttribute('aria-pressed') === 'true' && /with click/.test(${slot}.textContent)`);
@@ -188,6 +225,12 @@ try {
   await wait(`${follow}.session.playing && !${follow}.session.counting`);
   assert.ok(await c.evaluate(`${follow}.session.bar`) >= from, 'Follow did not open where the music was');
   await c.evaluate(`${player}.pause()`);
+
+  await press('Page');
+  await wait(`!${follow}`);
+  await footerPanels('page');
+  await press('Scroll');
+  await wait(following);
 
   // ── a panel is Edit's; the save panel is reached from Follow ──────────────
   await c.evaluate(`${piece}.querySelector('button.edit-piece').click()`);

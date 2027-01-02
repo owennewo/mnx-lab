@@ -315,6 +315,9 @@ export class ScoreFrame extends LitElement {
       .cover[hidden] { display: none; }
       ::slotted([slot='cover']) { position: absolute; inset: 0; }
       .workspace { position: relative; display: flex; flex: 1 1 auto; min-height: 0; min-width: 0; }
+      /* The cover's z-index counts among what it covers. Without a context of its own it rises over the
+         bottom strip too, and the player's panels, which open upwards, come up behind it. */
+      :host([covered]) .workspace { isolation: isolate; }
       .video-pane { display: flex; flex-direction: column; flex: none; width: var(--video-width); min-width: 200px; overflow: clip; }
       .video-surface { width: 100%; height: var(--video-height); flex: 0 1 var(--video-height); min-height: 200px; }
       /* What is under the video scrolls by itself. If the whole column scrolled, a scrollbar drawn over
