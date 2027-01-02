@@ -10,7 +10,7 @@ import { barAt, type Beat } from '../follow/contract.ts';
 import { occurrenceKey } from '../model/noteKeys.ts';
 import { clamp, lastFrom } from '../playalong/layout.ts';
 import type { CursorMotion } from '../playalong/motion.ts';
-import { TARGET, type TargetPicture } from '../playalong/targetBeat.ts';
+import { TARGET, targetWord, type TargetPicture } from '../playalong/targetBeat.ts';
 import type { Timeline } from '../playalong/timeline.ts';
 import { unitsPerSp } from './scoreGeometry.ts';
 
@@ -91,6 +91,12 @@ export class TargetOnPage {
       over.append(element('line', { class: 'due', x1: due.x, x2: due.x, y1: y, y2: y + height(due.row), 'stroke-width': 0.25 * sp, 'stroke-dasharray': `${0.35 * sp} ${0.5 * sp}`, 'stroke-opacity': faint }));
       const text = element('text', { x: due.x + 0.5 * sp, y: y - 0.3 * sp, 'font-size': 1.3 * sp, 'fill-opacity': faint });
       text.textContent = 'beat returns';
+      over.append(text);
+    }
+    const word = targetWord(picture), here = word && place(you);
+    if (here) {
+      const text = element('text', { x: here.x, y: top(here.row) - 1.9 * sp, 'font-size': 1.5 * sp, 'text-anchor': 'middle', 'fill-opacity': beat.alpha });
+      text.textContent = word;
       over.append(text);
     }
     const line = picture.line === null ? null : place(picture.line);

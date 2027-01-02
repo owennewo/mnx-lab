@@ -141,6 +141,7 @@ try {
   await wait(`${player}.session.following.target.picture.line > 0.85`);
   await c.evaluate('window.__play(0, 9)');
   await wait(`${mood} === 'off' && /Behind the beat/.test(${beatWord})`);
+  if (process.env.SHOTS) await (await import('node:fs/promises')).writeFile(`${process.env.SHOTS}/behind.png`, Buffer.from((await c.send('Page.captureScreenshot')).result.data, 'base64'));
   await wait(`${mood} === 'on' && ${player}.session.following.target.picture.gap < 0.2 && ${beat} > 7`);
   const met = await c.evaluate(`${player}.session.following.target.picture.line / ${BPS} - (performance.now() / 1000 - window.__began)`);
   console.log(`the beat came back ${met.toFixed(3)} s from the player`);

@@ -250,18 +250,26 @@ A take is for playing at the tempo chosen, so a beat at that tempo leads it, fro
 |---|---|---|---|
 | **On the beat**: within half a beat | keeps the tempo | green, round the line | on |
 | **Notes not heard** | keeps the tempo | goes back, paler, to the last note heard | on |
-| **Off the beat** | keeps the tempo | amber, where they are, with a bar over the strings for the gap | on |
-| **Lost**: stopped for two beats, or half a bar out (one beat at least, two at most) | fades | grey, where the follower has them | quiet |
+| **Off the beat** | keeps the tempo | amber, where they are, with a bar over the strings for the gap, and "ahead" or "behind" | on |
+| **Lost**: stopped, or half a bar out (one beat at least, two at most) | fades | grey, where the follower has them, with "too fast" or "too slow" over it where that is why | quiet |
 | **Playing again** | comes back at a bar line, marked beforehand | grey, with them | from that bar line |
 
 - **The line is the beat, and the band is where they are.** The cursor, and so the camera, is the band's: by the beat's measure while it leads, the follower's while it waits.
 - **The beat comes back to them, never they to it**: after about a bar at the tempo (within 10%), at the next bar line, where they are. Somebody who stays steadily behind it (within 5%)
   is met the same way without it going quiet.
-- **Silence is not lateness.** In the first two beats of it nothing tells a stop from notes that were not heard, so the beat goes on. Only notes heard elsewhere move the band, and two
+- **A stop is no plucks at all.** A muffled note or a wrong one is struck all the same, so the listener says when anything was
+  ([pluckDetector.ts](../src/audio/pluckDetector.ts)): with nothing struck for a beat after one note was due, and another due since, they have stopped. While something is
+  struck, notes that are not made out are given four beats. In the owner's first take (2027-01-02, five minutes) no pluck was found in its three longest stops (5, 10 and 6 seconds),
+  and 124 of its 499 plucks had no note made out. With made-up players a stop is seen 1.4 beats in rather than 2.4, and three beats of unheard notes silence the beat 7 times in 24 and not 22.
+  A tick in the room is struck too, so what is struck at one is not counted.
+- **Ahead of the beat, they may be letting it catch up**, so when they stop the band stands where they did until the line has come to it, and half a beat more.
+- **Rushing is said.** In that take the beat waited for 200 of 303 seconds, for much of them because they played up to 60% too fast, and only the small figures said so. Their own tempo over a bar,
+  12% from the one aimed for or more, is put into words at the band.
+- **Silence is not lateness.** Only notes heard elsewhere move the band, and two
   have to agree. After a silence the follower can have drifted back, and said so of 38% of made-up players who were on the beat all along, so what was heard is first compared with what the beat had due.
 - **The follower is not told of it**, and what it says is unchanged, as are the log's estimates; the cursor in the log is the one that was shown.
 - Grey and not red, as red is the first finger's colour.
-- The figures in `TARGET` were chosen on made-up players, not on anybody in a room.
+- The figures in `TARGET` were chosen on made-up players, and those for stops and rushing on one real take.
 
 ### Performances
 
@@ -284,6 +292,9 @@ played unless it is pinned; unpinned, it has 30 days again. Passages, files from
   ([tools/performances.mjs](../tools/performances.mjs) says how to reach the library on this computer).
 
 ### Stars
+
+From the press of Stop, the strip over the footer says that the take is being assessed, how far that has got (the follower has to go through it all again, which for five minutes
+of playing takes about 15 seconds), and then how it went ([TakeResult.ts](../apps/studio/src/TakeResult.ts)); the same is under the take in **Play or record**.
 
 Each take has two ratings out of five, and the measurements behind them under **Details**, once it is loaded. They are worked out in the browser
 ([src/follow/assessment.ts](../src/follow/assessment.ts), in a worker) from the notes in the take's log, by today's follower, and the library never holds

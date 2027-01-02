@@ -99,7 +99,7 @@ export function inFile({ clock }: Pick<PerformanceLog, 'clock'>, time: number): 
   return time - (ahead - at);
 }
 /** Tell a follower again what one was told from one of the log's starts on. */
-export function hearAgain(log: PerformanceLog, start: LoggedStart, make: (start: Start) => { hear(until: number, notes: readonly HeardNote[]): Estimate }): Estimate[] {
+export function hearAgain(log: PerformanceLog, start: LoggedStart, make: (start: Start) => { hear(until: number, notes: readonly HeardNote[]): Estimate }, step: () => void = () => {}): Estimate[] {
   const follower = make({ score: log.scores[start.score]!, from: start.from, bpm: start.bpm });
-  return start.steps.map(([until, ...notes]) => follower.hear(until!, Array.from({ length: notes.length / 2 }, (_, i) => ({ midi: notes[2 * i]!, time: notes[2 * i + 1]! }))));
+  return start.steps.map(([until, ...notes]) => { step(); return follower.hear(until!, Array.from({ length: notes.length / 2 }, (_, i) => ({ midi: notes[2 * i]!, time: notes[2 * i + 1]! }))); });
 }

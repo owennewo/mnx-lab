@@ -4,8 +4,8 @@ import type { FollowBar } from './contract.ts';
 import { inFile, type PerformanceLog } from './performanceLog.ts';
 
 const lastWhere = <T>(list: readonly T[], is: (item: T) => boolean) => { let i = list.length - 1; while (i >= 0 && !is(list[i]!)) i--; return i; };
-/** Going back further than this, in beats, is going back to play something again; less is the cursor settling. */
-const BACK = 0.6;
+/** Going back by about a bar, as a share of it, is going back to play something again; less is the cursor settling, as when the beat had gone on without somebody who stopped. */
+const BACK = 0.95;
 /**
  * Where the cursor was while it was played, as a sync: an anchor for each beat. A sync only goes forward, so of a take
  * that went back (a loop, a passage again) it is the longest stretch without that. Null when it was played from other
@@ -19,8 +19,11 @@ export function takeSync(log: PerformanceLog, bars: readonly FollowBar[], second
   for (const [when, beat] of log.shown) {
     const at = inFile(log, when), run = runs.at(-1)!, last = run.at(-1);
     if (at < 0 || at > seconds || (last && at <= last[0])) continue;
-    if (last && beat < last[1] - BACK) runs.push([[at, beat]]);
-    else run.push([at, Math.max(beat, last?.[1] ?? beat)]);
+    const bar = bars[Math.max(0, lastWhere(bars, b => b.from <= beat + 1e-6))]!;
+    if (last && beat < last[1] - BACK * (bar.to - bar.from)) { runs.push([[at, beat]]); continue; }
+    // It stood where it came back to from when it first got there.
+    while (run.length && run.at(-1)![1] > beat) run.pop();
+    run.push([at, beat]);
   }
   const reach = (run: readonly [number, number][]) => run.length ? run.at(-1)![1] - run[0]![1] : 0;
   const run = runs.reduce((a, b) => (reach(b) > reach(a) ? b : a));

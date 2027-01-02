@@ -8,6 +8,7 @@
 import { createChain, NoteSpectrogram } from '@effetune/dsp';
 import { FlacWriter, fromSixteen, toSixteen } from '../audio/flac.ts';
 import { ClockMatch, type MicrophoneBlock } from '../audio/clockMatch.ts';
+import { PluckDetector } from '../audio/pluckDetector.ts';
 import { OnsetDetector } from '../audio/noteOnsets.ts';
 import type { Estimate, HeardNote, Start } from './contract.ts';
 import { RANGE } from './hearSound.ts';
@@ -18,7 +19,7 @@ import { TrackingFollower } from './trackingFollower.ts';
 export type ListenerMessage = { readonly again: Start } | { readonly start: Start; readonly port: MessagePort; readonly origin: number; /** Keep what is played, and say this about it. */ readonly keep: Whereabouts | null; /** Hear nothing until `go`. */ readonly hold: boolean } | { readonly go: true } | { readonly sampleRate: number; readonly latency: number } | { /** The end: where the cursor was, and when. Answered with what was kept. */ readonly finish: readonly (readonly [number, number])[] };
 /** A performance kept: a FLAC file with its log in it. */
 export interface Kept { readonly file: Uint8Array<ArrayBuffer>; readonly seconds: number; readonly playedAt: string }
-export type ListenerReply = { readonly ready: true } | { readonly estimate: Estimate; readonly heard: readonly HeardNote[]; /** Which `Start` it answers, from 0. */ readonly turn: number } | { readonly level: number } | { readonly problem: string } | { readonly kept: Kept | null };
+export type ListenerReply = { readonly ready: true } | { readonly estimate: Estimate; readonly heard: readonly HeardNote[]; /** When anything at all was struck since the last, on the page's clock. */ readonly plucks: readonly number[]; /** Which `Start` it answers, from 0. */ readonly turn: number } | { readonly level: number } | { readonly problem: string } | { readonly kept: Kept | null };
 
 const scope = self as unknown as { onmessage: ((event: MessageEvent<ListenerMessage>) => void) | null; postMessage(message: ListenerReply, transfer?: Transferable[]): void };
 const say = (error: unknown) => scope.postMessage({ problem: error instanceof Error ? error.message : String(error) });
@@ -43,6 +44,8 @@ let held = false;
 
 async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, sampleRate: number, latency: number) {
   let follower = new TrackingFollower(start), turn = 0;
+  const plucker = new PluckDetector(sampleRate);
+  let plucks: number[] = [];
   const onsets = new OnsetDetector(), clock = new ClockMatch();
   /** Add to a time in what the model has been given, for the page's clock. */
   let shift = 0;
@@ -70,8 +73,9 @@ async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, 
     told = until;
     log?.hear(zero, until, heard);
     const estimate = follower.hear(until, heard), from = zero;
-    scope.postMessage({ estimate: { ...estimate, audioTime: estimate.audioTime + from, notes: estimate.notes.map(n => n.at === undefined ? n : { ...n, at: n.at + from }) }, heard: heard.map(n => ({ midi: n.midi, time: n.time + from })), turn });
+    scope.postMessage({ estimate: { ...estimate, audioTime: estimate.audioTime + from, notes: estimate.notes.map(n => n.at === undefined ? n : { ...n, at: n.at + from }) }, heard: heard.map(n => ({ midi: n.midi, time: n.time + from })), plucks, turn });
     heard = [];
+    plucks = [];
   } });
   let power = 0, measured = 0;
   const take = async ({ end, samples }: MicrophoneBlock, arrived: number) => {
@@ -81,6 +85,7 @@ async function listen({ start, port, origin, keep }: NonNullable<typeof begun>, 
     // Heard as a file holds it, so that what is kept is exactly what was heard.
     const sixteen = toSixteen(samples);
     if (sound && sound.size < MOST) { log!.sound((given - samples.length) / sampleRate, shift); sound.push(sixteen); }
+    for (const at of plucker.push(samples)) plucks.push(at + shift);
     await stream.process([fromSixteen(sixteen)]);
     for (const v of samples) power += v * v;
     measured += samples.length;

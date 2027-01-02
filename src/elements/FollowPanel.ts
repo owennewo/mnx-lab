@@ -49,6 +49,7 @@ export class FollowPanel extends LitElement {
     .take p b { font-weight: 700; }
     .take button { min-height: 40px; }
     .take button.plain { border-color: transparent; padding: 0 8px; }
+    ::slotted([slot='result']) { padding: 0 16px 12px; max-height: 45vh; overflow: auto; }
     .notice { margin: 0; padding: 10px 16px; border-top: 1px solid var(--line); font-weight: 600; }
     .tempo { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; padding: 8px 16px 10px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; color: var(--soft); }
     .tempo b { color: var(--ink); font-weight: 700; }
@@ -106,7 +107,7 @@ export class FollowPanel extends LitElement {
   private tempos(session: FollowSession): TemplateResult {
     const song = session.timeline!.bpm, target = session.bpm, you = session.played, most = Math.max(song, target, you?.high ?? 0, you?.now ?? 0) * 1.08, at = (bpm: number) => `${(100 * bpm / most).toFixed(2)}%`, n = Math.round, heard = this.heard(session);
     return html`<div class="tempo" role="group" aria-label="Tempo, in beats a minute">
-      ${session.settings.mode === 'microphone' && you && !heard ? html`<b class="pace">${pace(you.now, target)}</b>` : nothing}
+      ${session.settings.mode === 'microphone' && you && !heard && !(session.beat?.mood === 'quiet' && session.beat.pace === null) ? html`<b class="pace">${pace(you.now, target)}</b>` : nothing}
       ${session.beat ? html`<span class="beat ${session.beat.mood}">${this.beat(session.beat)}</span>` : nothing}
       <span class="song">Song <b>${n(song)}</b></span><span class="target">Target <b>${n(target)}</b></span>
       <span class="you">${session.settings.mode === 'microphone' ? 'You' : session.settings.mode === 'simulated' ? 'Player' : 'Heard'}${heard ? `: ${heard}` : html` ${you ? html`<b>${n(you.now)}</b> now. Average <b>${n(you.mean)}</b>, mostly <b>${n(you.low)}</b> to <b>${n(you.high)}</b> bpm` : html`<b>–</b> bpm`}`}</span>
@@ -118,8 +119,9 @@ export class FollowPanel extends LitElement {
   }
 
   /** How they are keeping the beat, in words. */
-  private beat({ mood, gap }: NonNullable<FollowSession['beat']>) {
-    return mood === 'on' ? 'On the beat' : mood === 'off' ? (gap > 0 ? 'Behind the beat' : 'Ahead of the beat') : 'The beat is waiting. Play steadily and it comes back.';
+  private beat({ mood, gap, pace }: NonNullable<FollowSession['beat']>) {
+    return mood === 'on' ? 'On the beat' : mood === 'off' ? (gap > 0 ? 'Behind the beat' : 'Ahead of the beat: ease off')
+      : pace === null ? 'The beat is waiting. Play steadily and it comes back.' : `Too ${pace > 1 ? 'fast: ease off' : 'slow: pick it up'} and the beat comes back.`;
   }
   /** Said in the place of their tempo when there is something about the microphone to know instead. */
   private heard(session: FollowSession): string | null {
@@ -140,7 +142,8 @@ export class FollowPanel extends LitElement {
       ${this.undo(session)}
       <button type="button" @click=${() => { this.audio?.pause(); session.dispatchEvent(new CustomEvent<number>('record-again', { detail: over.from })); }}>Record again</button>
       <button type="button" class="plain" aria-label="Close" @click=${() => session.putAway()}>✕</button>
-    </div>`;
+    </div>
+    <slot name="result"></slot>`;
   }
   private undo(session: FollowSession) { return session.dropped ? html`<button type="button" @click=${() => session.undo()}>Undo</button>` : nothing; }
 

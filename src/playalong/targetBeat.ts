@@ -17,7 +17,9 @@ export const TARGET = {
   on: 0.5, back: 0.35,
   /** Lost at half a bar, but never at less than one beat or more than two. */
   lost: { least: 1, most: 2 },
-  /** Silent this long after a note was due is a stop; twice that when something is heard, if not what is written. */
+  /** With nothing struck at all, not even a muffled string, this long after a note was due is a stop, if another has been due since, by this many seconds. Never less than so many seconds. */
+  still: 1, another: 0.3, leastStill: 0.8, /** And where they were ahead, this long after the beat has caught up with them. */ caught: 0.5,
+  /** Nothing made out for this long is one too; twice that when something is struck or heard, if not what is written. */
   silence: 2, /** And never less than this, in seconds. */ leastSilence: 1.2,
   /** A note this late may have gone unheard. */
   unheard: 0.5,
@@ -25,6 +27,8 @@ export const TARGET = {
   agree: 0.3,
   /** Back at the tempo: for a bar, between these many beats, within this share of it; stricter when the beat never stopped, or it would give way to somebody dragging. */
   steady: { least: 2, most: 4, lost: 0.1, late: 0.05 },
+  /** Their own tempo is said when it is this far from the one aimed for over a bar, until it is this near. */
+  pace: { said: 0.12, unsaid: 0.07 },
   /** Either side of where they are, the band. */
   band: 0.28,
 };
@@ -56,11 +60,17 @@ export interface TargetPicture {
   /** While it is quiet, the bar line the beat will come back at, and how nearly they have earned it, 0 to 1. */
   due: Beat | null;
   ready: number;
+  /** How fast they play against the tempo aimed for, where that is clearly faster or slower (1.25: a quarter faster); else null. */
+  pace: number | null;
+}
+/** Which way they are off, for the score to say where they are looking; null when there is nothing to put right. */
+export function targetWord({ mood, gap, pace }: TargetPicture): string | null {
+  return mood === 'off' ? (gap < 0 ? 'ahead' : 'behind') : mood === 'quiet' && pace !== null ? (pace > 1 ? 'too fast' : 'too slow') : null;
 }
 interface Strike { readonly at: number; readonly even: number; readonly off: number }
 
 export class TargetBeat {
-  readonly picture: TargetPicture = { line: null, alpha: 0, mood: 'quiet', you: null, gap: 0, since: null, due: null, ready: 0 };
+  readonly picture: TargetPicture = { line: null, alpha: 0, mood: 'quiet', you: null, gap: 0, since: null, due: null, ready: 0, pace: null };
   /** Beats of the opening tempo a second. */
   private readonly pace: number;
   /** Where the tempo changes, both ways of counting. */
@@ -85,6 +95,10 @@ export class TargetBeat {
   private strikes: Strike[] = [];
   /** Struck together, as heard: pitches, whatever the follower makes of them. */
   private sounds: { at: number; pitches: number[] }[] = [];
+  /** When something was last struck, whatever it was; null when nobody listens for that. */
+  private struckAt: number | null = null;
+  /** Since then: where that was, and the next two notes due after it. */
+  private silence: { from: number; led: boolean; here: number; first: number; second: number } | null = null;
   /** Until when what the follower says, just after a silence, is checked against what the beat had due. */
   private doubting = -Infinity;
   /** Playing at the tempo since. */
@@ -138,8 +152,9 @@ export class TargetBeat {
   }
   get leads() { return this.leading; }
 
-  /** What the follower says, and what was heard, on the clock the beat is counted by. */
-  hear(estimate: Estimate, heard: readonly HeardNote[]) {
+  /** What the follower says, and what was heard, on the clock the beat is counted by. `plucks`: when anything at all was struck, where that is listened for. */
+  hear(estimate: Estimate, heard: readonly HeardNote[], plucks?: readonly number[]) {
+    if (plucks) this.struckAt = Math.max(this.struckAt ?? -Infinity, ...plucks, ...heard.map(n => n.time));
     const now = this.heardTo = estimate.audioTime;
     for (const n of [...heard].sort((a, b) => a.time - b.time)) {
       const before = this.sounds.at(-1);
@@ -157,6 +172,7 @@ export class TargetBeat {
     for (const s of struck) this.strike(s);
     if (this.leading) this.judge(now);
     else if (this.run.length && now - this.run.at(-1)!.at > (this.nextDue(this.run.at(-1)!.even) - this.run.at(-1)!.even + 1.5 * this.pulse(this.run.at(-1)!.even)) / this.pace) this.run = [];
+    if (!this.leading && this.still(now)) this.run = [];
     this.plan(now);
   }
   private strike(s: Strike) {
@@ -203,8 +219,28 @@ export class TargetBeat {
       else if (Math.abs(fresh.off - this.late) < TARGET.on * beat) this.last = fresh;
     }
     const half = this.length(this.bar(place)) / 2 / pulse, lost = Math.min(TARGET.lost.most, Math.max(TARGET.lost.least, half));
-    const noisy = this.sounds.some(s => s.at > (this.last?.at ?? this.joined) + 0.2), wait = Math.max(TARGET.leastSilence, TARGET.silence * beat) * (noisy ? 2 : 1);
-    if (Math.abs(this.late) >= lost * beat - 1e-3 || overdue() > wait) this.leave(now);
+    const noisy = Math.max(this.struckAt ?? -Infinity, this.sounds.at(-1)?.at ?? -Infinity) > (this.last?.at ?? this.joined) + 0.2, wait = Math.max(TARGET.leastSilence, TARGET.silence * beat) * (noisy ? 2 : 1);
+    if (Math.abs(this.late) >= lost * beat - 1e-3 || overdue() > wait || this.still(now)) this.leave(now);
+  }
+  /** Notes have been due, and not one string was struck: they have stopped. */
+  private still(now: number): boolean {
+    if (this.struckAt === null) return false;
+    // By the beat while it leads, and by their own playing while it waits.
+    const last = this.run.at(-1);
+    if (!this.leading && !last) return false;
+    const from = Math.max(this.struckAt, this.leading ? this.joined - 0.05 : last!.at);
+    if (this.silence?.from !== from || this.silence.led !== this.leading) {
+      const here = this.leading ? this.at(from - this.late) : last!.even + (from - last!.at) * this.pace, first = this.nextDue(here + 0.2 * this.pulse(here));
+      this.silence = { from, led: this.leading, here, first, second: this.nextDue(first) };
+    }
+    const { here, first, second } = this.silence, place = here + (now - from) * this.pace, beat = this.pulse(here);
+    // Ahead of the beat, they may be letting it catch up: the band stands where they stopped until it has.
+    if (this.leading && this.at(from) < here && place - first > TARGET.another * this.pace) {
+      const line = this.at(now);
+      this.late = Math.min(0, line - first) / this.pace;
+      if (line - first < TARGET.caught * beat) return false;
+    }
+    return place - first > Math.max(TARGET.still * beat, TARGET.leastStill * this.pace) && place - second > TARGET.another * this.pace;
   }
   private length(bar: { from: Beat; to: Beat }) { return this.even(bar.to) - this.even(bar.from); }
   private leave(now: number) {
@@ -222,6 +258,7 @@ export class TargetBeat {
     if (coming && !(this.leading && !this.offBeat) && coming.zero + coming.even / this.pace <= soon) return;
     this.coming = null;
     this.picture.ready = 0;
+    if (!last) this.picture.pace = null;
     if (!last || (this.leading && !this.offBeat)) return;
     const pulse = this.pulse(last.even), want = Math.min(TARGET.steady.most * pulse, Math.max(TARGET.steady.least * pulse, this.length(this.bar(last.even))));
     const window = run.filter(s => s.even > last.even - want - 0.05), first = window[0]!, span = last.even - first.even;
@@ -230,6 +267,7 @@ export class TargetBeat {
     // The straight line through them: seconds for each beat of the opening tempo, against the seconds it should be.
     const n = window.length, mx = window.reduce((a, s) => a + s.even, 0) / n, my = window.reduce((a, s) => a + s.at, 0) / n;
     const slope = window.reduce((a, s) => a + (s.even - mx) * (s.at - my), 0) / window.reduce((a, s) => a + (s.even - mx) ** 2, 0) * this.pace;
+    if (slope > 0 && span >= 0.85 * want) this.picture.pace = Math.abs(Math.log(slope)) > (this.picture.pace === null ? TARGET.pace.said : TARGET.pace.unsaid) ? 1 / slope : null;
     if (!(slope > 0) || Math.abs(Math.log(slope)) > (this.leading ? TARGET.steady.late : TARGET.steady.lost)) { this.picture.ready = 0; return; }
     const late = window.slice(-4), zero = late.reduce((a, s) => a + s.at - s.even / this.pace, 0) / late.length;
     // The first bar line they will have earned it by, with time to sound the tick.
@@ -257,6 +295,7 @@ export class TargetBeat {
       this.strikes = [];
       this.sounds = [];
       this.coming = null;
+      p.pace = null;
     }
     // While it is being counted in, it stands where it will start.
     const line = this.zero === null ? null : this.leading && now < this.joined ? this.even(this.from) : this.at(now);

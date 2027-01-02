@@ -111,7 +111,13 @@ try {
   await wait(`/under ten seconds/.test(${take}.renderRoot.textContent)`);
   await c.evaluate(`${player}.goTo(0)`);
   const reached = await perform(13);
+  // From the press of Stop it says that it is being assessed, and then how it went, without anything being opened.
+  const result = `${take}.querySelector('mnx-studio-take-result')`;
+  assert.match(await c.evaluate(`${result}?.renderRoot.textContent ?? ''`), /Assessing your take/);
+  await shot('assessing');
   await wait(`/0:1\\d.*Saved/s.test(${take}.renderRoot.textContent)`);
+  await until(c, `!!${result}?.renderRoot.querySelector('.stars')`, { timeoutMs: 90000, describe: STUDIO_STATE });
+  assert.ok(await c.evaluate(`!${panel}`));
   await shot('take-over');
   // It has loaded itself: the button plays it, and the cursor goes where it went. Then it is thrown away, and had back.
   const itself = `/^Take, /.test(${slot}.querySelector('b').textContent) && ${player}.playsTake`;
@@ -141,14 +147,14 @@ try {
   await open();
   await wait(`${sheet}?.renderRoot.querySelectorAll('li').length === 1 && !!${follow}`);
   // Judged by the original, which the page listens to first and the library then remembers. The synth is the original's equal.
-  const labels = `[...${sheet}.renderRoot.querySelectorAll('.stars svg')].map(s => s.getAttribute('aria-label')).join('; ')`;
+  const how = `${sheet}.renderRoot.querySelector('mnx-studio-take-result').renderRoot`, labels = `[...${how}.querySelectorAll('.stars svg')].map(s => s.getAttribute('aria-label')).join('; ')`;
   // That can take a while on a busy machine, and the stars must be the same on one.
   await until(c, `${labels} !== ''`, { timeoutMs: 90000, describe: STUDIO_STATE });
   // The one loaded says how it went, and has its level.
   assert.ok(await c.evaluate(`!!${sheet}.renderRoot.querySelector('input[type=range]')`));
-  assert.equal(await c.evaluate(labels), 'Notes: 5 out of 5 stars; Steadiness: 5 out of 5 stars', await c.evaluate(`${sheet}.renderRoot.querySelector('dl')?.textContent.replace(/\\s+/g, ' ')`));
-  await c.evaluate(`${sheet}.renderRoot.querySelector('summary').click()`);
-  assert.match(await c.evaluate(`${sheet}.renderRoot.querySelector('dl').textContent`), /In the original, \d+%/);
+  assert.equal(await c.evaluate(labels), 'Notes: 5 out of 5 stars; Steadiness: 5 out of 5 stars', await c.evaluate(`${how}.querySelector('dl')?.textContent.replace(/\\s+/g, ' ')`));
+  await c.evaluate(`${how}.querySelector('summary').click()`);
+  assert.match(await c.evaluate(`${how}.querySelector('dl').textContent`), /In the original, \d+%/);
   const known = await c.evaluate(`fetch('/api/library/recordings/the-original/notes').then(r => r.json()).then(r => JSON.stringify([r.heard.ears, r.heard.notes.length > 60]))`);
   assert.equal(known, '["1",true]');
   await shot('performances');

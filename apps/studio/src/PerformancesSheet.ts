@@ -1,20 +1,19 @@
 // The takes in the Play or record panel (PlayPanel.ts): what was recorded on this piece, latest first. A press loads one,
 // and the footer's button plays it; the one loaded says how it went, and is pinned to keep it, or deleted.
 // The rest go after 30 days (worker/library/performances.ts).
-import { LitElement, css, html, nothing, svg, type PropertyValues, type TemplateResult } from 'lit';
+import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
-import type { Assessment, Rating } from '../../../src/follow/assessment.ts';
 import type { MnxStructure } from '../../../src/model/mnx.ts';
 import { LibraryRequestError, type LibraryClient } from '../../../src/storage/libraryClient.ts';
 import type { Assessor, NamedBar, OriginalRecording, Scored } from './assessments.ts';
 import { rowStyles } from './loadRow.ts';
+import './TakeResult.ts';
 import type { Take } from './takes.ts';
 
 const otherwise = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
 
 const when = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const length = (seconds: number) => `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`;
-const percent = (share: number) => `${Math.round(share * 100)}%`;
 /** How many takes show before the rest are asked for. */
 const FEW = 5;
 const daysLeft = (until: string) => Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 86400000));
@@ -64,13 +63,6 @@ export class PerformancesSheet extends LitElement {
     ul { list-style: none; margin: 0; padding: 0; }
     .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
     .row span { flex: 1; color: var(--ink-dim); }
-    .stars { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 10px; align-items: center; }
-    .stars svg { display: block; }
-    .stars small { font-size: 12px; color: var(--ink-dim); }
-    .on { fill: light-dark(#b7791f, #f0b94a); } .off { fill: light-dark(#d9d6d0, #45464b); }
-    summary { cursor: pointer; color: var(--ink-dim); }
-    dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 8px 0 0; }
-    dt { color: var(--ink-dim); } dd { margin: 0; }
     li p { padding: 0; }
   `];
 
@@ -103,7 +95,7 @@ export class PerformancesSheet extends LitElement {
     const assessor = this.assessor = new Assessor(this.client, this.pieceId), mine = () => this.assessor === assessor;
     try {
       await assessor.assess(this.takes, this.recordings, this.bars, {
-        working: what => { if (mine()) this.working = what; },
+        working: (what, done) => { if (mine()) this.working = done ? `${what} ${Math.round(100 * done)}%` : what; },
         scored: (id, scored) => { if (mine()) this.scored = new Map(this.scored).set(id, scored); },
       });
     } finally { if (mine()) { this.working = ''; assessor.close(); this.assessor = null; } }
@@ -126,33 +118,6 @@ export class PerformancesSheet extends LitElement {
     catch (error) { this.error = this.said(error); }
     finally { this.busy = ''; }
   }
-  private rated(name: string, rating: Rating | null) {
-    if (!rating) return nothing;
-    return html`<span>${name}</span>
-      <svg width="86" height="16" viewBox="0 0 86 16" role="img" aria-label=${`${name}: ${rating.approximate ? 'about ' : ''}${rating.stars} out of 5 stars`}>${[0, 1, 2, 3, 4].map(i => svg`<g transform=${`translate(${i * 17.5} 0)`}><path class=${i + 1 <= rating.stars ? 'on' : 'off'} d="M8 1l2.1 4.6 5 .6-3.7 3.4 1 4.9L8 12l-4.4 2.5 1-4.9L.9 6.2l5-.6z"></path>${i + 0.5 === rating.stars ? svg`<path class="on" d="M8 1V12l-4.4 2.5 1-4.9L.9 6.2l5-.6z"></path>` : nothing}</g>`)}</svg>
-      <small>${rating.approximate ? 'about' : ''}</small>`;
-  }
-  private named(beats: readonly number[]) {
-    const names = [...new Set(beats.flatMap(b => this.bars.find(x => Math.abs(x.from - b) < 0.01)?.label ?? []))];
-    return names.length > 12 ? `${names.slice(0, 12).join(', ')} and ${names.length - 12} more` : names.join(', ');
-  }
-  private assessment({ notes, steadiness, measures: m, problem }: Assessment, original: Scored['original']) {
-    const row = (name: string, value: unknown) => html`<dt>${name}</dt><dd>${value}</dd>`, first = m && this.named([m.from]), last = m && this.named([m.to]);
-    return html`
-      ${problem === 'little' ? html`<p>Too little was heard to give it stars.</p>` : problem === 'another' ? html`<p>No stars: most of what was heard is not in this score.</p>` : html`<div class="stars">${this.rated('Notes', notes)}${this.rated('Steadiness', steadiness)}</div>`}
-      ${m ? html`<details><summary>Details</summary><dl>
-        ${first && last ? row('Played', first === last ? `Bar ${first}` : `Bars ${first} to ${last}`) : nothing}
-        ${row('Notes heard', `${m.found} of ${m.due} (${percent(m.found / m.due)}). ${notes?.approximate !== false ? `About ${percent(m.expected)} is usual for good playing.` : `In the original, ${percent(m.expected)}.`}`)}
-        ${row('Wrong notes', `About ${percent(m.wrong)} of what was heard`)}
-        ${row('Precision', `${percent(m.precision)} of what was heard is written there.${m.precision < 0.95 ? ' The rest includes overtones and notes heard twice.' : ''}`)}
-        ${m.timing === null ? nothing : row('Timing', `Usually ${Math.round(m.timing * 1000)} ms from your own beat`)}
-        ${m.bpm === null ? nothing : row('Tempo', `${Math.round(m.bpm)} bpm, aiming for ${Math.round(m.target)}`)}
-        ${m.steady === null ? nothing : row('Steady bars', `${percent(m.steady)} of ${m.timed}`)}
-        ${m.slower.length ? row('Slower in', `Bars ${this.named(m.slower)}`) : nothing}
-        ${m.faster.length ? row('Faster in', `Bars ${this.named(m.faster)}`) : nothing}
-        ${row('Stops', `About ${m.stops}`)}
-      </dl>${notes?.approximate ? html`<p>${original === 'unheard' ? 'The stars for notes are approximate: nobody has listened to this piece’s original recording yet.' : original === 'different' ? 'The stars for notes are approximate: the original recording does not match these bars closely enough to compare.' : 'The stars are approximate: this piece has no synced recording to compare with.'}</p>` : nothing}</details>` : nothing}`;
-  }
   private deleteIt(id: string) { this.removing = ''; this.dispatchEvent(new CustomEvent('take-delete', { detail: { id }, bubbles: true, composed: true })); }
   private item(p: Take) {
     const scored = this.scored.get(p.id), on = p.id === this.loaded;
@@ -162,7 +127,7 @@ export class PerformancesSheet extends LitElement {
         @click=${() => this.dispatchEvent(new CustomEvent('load', { detail: { id: p.id, take: p }, bubbles: true, composed: true }))}><span class="dot"></span><span class="called">${name}</span><small>You, ${length(p.duration_s)}</small></button>
       ${!on ? nothing : html`<div class="under">
         <div class="at"><span>Level</span>${this.level('Take level')}</div>
-        ${scored ? scored.assessment ? this.assessment(scored.assessment, scored.original) : html`<p>It could not be scored.</p>` : nothing}
+        <mnx-studio-take-result .scored=${scored ?? null} .bars=${this.bars}></mnx-studio-take-result>
         ${this.removing === p.id
         ? html`<div class="row"><span>Delete it for good?</span><button type="button" @click=${() => this.deleteIt(p.id)}>Delete</button>
             <button type="button" @click=${() => (this.removing = '')}>Keep</button></div>`

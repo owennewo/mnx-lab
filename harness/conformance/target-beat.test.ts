@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FollowScore, HeardNote } from '../../src/follow/contract.ts';
 import { Following } from '../../src/playalong/following.ts';
-import { TargetBeat } from '../../src/playalong/targetBeat.ts';
+import { TargetBeat, targetWord } from '../../src/playalong/targetBeat.ts';
 
 const DT = 1 / 30, LATE = 0.3;
 interface Options { bars?: number; length?: number; pulse?: number; step?: number; tempo?: FollowScore['tempo']; loop?: boolean; bpm?: number; begin?: number | null }
@@ -17,8 +17,8 @@ function setUp({ bars = 8, length = 4, pulse = 1, step = 1, tempo = [], loop = f
   return { score, target, notes };
 }
 /** Note `i` is played at `times[i]`; null is never heard, as it is when it is played too softly. */
-function play(made: ReturnType<typeof setUp>, times: readonly (number | null)[], until: number, from = 0) {
-  const { target, notes } = made, seen: { at: number; mood: string; line: number | null; you: number | null; gap: number; since: number | null; due: number | null; alpha: number }[] = [], ticks: number[] = [];
+function play(made: ReturnType<typeof setUp>, times: readonly (number | null)[], until: number, from = 0, plucks?: readonly number[]) {
+  const { target, notes } = made, seen: { at: number; mood: string; line: number | null; you: number | null; gap: number; since: number | null; due: number | null; alpha: number; pace: number | null; word: string | null }[] = [], ticks: number[] = [];
   const order = times.flatMap((time, i) => (time === null ? [] : [{ time, note: notes[i % notes.length]! }]));
   let sent = from;
   for (let k = 1, next = 0; from + k * DT < until; k++) {
@@ -28,11 +28,11 @@ function play(made: ReturnType<typeof setUp>, times: readonly (number | null)[],
       heard.push({ time, midi: note.midi, confidence: 1 } as HeardNote);
       told.push({ id: note.id, result: 'heard' as const, at: time });
     }
-    target.hear({ audioTime: now - LATE, phase: 'playing', stopped: 0, places: [], notes: told } as never, heard);
+    target.hear({ audioTime: now - LATE, phase: 'playing', stopped: 0, places: [], notes: told } as never, heard, plucks?.filter(t => t < now - LATE && t >= now - LATE - DT));
     target.frame(now, DT);
     ticks.push(...target.ticks(sent, now + 0.3).filter(t => t > (ticks.at(-1) ?? -1) + 0.3));
     sent = Math.max(sent, now + 0.3);
-    seen.push({ at: now, ...target.picture });
+    seen.push({ at: now, ...target.picture, word: targetWord(target.picture) });
   }
   return { seen, ticks, at: (time: number) => seen.find(s => s.at >= time)! };
 }
@@ -117,6 +117,39 @@ describe('the target beat', () => {
     const { at, ticks } = play(setUp({ bars: 2 }), steady(8), 11);
     expect(at(9)).toMatchObject({ mood: 'quiet', line: null });
     expect(Math.max(...ticks)).toBeCloseTo(7, 1);
+  });
+});
+
+describe('the target beat, told of every pluck', () => {
+  const struck = (times: readonly (number | null)[]) => times.filter(t => t !== null);
+  it('goes quiet sooner when nothing at all is struck', () => {
+    const times = steady(28, 0.5).map((t, i) => (i < 20 ? t : t + 8)), quiet = (plucks?: readonly number[]) => play(setUp({ step: 0.5 }), times, 18, 0, plucks).seen.find(s => s.mood === 'quiet')!.at;
+    // The last is struck at 9.5, and another is due at 10.
+    expect(quiet(struck(times))).toBeLessThan(11.5);
+    expect(quiet()).toBeGreaterThan(12.2);
+  });
+  it('goes on with somebody whose notes are not made out, but are struck', () => {
+    const played = steady(40, 0.5), heard = played.map(t => (t > 6 && t < 9.4 ? null : t));
+    expect(play(setUp({ step: 0.5 }), heard, 18, 0, played).seen.every(s => s.mood === 'on')).toBe(true);
+    expect(play(setUp({ step: 0.5 }), heard, 18).seen.some(s => s.mood === 'quiet')).toBe(true);
+  });
+  it('is not stopped by one note nobody could hear', () => {
+    const times = steady(20).map(t => (t === 6 ? null : t));
+    expect(play(setUp(), times, 18, 0, struck(times)).seen.every(s => s.mood === 'on')).toBe(true);
+  });
+  it('is waited for by somebody ahead of it, and is with them when it gets there', () => {
+    // A beat and a half ahead by beat 10, where they hold on until it comes.
+    const times = steady(20).map(t => (t <= 10 ? t * 0.85 : t)), { seen, at } = play(setUp(), times, 18, 0, struck(times));
+    expect(at(8.9)).toMatchObject({ mood: 'off', word: 'ahead' });
+    expect(seen.every(s => s.mood !== 'quiet')).toBe(true);
+    expect(at(12)).toMatchObject({ mood: 'on', word: null });
+  });
+  it('says that they play too fast, until they do not', () => {
+    const times = steady(40).map(t => (t < 24 ? t / 1.3 : 24 / 1.3 + t - 24)), { seen } = play(setUp({ bars: 12 }), times, 36, 0, struck(times));
+    const quiet = seen.filter(s => s.mood === 'quiet'), said = quiet.filter(s => s.word === 'too fast');
+    expect(said[0]!.pace).toBeCloseTo(1.3, 1);
+    expect(said.length).toBeGreaterThan(quiet.length / 2);
+    expect(seen.at(-1)).toMatchObject({ mood: 'on', word: null });
   });
 });
 

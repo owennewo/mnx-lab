@@ -73,6 +73,13 @@ describe('a take as something to play', () => {
     expect(sync[0]![1]).toBe(5);
     expect(sync.at(-1)).toEqual([2, expect.closeTo(9, 5), 0]);
   });
+  it('goes on through a cursor that came back a little, from its very first bar', () => {
+    // The beat went on by three beats without somebody who had stopped at beat 9.
+    const sync = takeSync(log([...steady(0, 12), ...steady(9, 20, 8)]), bars)!;
+    expect(sync[0]).toEqual([0, 0, 0]);
+    expect(sync.at(-1)![0]).toBe(5);
+    expect(sync.filter(([bar, , offset]) => bar === 2 && offset === 240)).toEqual([[2, expect.closeTo(8.5, 5), 240]]);
+  });
   it('has none when the bars are others now, or hardly a beat was played', () => {
     expect(takeSync(log(steady(0, 8)), bars.map(b => ({ from: b.from * 0.75, to: b.to * 0.75 })))).toBeNull();
     expect(takeSync(log(steady(0, 1).slice(0, 4)), bars)).toBeNull();

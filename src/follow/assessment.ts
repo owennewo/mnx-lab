@@ -210,11 +210,14 @@ export function assess(stretches: readonly Stretch[], original: Original | null)
   if (share > ANOTHER) return { notes: null, steadiness: null, measures, problem: 'another' };
   return { notes: rate(Math.min(1, found / due / expected) * (1 - share), !sure), steadiness: timed >= ENOUGH.bars ? rate(steady / timed, bars.filter(b => b.own !== null).length < timed / 2) : null, measures, problem: null };
 }
-/** A take as saved, followed again by today's follower, by the sound's own clock: a busy computer is not uneven playing. */
-export function stretchesOf(log: PerformanceLog): Stretch[] {
-  return log.starts.map(s => ({ ...s, steps: s.sounded ?? s.steps })).filter(s => s.steps.length).map(start => ({
+/** A take as saved, followed again by today's follower, by the sound's own clock: a busy computer is not uneven playing. It takes a while: `progress` is told how much of it is done, from 0 to 1. */
+export function stretchesOf(log: PerformanceLog, progress: (done: number) => void = () => {}): Stretch[] {
+  const starts = log.starts.map(s => ({ ...s, steps: s.sounded ?? s.steps })).filter(s => s.steps.length), all = starts.reduce((a, s) => a + s.steps.length, 0);
+  let done = 0;
+  const step = () => { if (++done % 100 === 0) progress(done / all); };
+  return starts.map(start => ({
     score: log.scores[start.score]!, bpm: start.bpm,
     heard: start.steps.flatMap(([, ...n]) => Array.from({ length: n.length / 2 }, (_, i) => ({ midi: n[2 * i]!, time: n[2 * i + 1]! }))),
-    results: hearAgain(log, start, s => new TrackingFollower(s)).flatMap(e => e.notes),
+    results: hearAgain(log, start, s => new TrackingFollower(s), step).flatMap(e => e.notes),
   }));
 }

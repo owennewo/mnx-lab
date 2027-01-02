@@ -41,9 +41,9 @@ export class Following {
     this.marks.clear();
     this.starts++;
   }
-  receive(estimate: Estimate, heard: readonly HeardNote[] = []) {
+  receive(estimate: Estimate, heard: readonly HeardNote[] = [], plucks?: readonly number[]) {
     this.heard.receive(estimate);
-    this.target?.hear(estimate, heard);
+    this.target?.hear(estimate, heard, plucks);
     for (const { id, result } of estimate.notes) this.marks.set(id, result === 'heard' ? this.now : 'missed');
   }
   /** Something is still easing into place, so another frame is worth drawing. */

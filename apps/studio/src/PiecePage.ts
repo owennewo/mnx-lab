@@ -94,6 +94,8 @@ import { isKitPart, type PartMix } from '../../../src/audio/partMix.ts';
 import './EditPieceSheet.ts';
 import { NEW_TAKE, SYNTH, type MixPart } from './PlayPanel.ts';
 import { takeSource, type Take } from './takes.ts';
+import type { Assessor, NamedBar, OriginalRecording, Scored } from './assessments.ts';
+import './TakeResult.ts';
 import { discardPerformance, keepPerformance, whereabouts } from './performances.ts';
 import './RecordingsSheet.ts';
 import './SaveSheet.ts';
@@ -613,6 +615,7 @@ export class PiecePage extends LitElement {
     window.removeEventListener('keydown', this.onSaveKey);
     clearInterval(this.ticker);
     this.removeEventListener('playback-state-changed', this.onPlaybackActivity);
+    this.dropResult();
     this.awake?.dispose(); this.awake = null;
     this.endSession();
     void this.flushSync();
@@ -1164,7 +1167,12 @@ export class PiecePage extends LitElement {
       follow.addEventListener('performance-played', event => void this.onPerformance((event as CustomEvent<PlayedPerformance>).detail));
       follow.addEventListener('performance-deleted', event => void this.onDeleted((event as CustomEvent<string>).detail));
       follow.addEventListener('record-again', event => void this.recordAgain((event as CustomEvent<number>).detail));
-      follow.addEventListener('change', () => { this.finishing = !!follow.over?.finishing; });
+      follow.addEventListener('change', () => {
+        this.finishing = !!follow.over?.finishing;
+        // It is being assessed from the press of Stop, though its sound is still on its way.
+        if (this.finishing) { if (this.result?.id !== '') { this.dropResult(); this.result = { id: '', working: 'Assessing your take…', done: 0, scored: null, bars: [] }; } }
+        else if (this.result && this.result.id !== (follow.over?.performance?.id ?? null)) this.dropResult();
+      });
       this.follow = follow;
     } catch (error) {
       this.error = `Playing along could not be opened: ${error instanceof Error ? error.message : String(error)}`;
@@ -1267,6 +1275,7 @@ export class PiecePage extends LitElement {
     if (this.pieceId === performance.where.piece) {
       const { id, file, seconds, playedAt } = performance, take: Take = { id, file, duration_s: seconds, played_at: playedAt, expires_at: null };
       this.fresh = [take, ...this.fresh];
+      if (follow?.over?.performance?.id === id) void this.assessTake(take);
       // What was just played is what the button plays next, unless another has been begun or something else chosen.
       if (this.loaded === NEW_TAKE && this.followSettings.mode !== 'microphone') void this.loadSlot(id, take);
     }
@@ -1281,6 +1290,28 @@ export class PiecePage extends LitElement {
     else this.showNotice(kept === 'waiting' ? 'The library could not be reached. Your performance is kept in this browser and will be saved later.' : 'Your performance could not be saved.', 'warning');
   }
   private readonly keeping = new Map<string, Promise<unknown>>();
+  /** What takes are judged against, the recording its owner plays first. */
+  private get originals(): OriginalRecording[] {
+    return [...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }));
+  }
+  /** How the take that has just stopped went, over the footer, from the moment it stops. */
+  @state() private result: { readonly id: string; readonly working: string; readonly done: number; readonly scored: Scored | null; readonly bars: readonly NamedBar[] } | null = null;
+  private assessor: Assessor | null = null;
+  private dropResult() { this.assessor?.close(); this.assessor = null; this.result = null; }
+  private async assessTake(take: Take) {
+    this.dropResult();
+    const document = this.doc?.mnxJson ?? null, put = (change: Partial<NonNullable<typeof this.result>>) => { if (this.result?.id === take.id) this.result = { ...this.result, ...change }; };
+    this.result = { id: take.id, working: 'Assessing your take…', done: 0, scored: null, bars: [] };
+    try {
+      const { Assessor, barsOf } = await import('./assessments.ts'), bars = await barsOf(document);
+      if (this.result?.id !== take.id) return;
+      put({ bars });
+      const assessor = this.assessor = new Assessor(this.client, this.pieceId);
+      await assessor.assess([take], this.originals, bars, { working: (working, done = 0) => put({ working, done }), scored: (_, scored) => put({ scored, working: '' }) }, false);
+      assessor.close();
+      if (this.assessor === assessor) this.assessor = null;
+    } catch { put({ working: '', scored: { assessment: null, original: 'none' } }); }
+  }
   private async onDeleted(id: string) {
     if (this.loaded === id) void this.loadSlot(NEW_TAKE);
     this.fresh = this.fresh.filter(t => t.id !== id);
@@ -1694,7 +1725,7 @@ export class PiecePage extends LitElement {
           </form>` : nothing}
         ${this.notice ? html`<p class=${this.notice.tone === 'warning' ? 'toast warning' : 'toast'} role="status">${this.notice.message}</p>` : nothing}
         ${following ? html`<mnx-play-along slot="cover" .session=${this.follow}></mnx-play-along>` : nothing}
-        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .hostPlays=${true} .session=${this.follow}></mnx-follow-panel>` : nothing}
+        ${this.doc && this.follow ? html`<mnx-follow-panel slot="playing" .hostPlays=${true} .session=${this.follow}>${this.result ? html`<mnx-studio-take-result slot="result" .scored=${this.result.scored} .bars=${this.result.bars} .working=${this.result.working} .done=${this.result.done}></mnx-studio-take-result>` : nothing}</mnx-follow-panel>` : nothing}
         <div class="editor-overlay"></div>
         <mnx-document-viewer
           ?hidden=${!this.doc}
@@ -1810,7 +1841,7 @@ export class PiecePage extends LitElement {
               .syncWarning=${this.recordingWarning && this.recordingWarning.id === this.selectedRecordingId ? this.recordingWarning.message : ''}
               .scoreShape=${this.scoreShape}
               .fresh=${this.fresh} .latest=${this.performed} .undoable=${this.follow?.over?.performance?.id ?? null}
-              .originals=${[...this.recordings].sort((a, b) => Number(b.id === this.chosenRecordingId) - Number(a.id === this.chosenRecordingId)).map(r => ({ id: r.id, kind: r.kind, syncpoints: r.syncpoints, cents: r.tuningCents ?? 0 }))}
+              .originals=${this.originals}
               .parts=${this.instrumentParts(this.doc)}
               .routing=${routing?.parts ?? []}
               .routingNotes=${routing?.diagnostics ?? []}

@@ -8,7 +8,7 @@ import type { LeftFinger, RightFinger } from './fingering.ts';
 import type { ChordBox } from './hand.ts';
 import { BOX_GAP, clamp, lastFrom, type Layout } from './layout.ts';
 import type { CursorMotion } from './motion.ts';
-import { TARGET, type TargetPicture } from './targetBeat.ts';
+import { TARGET, targetWord, type TargetPicture } from './targetBeat.ts';
 import type { PlayNote, PlayRest, PlayRoll, Technique } from './timeline.ts';
 
 /** What the player has chosen to see. */
@@ -548,6 +548,8 @@ export class Painter {
     band(cur.beat - (quiet ? Math.max(near, cur.back) : near), cur.beat + (quiet ? Math.max(near, cur.ahead) : near), quiet ? 0.3 : 0.45);
     // What there is to make up, over the strings.
     if (target.mood === 'off' && target.line !== null) this.line(X(Math.min(target.line, cur.beat)), y - 6, X(Math.max(target.line, cur.beat)), y - 6, fade(C.warn, 0.95 * target.alpha), 5);
+    const word = targetWord(target);
+    if (word) this.over(word, X(cur.beat), y - 14, 15, C, 'center');
   }
   /** A take: the beat itself, or, while it waits, where they are and where it will come back. */
   private beat(layout: Layout, s: Scene, target: TargetPicture) {

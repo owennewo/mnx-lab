@@ -94,6 +94,8 @@ const lower = (label: string) => label[0]!.toLowerCase() + label.slice(1);
 const LINGER = 2;
 /** Quieter than this (dB), the microphone is hearing nothing. */
 const UNHEARD = -65;
+/** Seconds either side of a tick that what is struck may be the tick, as the microphone hears it. */
+const TICKED = { before: 0.04, after: 0.12 };
 /** Seconds of playing before saying so, or that no notes are recognised. */
 const HEARING_TAKES = 3;
 /** Seconds without a sound before saying so of somebody at the microphone, who may only be getting ready. */
@@ -119,7 +121,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   /** The tempo aimed for. */
   get bpm() { return this.following.bpm; }
   /** A take: how they are keeping the beat aimed for, and how far behind it they are, in beats; null when there is none. */
-  get beat(): { readonly mood: Mood; readonly gap: number } | null { return this.playing && !this.counting ? this.following.target?.picture ?? null : null; }
+  get beat(): { readonly mood: Mood; readonly gap: number; readonly pace: number | null } | null { return this.playing && !this.counting ? this.following.target?.picture ?? null : null; }
   /** How fast they have been playing, since listening began. */
   played: TempoSpread | null = null;
   problem = '';
@@ -224,7 +226,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   /** Tell the views in words, if there is news. */
   private say() {
     const { timeline, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, settings, over, dropped } = this;
-    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings, over, dropped?.id, this.beat?.mood, this.beat?.mood === 'off' && this.beat.gap > 0]);
+    const said = JSON.stringify([!!timeline, timeline?.title, timeline?.bars.length, bpm, played, problem, playing, loading, counting, status, halted, auto, silent, opening, notice, !!this.calibration, !!this.aim, settings, over, dropped?.id, this.beat?.mood, this.beat?.mood === 'off' && this.beat.gap > 0, this.beat?.pace && this.beat.pace > 1]);
     if (said === this.said) return;
     this.said = said;
     this.dispatchEvent(new Event('change'));
@@ -378,7 +380,7 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
     this.wake();
     try {
       const microphone = await MicrophoneFollower.open({ score: this.listened, from, bpm: this.bpm }, lag ?? 0, {
-        estimate: (estimate, heard) => { if (mine()) { this.receive(estimate, heard); if (this.ending?.over(estimate, heard.length)) this.end('You reached the end.', 0); this.wake(); } },
+        estimate: (estimate, heard, plucks) => { if (mine()) { this.receive(estimate, heard, plucks); if (this.ending?.over(estimate, heard.length)) this.end('You reached the end.', 0); this.wake(); } },
         level: db => { if (mine()) { this.level = db; this.hearing.loudest = Math.max(db, this.hearing.loudest); if (db > UNHEARD) this.soundAt = performance.now() / 1000; } },
         stopped: reason => { if (!mine()) return; if (taking) this.end(reason); else { this.stopListening(); this.pause(); this.notice = reason; } },
         kept: kept => { if (taking && where) this.settle(taking, typeof kept === 'string' ? kept : { id: crypto.randomUUID(), file: new Blob([kept.file], { type: 'audio/flac' }), seconds: kept.seconds, playedAt: kept.playedAt, where }); },
@@ -429,8 +431,10 @@ export class FollowSession extends EventTarget implements Readonly<FollowInputs>
   }
   private unmeasure() { this.measured = new PlayingTempo(); this.played = null; }
   /** What a follower says: to the picture, and the notes it heard to the measure of their tempo. */
-  private receive(estimate: Estimate, sounds: readonly HeardNote[] = []) {
-    this.following.receive(estimate, sounds);
+  private receive(estimate: Estimate, sounds: readonly HeardNote[] = [], plucks?: readonly number[]) {
+    // Without headphones the tick is struck too, and it is not them.
+    const ticks = plucks?.length && this.settings.tick ? this.following.target?.ticks(Math.min(...plucks) - TICKED.after, Math.max(...plucks) + TICKED.before) ?? [] : [];
+    this.following.receive(estimate, sounds, ticks.length ? plucks!.filter(at => !ticks.some(t => at > t - TICKED.before && at < t + TICKED.after)) : plucks);
     const heard = estimate.notes.filter(n => n.at !== undefined);
     if (!heard.length || !this.timeline) return;
     const beats = this.beats ??= new Map(this.timeline.notes.map(n => [n.id, n.beat]));

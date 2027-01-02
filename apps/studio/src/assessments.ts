@@ -22,7 +22,8 @@ export async function barsOf(document: MnxStructure | null): Promise<NamedBar[]>
 export interface OriginalRecording { readonly id: string; readonly kind: string; readonly syncpoints: unknown; readonly cents: number }
 /** `original`: what there was to judge it by. `unheard`: a synced recording that nobody has listened to. `different`: it was heard, and did not serve. */
 export interface Scored { readonly assessment: Assessment | null; readonly original: 'none' | 'unheard' | 'different' | 'heard' }
-export interface Progress { working(what: string): void; scored(id: string, scored: Scored): void }
+/** `done`: how much of it, from 0 to 1, where that is known. */
+export interface Progress { working(what: string, done?: number): void; scored(id: string, scored: Scored): void }
 /** More than the longest recording anybody plays along to, in seconds. */
 const LONGEST = 20 * 60;
 
@@ -33,10 +34,10 @@ export class Assessor {
   private readonly piece: string;
   constructor(client: LibraryClient, piece: string) { this.client = client; this.piece = piece; }
   close() { this.closed = true; this.worker?.terminate(); this.worker = null; }
-  private ask(message: AssessorMessage, transfer: Transferable[] = []): Promise<AssessorReply> {
+  private ask(message: AssessorMessage, transfer: Transferable[] = [], progress: (done: number) => void = () => {}): Promise<Exclude<AssessorReply, { progress: number }>> {
     const worker = this.worker ??= new Worker(new URL('../../../src/follow/assessor.worker.ts', import.meta.url), { type: 'module' });
     return new Promise(resolve => {
-      worker.onmessage = (event: MessageEvent<AssessorReply>) => resolve(event.data);
+      worker.onmessage = (event: MessageEvent<AssessorReply>) => { if ('progress' in event.data) progress(event.data.progress); else resolve(event.data); };
       worker.onerror = event => { event.preventDefault(); resolve({ problem: event.message || 'It could not be loaded.' }); };
       worker.postMessage(message, transfer);
     });
@@ -71,17 +72,19 @@ export class Assessor {
     }
     return first;
   }
-  async assess(takes: readonly Pick<Take, 'id' | 'file'>[], recordings: readonly OriginalRecording[], bars: readonly FollowBar[], progress: Progress) {
+  /** `all`: these are all the takes there are, so what is remembered of others can go. */
+  async assess(takes: readonly Pick<Take, 'id' | 'file'>[], recordings: readonly OriginalRecording[], bars: readonly FollowBar[], progress: Progress, all = true) {
     const original = await this.original(recordings, bars, progress);
     if (this.closed) return;
-    const place = `mnx-studio.stars.${this.piece}`, by = `${ASSESSMENT} ${BUILD} ${digest(JSON.stringify(original))}`, kept = remembered(place, by), now: Record<string, Scored> = {};
+    const place = `mnx-studio.stars.${this.piece}`, by = `${ASSESSMENT} ${BUILD} ${digest(JSON.stringify(original))}`, kept = remembered(place, by), now: Record<string, Scored> = all ? {} : { ...kept };
     for (const take of takes) {
       const { id } = take;
       let scored = kept[id];
       if (!scored) {
-        progress.working('Working out the stars…');
+        const say = (done: number) => { if (!this.closed) progress.working('Assessing your take…', done); };
+        say(0);
         try {
-          const reply = await this.ask({ log: (await readTakeLog(this.client, take)).log, original });
+          const reply = await this.ask({ log: (await readTakeLog(this.client, take)).log, original }, [], say);
           const assessment = 'assessment' in reply ? reply.assessment : null;
           scored = { assessment, original: !original ? 'none' : !original.heard ? 'unheard' : assessment?.notes?.approximate ? 'different' : 'heard' };
         } catch { scored = { assessment: null, original: 'none' }; }

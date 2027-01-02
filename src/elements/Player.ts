@@ -2158,7 +2158,7 @@ export class Player extends LitElement {
   goTo(ordinal: number) {
     this.moveLoopTo(ordinal);
     if (this.follow?.lead) this.follow.lead.goTo(ordinal);
-    else this.seek(ordinal);
+    else if (!this.seek(ordinal) && this.playsTake) this.localError = 'You did not play that bar in this take. To go there, choose the synth or a new take.';
   }
 
   /**
