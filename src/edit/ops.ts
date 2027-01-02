@@ -923,7 +923,7 @@ export type PositionedAttribute =
    *  rhythmic position) as the others, so the same verb. The span is the
    *  chord under the cursor: its bottom and top note ids, minted if absent,
    *  exactly as `setBeam` mints the event ids it references. */
-  | { kind: 'arpeggio'; direction?: 'up' | 'down'; arrow?: boolean }
+  | { kind: 'arpeggio'; direction?: 'up' | 'down'; arrow?: boolean; strum?: boolean }
   | { kind: 'nonArpeggio' };
 
 /** The part-measure list each positioned kind lives in. */
@@ -1261,7 +1261,8 @@ export function readPositionedAttributes(
       attribute: {
         kind: 'arpeggio',
         ...(entry.direction === 'up' || entry.direction === 'down' ? { direction: entry.direction } : {}),
-        ...(entry.arrow ? { arrow: true } : {})
+        ...(entry.arrow ? { arrow: true } : {}),
+        ...(entry._x?.mnxLab?.strum ? { strum: true } : {})
       }
     });
   });
@@ -2308,7 +2309,8 @@ export function applyOp(doc: MnxStructure, op: EditOp): MnxStructure {
               position,
               span,
               ...(op.attribute.direction ? { direction: op.attribute.direction } : {}),
-              ...(op.attribute.arrow ? { arrow: true } : {})
+              ...(op.attribute.arrow ? { arrow: true } : {}),
+              ...(op.attribute.strum ? { _x: { mnxLab: { strum: true } } } : {})
             }
           ];
         } else measure.nonArpeggios = [...(measure.nonArpeggios ?? []), { position, span }];

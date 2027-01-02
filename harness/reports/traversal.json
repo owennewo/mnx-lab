@@ -5980,6 +5980,35 @@
       ]
     ]
   },
+  "lab/articulations/strummed-chords": {
+    "order": [
+      0
+    ],
+    "passCounts": [
+      1
+    ],
+    "soundingPasses": [
+      [
+        1
+      ]
+    ],
+    "truncated": false,
+    "entries": [
+      {
+        "ordinal": 0,
+        "measureIndex": 0,
+        "occurrence": 1,
+        "iteration": 1,
+        "verse": 1
+      }
+    ],
+    "diagnostics": [],
+    "availableIterations": [
+      [
+        1
+      ]
+    ]
+  },
   "lab/navigation/jumps-and-signs": {
     "order": [
       0,

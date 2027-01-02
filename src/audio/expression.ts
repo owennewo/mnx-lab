@@ -302,7 +302,8 @@ export function applyExpression(
             )
             .sort((a, b) => (mark.direction === 'down' ? b.midi - a.midi : a.midi - b.midi));
           rolled.forEach((s, i) => {
-            let delay = q(BigInt(i), 64n);
+            // A strum crosses the strings in half the time of a roll.
+            let delay = q(BigInt(i), mark._x?.mnxLab?.strum ? 128n : 64n);
             if (compare(delay, s.duration) >= 0) {
               delay = multiply(s.duration, q(BigInt(i), BigInt(rolled.length)));
               reportFor(s)(

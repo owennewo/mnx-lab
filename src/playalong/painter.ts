@@ -497,8 +497,8 @@ export class Painter {
     }
   }
 
-  /** A chord to roll or strum: a wave before it across its strings, with a head at the string to end on. */
-  private roll(layout: Layout, { beat, high, low, way }: PlayRoll, lineOf: ReadonlyMap<number, number>, s: Scene) {
+  /** A chord to roll or strum: a wave, or for a strum a straight line, before it across its strings, with a head at the string to end on. */
+  private roll(layout: Layout, { beat, high, low, way, strum }: PlayRoll, lineOf: ReadonlyMap<number, number>, s: Scene) {
     const { g } = this, C = s.palette, { notes } = layout.timeline;
     // Clear of the plucking fingers, which stand in the same place.
     const plucked = s.show.right && notes.some(n => n.right && Math.abs(n.beat - n.rolled - beat) < 1e-6 && n.string >= high && n.string <= low);
@@ -506,7 +506,8 @@ export class Painter {
     const from = top + (way === 'up' ? head : 0), to = foot - (way === 'down' ? head : 0), halves = Math.max(2, Math.round((to - from) / 7)), step = (to - from) / halves;
     const path = new Path2D();
     path.moveTo(x, from);
-    for (let i = 0; i < halves; i++) { const side = x + (i % 2 ? -5 : 5), y = from + i * step; path.bezierCurveTo(side, y + step / 3, side, y + (2 * step) / 3, x, y + step); }
+    if (strum) path.lineTo(x, to);
+    else for (let i = 0; i < halves; i++) { const side = x + (i % 2 ? -5 : 5), y = from + i * step; path.bezierCurveTo(side, y + step / 3, side, y + (2 * step) / 3, x, y + step); }
     const tip = new Path2D();
     if (way) { const end = way === 'up' ? top - 2 : foot + 2, back = way === 'up' ? from + 2 : to - 2; tip.moveTo(x, end); tip.lineTo(x - 6, back); tip.lineTo(x + 6, back); tip.closePath(); }
     g.lineJoin = g.lineCap = 'round';

@@ -12,7 +12,8 @@ describe.each(['3.00', '4.00', '4.06', '5.00', '5.10'])('GP%s beat effects', rev
     const actual = importGuitarProCleanRoom(bytes, { onWarning: message => warnings.push(message) });
     expect(normalizeIds(actual)).toEqual(normalizeIds(importGuitarPro(bytes)));
     expect(warnings.some(message => message.includes('fade-in'))).toBe(true);
-    expect(warnings.some(message => message.includes('brush'))).toBe(true);
+    // The one brush in the file is a downstroke over a single note: read the right way round, and named.
+    expect(warnings.some(message => message.includes('Property Brush Down on fewer than two notes'))).toBe(true);
     expect(warnings.some(message => message.includes('tremolo'))).toBe(true);
   });
 });

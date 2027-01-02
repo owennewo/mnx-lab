@@ -49,6 +49,8 @@ describe('arpeggio words', () => {
     expect(parseAdornment('arpeggio')).toEqual({ positioned: { kind: 'arpeggio' } });
     expect(parseAdornment('arpeggio down arrow')).toEqual({ positioned: { kind: 'arpeggio', direction: 'down', arrow: true } });
     expect(parseAdornment('arpeggio arrow up')).toEqual({ positioned: { kind: 'arpeggio', direction: 'up', arrow: true } });
+    expect(parseAdornment('arpeggio up arrow strum')).toEqual({ positioned: { kind: 'arpeggio', direction: 'up', arrow: true, strum: true } });
+    expect(positionedText({ kind: 'arpeggio', direction: 'up', arrow: true, strum: true })).toEqual({ word: 'arpeggio', value: 'up arrow strum' });
     expect(parseAdornment('arpeggio sideways')).toBeNull();
     expect(parseAdornment('non-arpeggio')).toEqual({ positioned: { kind: 'nonArpeggio' } });
     expect(parseAdornment('no arpeggio')).toEqual({ removePositioned: 'arpeggio' });
@@ -87,6 +89,13 @@ describe('the arpeggio op', () => {
     expect(d.parts![0].measures![0].nonArpeggios).toBeUndefined();
   });
 
+  it('writes a strum as a flag on the arpeggio, and reads it back', () => {
+    const attribute = { kind: 'arpeggio' as const, direction: 'down' as const, arrow: true, strum: true };
+    const d = applyOp(doc(), { type: 'setPositioned', measureIndex: 0, onset: [0, 1], attribute });
+    expect(d.parts![0].measures![0].arpeggios![0]).toMatchObject({ direction: 'down', arrow: true, _x: { mnxLab: { strum: true } } });
+    expect(readPositionedAttributes(d, { partIndex: 0, staffIndex: 1, measureIndex: 0 }, [0, 1]).map(r => r.attribute)).toEqual([attribute]);
+  });
+
   it('reaches the session as a pill with its removal', () => {
     const session = new EditorSession(doc());
     expect(session.handleIntent({ type: 'setPositioned', attribute: { kind: 'arpeggio', arrow: true } })).toBe(true);
@@ -112,6 +121,14 @@ describe('the arpeggio op', () => {
     expect(curves.every(c => c.kind === 'curve' && c.points[0].x === 9.4)).toBe(true);
     expect(heads).toHaveLength(2);
     expect(heads.every(h => h.kind === 'line' && h.y2 === 3.5)).toBe(true);
+    const strum: Primitive[] = [];
+    emitSpanMarks({
+      leftInkX: 10, yTop: 4, yBottom: 6,
+      marks: { arpeggio: { position: { fraction: [0, 1] }, span: { start: 'a', end: 'b' }, direction: 'down', arrow: true, _x: { mnxLab: { strum: true } } } },
+      primitives: strum
+    });
+    expect(strum.map(p => p.kind)).toEqual(['line', 'line', 'line']);
+    expect(strum[0]).toMatchObject({ x1: 9.4, x2: 9.4, y1: 3.5 });
     const bracket: Primitive[] = [];
     emitSpanMarks({ leftInkX: 10, yTop: 4, yBottom: 6, marks: { nonArpeggio: { position: { fraction: [0, 1] }, span: { start: 'a', end: 'b' } } }, primitives: bracket });
     expect(bracket.map(p => p.className)).toEqual(['non-arpeggio', 'non-arpeggio', 'non-arpeggio']);

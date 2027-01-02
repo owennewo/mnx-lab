@@ -175,6 +175,11 @@ it.each(['up', 'down'] as const)(
     expect(p.sounding.map((s) => s.midi)).toEqual(direction === 'up' ? [60, 64, 67] : [67, 64, 60]);
     expect(p.sounding.map((s) => s.position)).toEqual([q(0n), q(1n, 64n), q(1n, 32n)]);
     expect(p.written.every((w) => w.position.num === 0n)).toBe(true);
+    // A strum goes the same way in half the time.
+    d.parts[0].measures[0].arpeggios![0]._x = { mnxLab: { strum: true } };
+    const strummed = compile(d);
+    expect(strummed.sounding.map((s) => s.midi)).toEqual(p.sounding.map((s) => s.midi));
+    expect(strummed.sounding.map((s) => s.position)).toEqual([q(0n), q(1n, 128n), q(1n, 64n)]);
   },
 );
 it('preserves pre-bend, release and decimal breakpoints and composes tempo-relative vibrato', () => {

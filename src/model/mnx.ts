@@ -554,6 +554,8 @@ export interface MnxArpeggio {
   direction?: 'up' | 'down' | 'auto';
   arrow?: boolean;
   color?: string;
+  /** `strum`: one quick stroke of the hand, not a spread roll. */
+  _x?: { mnxLab?: { strum?: boolean } };
 }
 
 /** MNX `non-arpeggio`: the bracket that says "do NOT roll this chord". */

@@ -610,7 +610,8 @@ function readBeat(
     freeText,
     chordId,
     lyricLines: null,
-    dynamic: beatDynamic
+    dynamic: beatDynamic,
+    ...(beatEffects?.brush ? { brush: beatEffects.brush } : {})
   });
   return [...graceBeatIds, beatId];
 }

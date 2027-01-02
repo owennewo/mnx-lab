@@ -546,7 +546,7 @@ export function positionedText(attribute: PositionedAttribute): { word: string; 
     return { word: 'dynamic', value: attribute.value ?? (attribute.glyphs ?? []).join(' ') };
   }
   if (attribute.kind === 'arpeggio')
-    return { word: 'arpeggio', value: [attribute.direction, attribute.arrow ? 'arrow' : undefined].filter(Boolean).join(' ') };
+    return { word: 'arpeggio', value: [attribute.direction, attribute.arrow ? 'arrow' : undefined, attribute.strum ? 'strum' : undefined].filter(Boolean).join(' ') };
   if (attribute.kind === 'nonArpeggio') return { word: 'non-arpeggio', value: '' };
   if (attribute.kind === 'ottava')
     return {
@@ -920,7 +920,7 @@ const EVENT_WORDS: InspectorWord[] = [
   { word: 'softer', hint: '' },
   { word: 'text', hint: 'Play 8x · below cantabile' },
   { word: 'symbol', hint: 'keyboardPedalPed · below keyboardPedalUp' },
-  { word: 'arpeggio', hint: 'up · down · arrow' },
+  { word: 'arpeggio', hint: 'up · down · arrow · strum' },
   { word: 'non-arpeggio', hint: '' },
   { word: '8va', hint: 'bars, e.g. 2' },
   { word: '8vb', hint: 'bars, e.g. 2' },

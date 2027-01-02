@@ -1,4 +1,4 @@
-# MNX Lab extensions (`_x.mnxLab`) — v6.4
+# MNX Lab extensions (`_x.mnxLab`) — v6.5
 
 Everything this project carries that **W3C MNX v19 cannot express**, in one
 place: what it is, why standard MNX has no field for it, which CG issue it
@@ -23,6 +23,7 @@ A live test bench rendering these documents runs at <https://mnx-lab.totai.uk>.
 | `fingering` | no fingering on notes | — | ⚠️ schema only | ❌ |
 | `harmonies` | **no harmony concept anywhere** — no `root`, no `kind`, no chord | [#109](https://github.com/w3c-cg/mnx/issues/109) | ✅ both converters | ✅ |
 | `swing` | nothing; the reference reserves `struct-swing-*` for 1.0 and implements none of it | [notationref](https://github.com/w3c-cg/mnx) `struct-swing-ratio` | ✅ Guitar Pro (⚠️ MusicXML) | ✅ marking + playback |
+| `strum` | `arpeggio` is a roll only; a chord struck in one quick stroke has no object | | ✅ Guitar Pro (⚠️ MusicXML: no arpeggios either) | ✅ both staves + playback |
 | `navigation` | no coda, D.C., double-sign, or explicitly targeted jump objects; `jump-type` is only `segno \| dsalfine` | [core-coda-navigation](../roadmap/complete/core-coda-navigation.md) | ✅ Guitar Pro (⚠️ MusicXML) | ✅ both staves + playback |
 | `work` | **no document metadata at all** — no title, composer, rights or performer anywhere in 193 `$defs` | [#267](https://github.com/w3c-cg/mnx/issues/267), [#56](https://github.com/w3c/mnx/issues/56) | ✅ both converters | n/a — never printed |
 | `encoding` | nothing says what wrote the file | [#547](https://github.com/w3c-cg/mnx/issues/547) | ✅ both converters | n/a |
@@ -520,8 +521,8 @@ Two independent verdicts, reported separately:
    These extensions never affect it: `_x` content is unconstrained there by
    design.
 2. **Extension validity** — every `_x.mnxLab` dict against this extension's
-   schema, at each of its four placement points (note, part, global measure,
-   document root). Validating the whole dict rather than each feature block also
+   schema, at each of its five placement points (note, part, arpeggio, global
+   measure, document root). Validating the whole dict rather than each feature block also
    catches a misspelled sibling key.
 
 The validators are precompiled by
@@ -555,6 +556,12 @@ Cloudflare Workers cannot run `ajv.compile()`.
 
 ## History
 
+- **v6.5** (2027-01-02): additive — `strum` on a part measure's `arpeggio`, a fifth
+  placement point. Guitar Pro keeps a brush stroke apart from an arpeggio and the
+  importers reported the first and dropped it. It is a flag on the standard object
+  because the span, the direction and the arrow are the same, and a reader that does
+  not know the flag still draws and plays a roll that way. Drawn as a straight arrow
+  where a roll has a wave, and played in half the time. No upgrade hop; `$id` stays `/v6`.
 - **v6.4** (2026-09-17): additive — `navigation` on the global measure for
   named single/double segno and coda targets plus D.C., targeted D.S., al-Fine
   and al-Coda jumps. The published `jump-type` remains untouched. Guitar Pro's

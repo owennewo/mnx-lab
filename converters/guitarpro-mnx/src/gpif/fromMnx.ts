@@ -204,6 +204,8 @@ interface WriterBeat {
   /** GPIF `Dynamic` in force at this beat — Guitar Pro stamps every beat. */
   dynamic: string;
   arpeggio: 'Up' | 'Down' | null;
+  /** The arpeggio is one quick stroke: written as the `Brush` property instead. */
+  strum?: boolean;
   /** `<Legato>`: slurred into the next beat / slurred into from the last. */
   legatoOrigin: boolean;
   legatoDestination: boolean;
@@ -934,6 +936,7 @@ function buildBeat(
     }
     // The stroke, not the pitch: a falling roll is Guitar Pro's upstroke.
     beat.arpeggio = arpeggio.direction === 'down' ? 'Up' : 'Down';
+    if (arpeggio._x?.mnxLab?.strum) beat.strum = true;
   }
 
   const stringCount = tuningsHighToLow.length;
@@ -1331,13 +1334,15 @@ function serialize(
     push(`<Rhythm ref="${beat.rhythmId}"/>`);
     if (beat.graceKind) push(`<GraceNotes>${beat.graceKind}</GraceNotes>`);
     if (beat.freeText !== null) push(`<FreeText>${cdata(beat.freeText)}</FreeText>`);
-    if (beat.arpeggio) push(`<Arpeggio>${beat.arpeggio}</Arpeggio>`);
+    if (beat.arpeggio && !beat.strum) push(`<Arpeggio>${beat.arpeggio}</Arpeggio>`);
     if (beat.legatoOrigin || beat.legatoDestination) {
       push(`<Legato origin="${beat.legatoOrigin}" destination="${beat.legatoDestination}"/>`);
     }
     push('<ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>');
     if (beat.noteIds?.length) push(`<Notes>${beat.noteIds.join(' ')}</Notes>`);
-    push('<Properties/><XProperties/>');
+    push(beat.arpeggio && beat.strum
+      ? `<Properties><Property name="Brush"><Direction>${beat.arpeggio}</Direction></Property></Properties><XProperties/>`
+      : '<Properties/><XProperties/>');
     if (beat.lyricSlots) {
       push(
         '<Lyrics>' +

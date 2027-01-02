@@ -184,6 +184,36 @@ describe('arpeggios', () => {
     expect(mnx.parts[0].measures[0].arpeggios?.[0]).toMatchObject({ direction: 'down', arrow: true });
     expect(mnxToGpifXml(mnx)).toContain('<Arpeggio>Up</Arpeggio>');
   });
+
+  const brush = (way: string) => `<Properties><Property name="Brush"><Direction>${way}</Direction></Property></Properties>`;
+
+  it.each([['Down', 'up'], ['Up', 'down']])('reads a %s brush as a strum and writes it back as a brush', (way, direction) => {
+    const { mnx, warnings } = load(score(
+      [[beat('0 1', brush(way)), beat(''), beat(''), beat('')]],
+      note(0, 4, 0) + note(1, 0, 3)
+    ));
+    expect(warnings).toEqual([]);
+    expect(mnx.parts[0].measures[0].arpeggios).toEqual([{
+      position: { fraction: [0, 1] }, span: { start: 'n1', end: 'n0' }, direction, arrow: true,
+      _x: { mnxLab: { strum: true } }
+    }]);
+    const xml = mnxToGpifXml(mnx);
+    expect(xml).toContain(`<Property name="Brush"><Direction>${way}</Direction></Property>`);
+    expect(xml).not.toContain('<Arpeggio>');
+    const second = load(exportGuitarPro(mnx));
+    expect(second.mnx).toEqual(mnx);
+    expect(second.warnings).toEqual([]);
+  });
+
+  it('names a brush it cannot keep: on one note, or beside an arpeggio', () => {
+    const { mnx, warnings } = load(score(
+      [[beat('0', brush('Down')), beat('1 2', '<Arpeggio>Down</Arpeggio>' + brush('Up')), beat(''), beat('')]],
+      note(0, 4, 0) + note(1, 0, 3) + note(2, 2, 2)
+    ));
+    expect(mnx.parts[0].measures[0].arpeggios).toHaveLength(1);
+    expect(mnx.parts[0].measures[0].arpeggios![0]._x).toBeUndefined();
+    expect(warnings.filter(warning => warning.includes('Brush'))).toHaveLength(2);
+  });
 });
 
 describe('slurs', () => {
@@ -272,14 +302,14 @@ describe('dead notes', () => {
 describe('the tripwire', () => {
   it('names each kind of unread content once, with a count and where it first appears', () => {
     const { warnings } = load(score(
-      [[beat('0'), beat('1', '<Properties><Property name="Brush"><Direction>Up</Direction></Property></Properties>'),
+      [[beat('0'), beat('1', '<Properties><Property name="PickStroke"><Direction>Up</Direction></Property></Properties>'),
         beat('2'), beat('')]],
       note(0, 2, 2, '<LetRing/>') + note(1, 2, 3, '<LetRing/>') +
         note(2, 1, 0, '', '<Property name="Muted"><Enable/></Property>'),
       '<Fermatas><Fermata><Type>Medium</Type></Fermata></Fermatas>'
     ));
     expect(warnings.sort()).toEqual([
-      'measure 1: beat Property Brush is not represented (1 in the file).',
+      'measure 1: beat Property PickStroke is not represented (1 in the file).',
       'measure 1: master bar <Fermatas> is not represented (1 in the file).',
       'measure 1: note <LetRing> is not represented (2 in the file).'
     ]);

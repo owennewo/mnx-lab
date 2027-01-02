@@ -110,6 +110,8 @@ export interface GpifBeat {
   dynamic?: string;
   /** `Arpeggio` — `Up` | `Down`: the chord is rolled in that direction. */
   arpeggio?: string;
+  /** `Property Brush` — `Up` | `Down`: the chord is strummed, one quick stroke. */
+  brush?: string;
   /** `<Legato origin="true">` — slurred into the NEXT beat of the voice.
    *  alphaTab reads only this flag; `destination` restates the next beat. */
   legatoOrigin?: boolean;
@@ -359,11 +361,14 @@ function parseBeat(node: Element): GpifBeat {
   const lyrics = child(node, 'Lyrics');
   const dynamic = text(node, 'Dynamic')?.trim();
   const arpeggio = text(node, 'Arpeggio')?.trim();
-  // No beat property is read yet (Brush, PickStroke, Slapped, WhammyBar, …),
-  // so every one present is reported.
-  const properties = children(child(node, 'Properties'), 'Property').map(
-    property => `Property ${property.getAttribute('name') ?? '(unnamed)'}`
-  );
+  // Of the beat properties only Brush is read: every other one present
+  // (PickStroke, Slapped, WhammyBar, …) is reported.
+  const beatProperties = children(child(node, 'Properties'), 'Property');
+  const strum = beatProperties.find(property => property.getAttribute('name') === 'Brush');
+  const brush = strum && text(strum, 'Direction')?.trim();
+  const properties = beatProperties
+    .filter(property => !(brush && property === strum))
+    .map(property => `Property ${property.getAttribute('name') ?? '(unnamed)'}`);
   const unrecognized = [...(unrecognizedOf(node, BEAT_CHILDREN).unrecognized ?? []), ...properties];
   return {
     rhythmRef: int(child(node, 'Rhythm')?.getAttribute('ref')) ?? 0,
@@ -374,6 +379,7 @@ function parseBeat(node: Element): GpifBeat {
     lyricLines: lyrics ? children(lyrics, 'Line').map(line => line.textContent ?? '') : null,
     ...(dynamic ? { dynamic } : {}),
     ...(arpeggio ? { arpeggio } : {}),
+    ...(brush ? { brush } : {}),
     ...(child(node, 'Legato')?.getAttribute('origin')?.toLowerCase() === 'true'
       ? { legatoOrigin: true }
       : {}),

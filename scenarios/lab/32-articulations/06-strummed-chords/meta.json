@@ -1,0 +1,33 @@
+{
+  "title": "Strummed chords beside a rolled one",
+  "description": "Three E minor shapes on a guitar. The first is strummed from the lowest string (a downstroke of the hand), the second from the highest, and the third is rolled for comparison. A strum is the standard arpeggio with `_x.mnxLab.strum`: same span, direction and arrow, struck in one quick stroke. Both strums are drawn as a straight arrow beside the chord and the roll as the wave, on notation and on tab, and a strum is played in half the time of a roll.",
+  "bars": 1,
+  "tags": [
+    "articulations",
+    "arpeggio",
+    "tab"
+  ],
+  "specRefs": [
+    "https://w3c-cg.github.io/mnx/docs/mnx-reference/objects/arpeggio/"
+  ],
+  "coversDefs": [
+    "arpeggio",
+    "id-pair",
+    "rhythmic-position",
+    "event",
+    "note",
+    "pitch"
+  ],
+  "expect": {
+    "standard": "valid",
+    "extension": "valid"
+  },
+  "requires": [
+    "tab-techniques"
+  ],
+  "idRefs": true,
+  "source": "hand-written",
+  "origin": "local",
+  "status": "draft",
+  "performance": true
+}

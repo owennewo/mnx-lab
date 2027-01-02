@@ -433,7 +433,7 @@ Drawn from `_x.mnxLab`'s `technique`, and always shown.
 - **Vibrato**: the ringing shakes. **Slide**: a slanted line between the notes, or a short one where it comes from or
   goes nowhere. **Hammer-on, pull-off**: an arc with H or P; a slide with an arc is not plucked again.
 - **Harmonic**: the fret to touch between angle brackets, with A.H., P.H., T.H. where it is not a natural one.
-- **Roll**: a wave before the chord, with an arrow to the string it ends on: up is from the lowest string, a downward stroke of the hand. The synth spreads
+- **Roll**: a wave before the chord, with an arrow to the string it ends on: up is from the lowest string, a downward stroke of the hand. A **strum** (Guitar Pro's brush) is the same with a straight line for the wave, and quicker. The synth spreads
   the notes out, and a follower listens for them so (`rolled`), but they are drawn together, and neither divide the beat nor change the fingering.
 - **Palm mute**: P.M. above the strings, with a dashed line as far as it lasts, for each voice.
 - **Grace note**: smaller, moved left where it would touch the note it leans on, so it can be read. It is the

@@ -3,15 +3,15 @@
   "verdicts": {
     "clean": 7,
     "gains": 31,
-    "differs": 103,
+    "differs": 104,
     "error": 0
   },
   "lostOrChanged": [
     {
       "path": "parts/[]/measures/[]/clefs/[]/clef/octave",
       "kind": "lost",
-      "documents": 28,
-      "count": 28
+      "documents": 29,
+      "count": 29
     },
     {
       "path": "global/measures/[]/barline",
@@ -534,20 +534,20 @@
     {
       "path": "parts/[]/transposition",
       "kind": "gained",
-      "documents": 130,
-      "count": 156
+      "documents": 131,
+      "count": 157
     },
     {
       "path": "parts/[]/measures/[]/sequences/[]/voice",
       "kind": "gained",
-      "documents": 129,
-      "count": 373
+      "documents": 130,
+      "count": 374
     },
     {
       "path": "global/measures/[]/key",
       "kind": "gained",
-      "documents": 125,
-      "count": 125
+      "documents": 126,
+      "count": 126
     },
     {
       "path": "parts/[]/measures/[]/sequences/[]/content/[]/notes/[]/_x",
@@ -570,8 +570,8 @@
     {
       "path": "parts/[]/measures/[]/sequences/[]/content/[]/notes/[]/_x/mnxLab/fret",
       "kind": "gained",
-      "documents": 15,
-      "count": 101
+      "documents": 16,
+      "count": 114
     },
     {
       "path": "parts/[]/measures/[]/sequences/[]/content/[]",
@@ -5776,6 +5776,36 @@
             "path": "parts/[]/measures/[]/sequences/[]/voice",
             "kind": "gained",
             "count": 2
+          },
+          {
+            "path": "parts/[]/transposition",
+            "kind": "gained",
+            "count": 1
+          }
+        ]
+      },
+      "lab/articulations/strummed-chords": {
+        "verdict": "differs",
+        "differences": [
+          {
+            "path": "global/measures/[]/key",
+            "kind": "gained",
+            "count": 1
+          },
+          {
+            "path": "parts/[]/measures/[]/clefs/[]/clef/octave",
+            "kind": "lost",
+            "count": 1
+          },
+          {
+            "path": "parts/[]/measures/[]/sequences/[]/content/[]/notes/[]/_x/mnxLab/fret",
+            "kind": "gained",
+            "count": 13
+          },
+          {
+            "path": "parts/[]/measures/[]/sequences/[]/voice",
+            "kind": "gained",
+            "count": 1
           },
           {
             "path": "parts/[]/transposition",

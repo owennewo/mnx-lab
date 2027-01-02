@@ -366,6 +366,8 @@ export interface MnxArpeggio {
   direction?: 'up' | 'down' | 'auto';
   arrow?: boolean;
   color?: string;
+  /** `strum`: one quick stroke of the hand, not a spread roll. */
+  _x?: { mnxLab?: { strum?: boolean } };
 }
 
 export interface MnxPartMeasure {

@@ -76,6 +76,7 @@ export function createContext() {
     validateMeta: ajv.compile(metaSchema),
     validateNoteExt: ajv.getSchema(`${extSchema.$id}#/$defs/note-ext`),
     validatePartExt: ajv.getSchema(`${extSchema.$id}#/$defs/part-ext`),
+    validateArpeggioExt: ajv.getSchema(`${extSchema.$id}#/$defs/arpeggio-ext`),
     validateGlobalMeasureExt: ajv.getSchema(`${extSchema.$id}#/$defs/global-measure-ext`),
     validateRootExt: ajv.getSchema(`${extSchema.$id}#/$defs/root-ext`)
   };
@@ -155,6 +156,9 @@ export function computeExtensionVerdict(doc, ctx) {
   for (const part of doc?.parts ?? []) {
     if (part?._x?.mnxLab !== undefined) check(ctx.validatePartExt, part._x.mnxLab);
     for (const measure of part?.measures ?? []) {
+      for (const arpeggio of measure?.arpeggios ?? []) {
+        if (arpeggio?._x?.mnxLab !== undefined) check(ctx.validateArpeggioExt, arpeggio._x.mnxLab);
+      }
       for (const seq of measure?.sequences ?? []) {
         for (const note of notesWithin(seq?.content)) {
           if (note?._x?.mnxLab !== undefined) check(ctx.validateNoteExt, note._x.mnxLab);

@@ -677,12 +677,13 @@ export function parseAdornment(text: string): AdornmentResult {
   }
 
   // `arpeggio` / `arpeggio down` / `arpeggio up arrow` — the chord under the
-  // cursor, rolled; `non-arpeggio` brackets it instead.
+  // cursor, rolled, or with `strum` struck in one quick stroke; `non-arpeggio` brackets it instead.
   if (head === 'arpeggio') {
     const attribute: Extract<PositionedAttribute, { kind: 'arpeggio' }> = { kind: 'arpeggio' };
     for (const word of words.slice(1).map(w => w.toLowerCase())) {
       if ((word === 'up' || word === 'down') && !attribute.direction) attribute.direction = word;
       else if (word === 'arrow' && !attribute.arrow) attribute.arrow = true;
+      else if (word === 'strum' && !attribute.strum) attribute.strum = true;
       else return null;
     }
     return { positioned: attribute };

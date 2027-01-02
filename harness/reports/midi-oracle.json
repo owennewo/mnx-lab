@@ -33764,7 +33764,7 @@
         "evidence": "MusicXML part split and harmony elements, with duplicate/additional pitches retained in raw MIDI."
       },
       "inputEvidenceSha256": "b12067561b49dda9a5281362d3b61445b96927d2285630507bd2b6eba5f65105",
-      "mnxSha256": "2e4341fee191330fb2682d6864fe6e5541ebc21a2a44feeccd1d2bb9bcceb0e7",
+      "mnxSha256": "365a35571a72061699407be36366cca936b029748c3029ade63ec1ddeb100d61",
       "externalMidiSha256": "04e34ce782389180b94d7a8b65a19a81441eed35c05ae593342ee4ad457e2ca5",
       "external": {
         "ppq": 480,
@@ -37045,11 +37045,36 @@
             {
               "attack": 515,
               "pitches": [
-                50,
-                57,
-                62,
-                66,
-                69,
+                50
+              ]
+            },
+            {
+              "attack": 516,
+              "pitches": [
+                57
+              ]
+            },
+            {
+              "attack": 517,
+              "pitches": [
+                62
+              ]
+            },
+            {
+              "attack": 518,
+              "pitches": [
+                66
+              ]
+            },
+            {
+              "attack": 519,
+              "pitches": [
+                69
+              ]
+            },
+            {
+              "attack": 520,
+              "pitches": [
                 74
               ]
             }
@@ -45258,7 +45283,7 @@
         }
       },
       "coverage": {
-        "ourGroups": 516,
+        "ourGroups": 521,
         "externalGroups": 516,
         "ourNotes": 694,
         "externalNotes": 1491,
@@ -48556,11 +48581,36 @@
             {
               "attack": 515,
               "pitches": [
-                50,
-                57,
-                62,
-                66,
-                69,
+                50
+              ]
+            },
+            {
+              "attack": 516,
+              "pitches": [
+                57
+              ]
+            },
+            {
+              "attack": 517,
+              "pitches": [
+                62
+              ]
+            },
+            {
+              "attack": 518,
+              "pitches": [
+                66
+              ]
+            },
+            {
+              "attack": 519,
+              "pitches": [
+                69
+              ]
+            },
+            {
+              "attack": 520,
+              "pitches": [
                 74
               ]
             }

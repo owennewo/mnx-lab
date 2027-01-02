@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "sha256": "1a65b3d1b08f0568034692aebac1edf50f6bc41b65812bf4cf86a2e4c26f0d9f",
+  "allocation": [
+    {
+      "partIndex": 0,
+      "channels": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "independent": true
+    }
+  ],
+  "diagnostics": []
+}

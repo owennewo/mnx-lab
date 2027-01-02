@@ -17617,6 +17617,27 @@
                 }
               ]
             }
+          ],
+          "arpeggios": [
+            {
+              "position": {
+                "fraction": [
+                  1,
+                  2
+                ]
+              },
+              "span": {
+                "start": "n725",
+                "end": "n730"
+              },
+              "direction": "up",
+              "arrow": true,
+              "_x": {
+                "mnxLab": {
+                  "strum": true
+                }
+              }
+            }
           ]
         }
       ],

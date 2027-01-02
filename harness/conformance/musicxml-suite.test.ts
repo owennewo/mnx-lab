@@ -32,10 +32,10 @@ function observedDefs(document: unknown): string[] {
 }
 type Validator = ((value: unknown) => boolean) & { errors: unknown[] | null };
 const validators = extensionValidators as Record<string, Validator>;
-for (const name of ['validateNoteExt', 'validatePartExt', 'validateGlobalMeasureExt', 'validateRootExt']) {
+for (const name of ['validateNoteExt', 'validatePartExt', 'validateGlobalMeasureExt', 'validateArpeggioExt', 'validateRootExt']) {
   if (typeof validators[name] !== 'function') throw new Error(`Missing extension validator: ${name}`);
 }
-// Walk nested grace/tuplet containers too. Validate all four allowed placements;
+// Walk nested grace/tuplet containers too. Validate all five allowed placements;
 // an extension in another location is explicitly unassessed, not silently valid.
 function extensionErrors(document: unknown) {
   const errors: { path: string; errors: unknown[] }[] = [];
@@ -51,7 +51,8 @@ function extensionErrors(document: unknown) {
       const name = location === '' ? 'validateRootExt'
         : /^\/parts\/\d+$/.test(location) ? 'validatePartExt'
           : /^\/global\/measures\/\d+$/.test(location) ? 'validateGlobalMeasureExt'
-            : /\/notes\/\d+$/.test(location) ? 'validateNoteExt' : undefined;
+            : /\/notes\/\d+$/.test(location) ? 'validateNoteExt'
+              : /\/arpeggios\/\d+$/.test(location) ? 'validateArpeggioExt' : undefined;
       if (!name) errors.push({ path: location, errors: ['Unsupported extension placement'] });
       else if (!validators[name](vendor)) {
         errors.push({ path: `${location}/_x/mnxLab`, errors: structuredClone(validators[name].errors ?? []) });

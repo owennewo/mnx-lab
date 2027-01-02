@@ -61,6 +61,8 @@ export interface PlayRoll {
   readonly low: number;
   /** The way the pitch goes: up from the lowest string, as the thumb strums. Null where the score does not say, and then the synth goes up. */
   readonly way: 'up' | 'down' | null;
+  /** One quick stroke, not a spread. */
+  readonly strum: boolean;
 }
 export interface Technique {
   /** How far the string is bent, in semitones, at fractions of the note's length; empty if it is not. */
@@ -329,7 +331,7 @@ function rollsOf(document: MnxStructure, performance: Performance, partIndex: nu
     const [least, most] = [Math.min(ends[0], ends[1]), Math.max(ends[0], ends[1])], struck = chord.filter(n => n.midi >= least && n.midi <= most);
     const first = Math.min(...struck.map(n => n.beat)), strings = struck.map(n => n.string);
     for (const n of struck) n.rolled = n.beat - first;
-    rolls.push({ beat: first, high: Math.min(...strings), low: Math.max(...strings), way: mark.direction === 'up' || mark.direction === 'down' ? mark.direction : null });
+    rolls.push({ beat: first, high: Math.min(...strings), low: Math.max(...strings), way: mark.direction === 'up' || mark.direction === 'down' ? mark.direction : null, strum: mark._x?.mnxLab?.strum === true });
   }
   return rolls.sort((a, b) => a.beat - b.beat);
 }

@@ -351,7 +351,7 @@ The invariants: note-level **flat** `string`/`fret`/`fingering`, where the **str
 the authoritative choice** and `fret` is optional and non-authoritative (validation only);
 part-level flat `strings[]`/`capo`; **single-source** — no TAB clefs, no duplicated
 staves; only `tab.technique` and `tab.staffKind` stay under the `tab` sub-namespace.
-**Four placement points** — note, part, global measure, and the **document root**, where
+**Five placement points** — note, part, arpeggio, global measure, and the **document root**, where
 v6.2 put `work` (what the piece is) and `encoding` (what wrote the file). Document
 metadata is read from the DOCUMENT, never from a host wrapper, and **nothing in the
 layout engine reads `work`** — the printed title is `scores[].name`, a layout label.

@@ -81,8 +81,8 @@ async function writeModule(rel, code) {
   }
 }
 
-// 2. `_x.mnxLab` extensions → named-export sub-validators for the four
-//    placement points (note, part, global measure, document root). The schema is a
+// 2. `_x.mnxLab` extensions → named-export sub-validators for the five
+//    placement points (note, part, arpeggio, global measure, document root). The schema is a
 //    $defs library; the worker walks the document and validates each vendor
 //    dict. Validating the WHOLE dict rather than each feature block also
 //    catches a misspelled sibling key, which a per-block walk cannot.
@@ -100,6 +100,7 @@ async function writeModule(rel, code) {
       validateNoteExt: `${base}#/$defs/note-ext`,
       validatePartExt: `${base}#/$defs/part-ext`,
       validateGlobalMeasureExt: `${base}#/$defs/global-measure-ext`,
+      validateArpeggioExt: `${base}#/$defs/arpeggio-ext`,
       validateRootExt: `${base}#/$defs/root-ext`,
     })
   );

@@ -1,0 +1,53 @@
+<svg width="1280" height="320" viewBox="0 0 1280 320" xmlns="http://www.w3.org/2000/svg">
+<style>:where(svg>text){font-family:Bravura;fill:currentColor}:where(svg>line,svg>path){stroke:currentColor}</style>
+<line x1="32" y1="128" x2="576.4" y2="128" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="144" x2="576.4" y2="144" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="160" x2="576.4" y2="160" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="176" x2="576.4" y2="176" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="192" x2="576.4" y2="192" stroke-width="2.08" class="staff-line"></line>
+<text x="36" y="176" font-size="64" class="clef"></text>
+<text x="104" y="144" font-size="64" text-anchor="middle" class="time-sig-num"></text>
+<text x="104" y="176" font-size="64" text-anchor="middle" class="time-sig-den"></text>
+<line x1="191.36" y1="208" x2="223.04" y2="208" stroke-width="2.56" class="ledger-line"></line>
+<line x1="191.36" y1="224" x2="223.04" y2="224" stroke-width="2.56" class="ledger-line"></line>
+<line x1="191.36" y1="240" x2="223.04" y2="240" stroke-width="2.56" class="ledger-line"></line>
+<text x="197.76" y="248" font-size="64" class="notehead" data-source-id="a1"></text>
+<text x="197.76" y="216" font-size="64" class="notehead" data-source-id="a2"></text>
+<text x="197.76" y="192" font-size="64" class="notehead" data-source-id="a3"></text>
+<line x1="216.64" y1="136" x2="216.64" y2="245.312" stroke-width="1.92" class="stem"></line>
+<line x1="188.16" y1="193.6" x2="188.16" y2="256" stroke-width="2.56" class="arpeggio arpeggio-arrow"></line>
+<line x1="180.96" y1="193.6" x2="188.16" y2="184" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="195.36" y1="193.6" x2="188.16" y2="184" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<text x="336.96" y="192" font-size="64" class="notehead" data-source-id="b1"></text>
+<text x="336.96" y="176" font-size="64" class="notehead" data-source-id="b2"></text>
+<text x="336.96" y="160" font-size="64" class="notehead" data-source-id="b3"></text>
+<text x="336.96" y="136" font-size="64" class="notehead" data-source-id="b4"></text>
+<line x1="355.84" y1="80" x2="355.84" y2="189.312" stroke-width="1.92" class="stem"></line>
+<line x1="327.36" y1="128" x2="327.36" y2="190.4" stroke-width="2.56" class="arpeggio arpeggio-arrow"></line>
+<line x1="320.16" y1="190.4" x2="327.36" y2="200" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="334.56" y1="190.4" x2="327.36" y2="200" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="469.76" y1="208" x2="501.44" y2="208" stroke-width="2.56" class="ledger-line"></line>
+<line x1="469.76" y1="224" x2="501.44" y2="224" stroke-width="2.56" class="ledger-line"></line>
+<line x1="469.76" y1="240" x2="501.44" y2="240" stroke-width="2.56" class="ledger-line"></line>
+<text x="476.16" y="248" font-size="64" class="notehead" data-source-id="c1"></text>
+<text x="476.16" y="216" font-size="64" class="notehead" data-source-id="c2"></text>
+<text x="476.16" y="192" font-size="64" class="notehead" data-source-id="c3"></text>
+<text x="476.16" y="176" font-size="64" class="notehead" data-source-id="c4"></text>
+<text x="476.16" y="160" font-size="64" class="notehead" data-source-id="c5"></text>
+<text x="476.16" y="136" font-size="64" class="notehead" data-source-id="c6"></text>
+<line x1="495.04" y1="80" x2="495.04" y2="245.312" stroke-width="1.92" class="stem"></line>
+<path d="M 466.56 137.6 C 471.36 141.5472, 471.36 145.4928, 466.56 149.44" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 149.44 C 461.76 153.3872, 461.76 157.3328, 466.56 161.28" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 161.28 C 471.36 165.2272, 471.36 169.1728, 466.56 173.12" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 173.12 C 461.76 177.0672, 461.76 181.0128, 466.56 184.96" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 184.96 C 471.36 188.9072, 471.36 192.8528, 466.56 196.8" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 196.8 C 461.76 200.7472, 461.76 204.6928, 466.56 208.64" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 208.64 C 471.36 212.5872, 471.36 216.5328, 466.56 220.48" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 220.48 C 461.76 224.4272, 461.76 228.3728, 466.56 232.32" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 232.32 C 471.36 236.2672, 471.36 240.2128, 466.56 244.16" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 244.16 C 461.76 248.1072, 461.76 252.0528, 466.56 256" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<line x1="459.36" y1="137.6" x2="466.56" y2="128" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="473.76" y1="137.6" x2="466.56" y2="128" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="563.6" y1="128" x2="563.6" y2="192" stroke-width="2.56" class="barline barline-final-thin"></line>
+<rect x="568.4" y="128" width="8" height="64" fill="currentColor" class="barline barline-final-thick"></rect>
+</svg>

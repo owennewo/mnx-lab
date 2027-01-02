@@ -1812,3 +1812,20 @@ and ends over the second, a little above both, on the string the slide travels �
 small cap up at the staff's top line. A grace digit's arc still reaches its small digit.
 The slant line between the digits is unchanged and the arc does not touch it; shift
 slides (no arc) are unchanged.
+
+## Strums — 2027-01-02
+
+Owner: no roadmap item — asked for while bringing Page's marks to Scroll. Guitar Pro's brush
+stroke, which the importers used to drop, is now the standard arpeggio with
+`_x.mnxLab.strum` (v6.5): a straight arrow beside the chord where a roll has a wave, played in
+half the time. No existing golden moved (no scenario held one).
+
+One new scenario, unverified: `lab/32-articulations/06-strummed-chords`
+(`expected.svg`, `expected.tab.svg`, `expected.both.svg`, `expected.primitives.json`,
+`expected.performance.json`, `expected.midi.json`).
+
+**What a reviewer should look for.** On both staves, a straight arrow pointing up beside the
+first chord and pointing down beside the second, each spanning only its chord's own notes; the
+third chord has the wave as ever, with its arrowhead at the top. In the performance, the first
+chord's notes start 1/128 apart from the lowest, the second's 1/128 apart from the highest, and
+the third's 1/64 apart from the lowest.

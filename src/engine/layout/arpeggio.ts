@@ -80,7 +80,17 @@ export function emitSpanMarks({ leftInkX, yTop, yBottom, marks, fill, primitives
     const halves = Math.max(2, Math.round((waveBottom - waveTop) / ARPEGGIO_HALF_PERIOD_SP));
     const step = (waveBottom - waveTop) / halves;
     const color = arpeggio.color ?? stroke;
-    for (let h = 0; h < halves; h++) {
+    // A strum is one quick stroke: a straight line where a roll has a wave.
+    const strum = arpeggio._x?.mnxLab?.strum === true;
+    if (strum) {
+      primitives.push({
+        kind: 'line', x1: x, y1: waveTop, x2: x, y2: waveBottom,
+        thickness: ARPEGGIO_THICKNESS_SP,
+        ...(color ? { stroke: color } : {}),
+        className: `arpeggio${arrow ? ' arpeggio-arrow' : ''}`
+      });
+    }
+    for (let h = 0; h < (strum ? 0 : halves); h++) {
       const y0 = waveTop + h * step;
       const y1 = y0 + step;
       const side = (h % 2 === 0 ? 1 : -1) * ARPEGGIO_AMPLITUDE_SP;

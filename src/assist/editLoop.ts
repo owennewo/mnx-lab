@@ -60,6 +60,7 @@ export interface EditValidators {
   validateNoteExt: ((data: unknown) => boolean) & { errors: any[] | null };
   validatePartExt: ((data: unknown) => boolean) & { errors: any[] | null };
   validateGlobalMeasureExt: ((data: unknown) => boolean) & { errors: any[] | null };
+  validateArpeggioExt: ((data: unknown) => boolean) & { errors: any[] | null };
   validateRootExt: ((data: unknown) => boolean) & { errors: any[] | null };
 }
 
@@ -76,6 +77,7 @@ export function loadEditValidators(): Promise<EditValidators> {
       validateNoteExt: ext.validateNoteExt as EditValidators['validateNoteExt'],
       validatePartExt: ext.validatePartExt as EditValidators['validatePartExt'],
       validateGlobalMeasureExt: ext.validateGlobalMeasureExt as EditValidators['validateGlobalMeasureExt'],
+      validateArpeggioExt: ext.validateArpeggioExt as EditValidators['validateArpeggioExt'],
       validateRootExt: ext.validateRootExt as EditValidators['validateRootExt']
     };
   })();
@@ -175,6 +177,11 @@ export function validateLabExtensions(doc: any, v: EditValidators): string[] {
       report(`/parts/${pIdx}/_x/mnxLab`, v.validatePartExt.errors);
     }
     (part?.measures ?? []).forEach((measure: any, mIdx: number) => {
+      (measure?.arpeggios ?? []).forEach((arpeggio: any, aIdx: number) => {
+        if (arpeggio?._x?.mnxLab !== undefined && !v.validateArpeggioExt(arpeggio._x.mnxLab)) {
+          report(`/parts/${pIdx}/measures/${mIdx}/arpeggios/${aIdx}/_x/mnxLab`, v.validateArpeggioExt.errors);
+        }
+      });
       (measure?.sequences ?? []).forEach((seq: any, sIdx: number) => {
         (seq?.content ?? []).forEach((event: any, eIdx: number) => {
           (event?.notes ?? []).forEach((note: any, nIdx: number) => {

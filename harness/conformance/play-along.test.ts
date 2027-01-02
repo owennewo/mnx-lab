@@ -500,13 +500,13 @@ describe('playing techniques', () => {
       const made = score([{ global: { ...time(4, 4), repeatStart: {}, repeatEnd: {} }, content: [
         chord('half', [4, 'E', 3, 'a1'], [3, 'G', 3, 'a2'], [2, 'C', 4, 'a3']), chord('half', [4, 'E', 3, 'b1'], [3, 'G', 3, 'b2'], [2, 'C', 4, 'b3'], [1, 'E', 4, 'b4']),
       ] }]);
-      if (rolled) made.parts[0]!.measures[0]!.arpeggios = [{ position: { fraction: [1, 2] }, span: { start: 'b1', end: 'b4' }, direction: 'down' }, { position: { fraction: [0, 1] }, span: { start: 'a1', end: 'a3' }, direction: 'up' }];
+      if (rolled) made.parts[0]!.measures[0]!.arpeggios = [{ position: { fraction: [1, 2] }, span: { start: 'b1', end: 'b4' }, direction: 'down', _x: { mnxLab: { strum: true } } }, { position: { fraction: [0, 1] }, span: { start: 'a1', end: 'a3' }, direction: 'up' }];
       return read(made).timeline;
     };
     const plain = document(false), rolled = document(true), { notes, rolls, pulses } = rolled;
-    expect(rolls).toEqual([0, 4].flatMap(bar => [{ beat: bar, high: 2, low: 4, way: 'up' }, { beat: bar + 2, high: 1, low: 4, way: 'down' }]));
+    expect(rolls).toEqual([0, 4].flatMap(bar => [{ beat: bar, high: 2, low: 4, way: 'up', strum: false }, { beat: bar + 2, high: 1, low: 4, way: 'down', strum: true }]));
     const at = (id: string) => notes.find(n => n.id === `w0:${id}`)!;
-    expect([at('a1').beat, at('a3').beat, at('b4').beat, at('b1').beat]).toEqual([0, 0.125, 2, 2.1875]);
+    expect([at('a1').beat, at('a3').beat, at('b4').beat, at('b1').beat]).toEqual([0, 0.125, 2, 2.09375]);
     for (const n of notes) expect(n.beat - n.rolled).toBe(plain.notes.find(m => m.id === n.id)!.beat);
     // Nothing else about the chord changes.
     expect(pulses).toEqual(plain.pulses);

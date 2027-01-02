@@ -762,13 +762,18 @@ function buildSequence(
       }
     }
 
-    if (beat.arpeggio && event.notes && event.notes.length > 1) {
+    const stroke = beat.arpeggio ?? beat.brush;
+    const strokeName = beat.arpeggio ? `<Arpeggio>${stroke}</Arpeggio>` : `Property Brush ${stroke}`;
+    if (beat.brush && (beat.arpeggio || (event.notes?.length ?? 0) < 2)) {
+      state.report(`beat Property Brush ${beat.brush}${beat.arpeggio ? ' beside an arpeggio' : ' on fewer than two notes'}`, measureIndex);
+    }
+    if (stroke && event.notes && event.notes.length > 1) {
       // Guitar Pro names the STROKE, MNX the pitch: `Up` is an upstroke, which
       // meets the highest string first, so the roll falls — MNX `down`. alphaTab
       // plays it that way and Soundslice exports it as <arpeggiate direction="down">.
-      const direction = beat.arpeggio === 'Up' ? 'down' : beat.arpeggio === 'Down' ? 'up' : null;
+      const direction = stroke === 'Up' ? 'down' : stroke === 'Down' ? 'up' : null;
       if (!direction || grace) {
-        state.report(`beat <Arpeggio>${beat.arpeggio}</Arpeggio>${grace ? ' on a grace note' : ''}`, measureIndex);
+        state.report(`beat ${strokeName}${grace ? ' on a grace note' : ''}`, measureIndex);
       } else {
         // The span runs bottom to top by pitch, whatever way the roll goes.
         const byPitch = [...event.notes].sort((a, b) => pitchToMidi(a.pitch) - pitchToMidi(b.pitch));
@@ -777,7 +782,8 @@ function buildSequence(
           span: { start: byPitch[0].id!, end: byPitch[byPitch.length - 1].id! },
           direction,
           // Guitar Pro always prints the direction as an arrowhead.
-          arrow: true
+          arrow: true,
+          ...(beat.arpeggio ? {} : { _x: { mnxLab: { strum: true } } })
         });
       }
     }

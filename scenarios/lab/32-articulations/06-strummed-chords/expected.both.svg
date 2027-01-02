@@ -1,0 +1,105 @@
+<svg width="1280" height="519.6688" viewBox="0 0 1280 519.6688" xmlns="http://www.w3.org/2000/svg">
+<style>:where(svg>text){font-family:Bravura;fill:currentColor}:where(svg>line,svg>path){stroke:currentColor}</style>
+<line x1="32" y1="128" x2="576.4" y2="128" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="144" x2="576.4" y2="144" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="160" x2="576.4" y2="160" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="176" x2="576.4" y2="176" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="192" x2="576.4" y2="192" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="128" x2="32" y2="391.6688" stroke-width="2.56" class="barline barline-start"></line>
+<text x="36" y="176" font-size="64" class="clef"></text>
+<text x="104" y="144" font-size="64" text-anchor="middle" class="time-sig-num"></text>
+<text x="104" y="176" font-size="64" text-anchor="middle" class="time-sig-den"></text>
+<line x1="191.36" y1="208" x2="223.04" y2="208" stroke-width="2.56" class="ledger-line"></line>
+<line x1="191.36" y1="224" x2="223.04" y2="224" stroke-width="2.56" class="ledger-line"></line>
+<line x1="191.36" y1="240" x2="223.04" y2="240" stroke-width="2.56" class="ledger-line"></line>
+<text x="197.76" y="248" font-size="64" class="notehead" data-source-id="a1"></text>
+<text x="197.76" y="216" font-size="64" class="notehead" data-source-id="a2"></text>
+<text x="197.76" y="192" font-size="64" class="notehead" data-source-id="a3"></text>
+<line x1="216.64" y1="136" x2="216.64" y2="245.312" stroke-width="1.92" class="stem"></line>
+<line x1="188.16" y1="193.6" x2="188.16" y2="256" stroke-width="2.56" class="arpeggio arpeggio-arrow"></line>
+<line x1="180.96" y1="193.6" x2="188.16" y2="184" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="195.36" y1="193.6" x2="188.16" y2="184" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<text x="336.96" y="192" font-size="64" class="notehead" data-source-id="b1"></text>
+<text x="336.96" y="176" font-size="64" class="notehead" data-source-id="b2"></text>
+<text x="336.96" y="160" font-size="64" class="notehead" data-source-id="b3"></text>
+<text x="336.96" y="136" font-size="64" class="notehead" data-source-id="b4"></text>
+<line x1="355.84" y1="80" x2="355.84" y2="189.312" stroke-width="1.92" class="stem"></line>
+<line x1="327.36" y1="128" x2="327.36" y2="190.4" stroke-width="2.56" class="arpeggio arpeggio-arrow"></line>
+<line x1="320.16" y1="190.4" x2="327.36" y2="200" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="334.56" y1="190.4" x2="327.36" y2="200" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="469.76" y1="208" x2="501.44" y2="208" stroke-width="2.56" class="ledger-line"></line>
+<line x1="469.76" y1="224" x2="501.44" y2="224" stroke-width="2.56" class="ledger-line"></line>
+<line x1="469.76" y1="240" x2="501.44" y2="240" stroke-width="2.56" class="ledger-line"></line>
+<text x="476.16" y="248" font-size="64" class="notehead" data-source-id="c1"></text>
+<text x="476.16" y="216" font-size="64" class="notehead" data-source-id="c2"></text>
+<text x="476.16" y="192" font-size="64" class="notehead" data-source-id="c3"></text>
+<text x="476.16" y="176" font-size="64" class="notehead" data-source-id="c4"></text>
+<text x="476.16" y="160" font-size="64" class="notehead" data-source-id="c5"></text>
+<text x="476.16" y="136" font-size="64" class="notehead" data-source-id="c6"></text>
+<line x1="495.04" y1="80" x2="495.04" y2="245.312" stroke-width="1.92" class="stem"></line>
+<path d="M 466.56 137.6 C 471.36 141.5472, 471.36 145.4928, 466.56 149.44" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 149.44 C 461.76 153.3872, 461.76 157.3328, 466.56 161.28" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 161.28 C 471.36 165.2272, 471.36 169.1728, 466.56 173.12" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 173.12 C 461.76 177.0672, 461.76 181.0128, 466.56 184.96" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 184.96 C 471.36 188.9072, 471.36 192.8528, 466.56 196.8" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 196.8 C 461.76 200.7472, 461.76 204.6928, 466.56 208.64" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 208.64 C 471.36 212.5872, 471.36 216.5328, 466.56 220.48" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 220.48 C 461.76 224.4272, 461.76 228.3728, 466.56 232.32" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 232.32 C 471.36 236.2672, 471.36 240.2128, 466.56 244.16" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 466.56 244.16 C 461.76 248.1072, 461.76 252.0528, 466.56 256" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<line x1="459.36" y1="137.6" x2="466.56" y2="128" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="473.76" y1="137.6" x2="466.56" y2="128" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="32" y1="300.24" x2="576.4" y2="300.24" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="318.5264" x2="576.4" y2="318.5264" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="336.8112" x2="576.4" y2="336.8112" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="355.0976" x2="576.4" y2="355.0976" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="373.3824" x2="576.4" y2="373.3824" stroke-width="2.08" class="staff-line"></line>
+<line x1="32" y1="391.6688" x2="576.4" y2="391.6688" stroke-width="2.08" class="staff-line"></line>
+<text x="36" y="345.9536" font-size="60.16" class="tab-clef"></text>
+<text x="104" y="323.0976" font-size="64" text-anchor="middle" class="time-sig-num"></text>
+<text x="104" y="368.8112" font-size="64" text-anchor="middle" class="time-sig-den"></text>
+<rect x="198.6512" y="383.4864" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="a1"></rect>
+<text x="207.2" y="391.6688" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="a1">0</text>
+<rect x="198.6512" y="365.2" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="a2"></rect>
+<text x="207.2" y="373.3824" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="a2">2</text>
+<rect x="198.6512" y="346.9136" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="a3"></rect>
+<text x="207.2" y="355.0976" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="a3">2</text>
+<line x1="185.424" y1="356.6976" x2="185.424" y2="399.6688" stroke-width="2.56" class="arpeggio arpeggio-arrow"></line>
+<line x1="178.224" y1="356.6976" x2="185.424" y2="347.0976" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="192.624" y1="356.6976" x2="185.424" y2="347.0976" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<rect x="337.8512" y="346.9136" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="b1"></rect>
+<text x="346.4" y="355.0976" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="b1">2</text>
+<rect x="337.8512" y="328.6288" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="b2"></rect>
+<text x="346.4" y="336.8112" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="b2">0</text>
+<rect x="337.8512" y="310.3424" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="b3"></rect>
+<text x="346.4" y="318.5264" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="b3">0</text>
+<rect x="337.8512" y="292.0576" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="b4"></rect>
+<text x="346.4" y="300.24" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="b4">0</text>
+<line x1="324.624" y1="292.24" x2="324.624" y2="353.4976" stroke-width="2.56" class="arpeggio arpeggio-arrow"></line>
+<line x1="317.424" y1="353.4976" x2="324.624" y2="363.0976" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="331.824" y1="353.4976" x2="324.624" y2="363.0976" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<rect x="477.0512" y="383.4864" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="c1"></rect>
+<text x="485.6" y="391.6688" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="c1">0</text>
+<rect x="477.0512" y="365.2" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="c2"></rect>
+<text x="485.6" y="373.3824" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="c2">2</text>
+<rect x="477.0512" y="346.9136" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="c3"></rect>
+<text x="485.6" y="355.0976" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="c3">2</text>
+<rect x="477.0512" y="328.6288" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="c4"></rect>
+<text x="485.6" y="336.8112" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="c4">0</text>
+<rect x="477.0512" y="310.3424" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="c5"></rect>
+<text x="485.6" y="318.5264" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="c5">0</text>
+<rect x="477.0512" y="292.0576" width="17.0976" height="16.3664" fill="var(--paper, oklch(0.985 0.006 85))" class="fret-bg" data-source-id="c6"></rect>
+<text x="485.6" y="300.24" font-size="21.92" text-anchor="middle" dominant-baseline="central" font-weight="700" style="font-family:var(--score-font-fret, var(--font-family-sans))" class="fret-number" data-source-id="c6">0</text>
+<path d="M 463.824 301.84 C 468.624 305.9168, 468.624 309.992, 463.824 314.0688" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 314.0688 C 459.024 318.144, 459.024 322.2208, 463.824 326.2976" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 326.2976 C 468.624 330.3728, 468.624 334.4496, 463.824 338.5264" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 338.5264 C 459.024 342.6016, 459.024 346.6784, 463.824 350.7536" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 350.7536 C 468.624 354.8304, 468.624 358.9072, 463.824 362.9824" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 362.9824 C 459.024 367.0592, 459.024 371.136, 463.824 375.2112" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 375.2112 C 468.624 379.288, 468.624 383.3632, 463.824 387.44" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<path d="M 463.824 387.44 C 459.024 391.5168, 459.024 395.592, 463.824 399.6688" fill="none" stroke-width="2.56" class="arpeggio arpeggio-arrow"></path>
+<line x1="456.624" y1="301.84" x2="463.824" y2="292.24" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="471.024" y1="301.84" x2="463.824" y2="292.24" stroke-width="2.56" class="arpeggio arpeggio-arrowhead"></line>
+<line x1="563.6" y1="128" x2="563.6" y2="391.6688" stroke-width="2.56" class="barline barline-final-thin"></line>
+<rect x="568.4" y="128" width="8" height="263.6688" fill="currentColor" class="barline barline-final-thick"></rect>
+</svg>
