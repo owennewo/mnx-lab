@@ -793,14 +793,14 @@ export class DocumentViewer extends LitElement {
         font-weight: 600;
       }
       /* A take's beat (targetOnPage.ts), in the colours Scroll gives it. */
-      :host #projection-container svg .target-beat { pointer-events: none; --beat: light-dark(#3aa35b, #4fbf74); }
-      :host #projection-container svg .target-beat.off { --beat: light-dark(#f4b93a, #c48d14); }
-      :host #projection-container svg .target-beat.quiet { --beat: light-dark(#8b8d92, #9a9ca2); }
-      :host #projection-container svg .target-beat .near { fill: var(--beat); opacity: 0.35; }
-      :host #projection-container svg .target-beat .since { fill: var(--beat); opacity: 0.18; }
-      :host #projection-container svg .target-beat .gap { fill: var(--beat); }
+      :host #projection-container svg .target-beat { pointer-events: none; color: light-dark(#3aa35b, #4fbf74); }
+      :host #projection-container svg .target-beat.off { color: light-dark(#f4b93a, #c48d14); }
+      :host #projection-container svg .target-beat.quiet { color: light-dark(#8b8d92, #9a9ca2); }
+      :host #projection-container svg .target-beat .near { fill: currentColor; opacity: 0.35; }
+      :host #projection-container svg .target-beat .since { fill: currentColor; opacity: 0.18; }
+      :host #projection-container svg .target-beat .gap { fill: currentColor; }
       :host #projection-container svg .target-beat .line { fill: var(--paper-ink); }
-      :host #projection-container svg .target-beat .waits { fill: var(--beat); }
+      :host #projection-container svg .target-beat .waits { fill: currentColor; }
       :host #projection-container svg .target-beat .due { stroke: var(--paper-ink); }
       :host #projection-container svg .target-beat text { fill: var(--paper-ink); font-family: var(--sans); font-weight: 600; }
       :host #projection-container svg .recording-bookend-block {
